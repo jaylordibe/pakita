@@ -16,6 +16,7 @@ import {
   type ThemeTextBox,
 } from '../../../shared/theme-look';
 import { messageOf } from '../errors';
+import { matchesName } from '../name-search';
 import AppIcon from './AppIcon.vue';
 import TextBoxEditor from './TextBoxEditor.vue';
 import ThemePreview from './ThemePreview.vue';
@@ -138,6 +139,12 @@ onMounted(async () => {
   await loadThemes();
 });
 onUnmounted(() => unsubscribe?.());
+
+// The list's search box: names containing what was typed, as songs search.
+const search = ref('');
+const shownThemes = computed(() =>
+  themes.value.filter((entry) => matchesName(entry.name, search.value)),
+);
 </script>
 
 <template>
@@ -150,8 +157,18 @@ onUnmounted(() => unsubscribe?.());
           New theme
         </button>
       </div>
+      <div class="search-field">
+        <AppIcon name="search" />
+        <input
+          v-model="search"
+          type="search"
+          placeholder="Search themes"
+          aria-label="Search themes"
+          data-testid="theme-search"
+        />
+      </div>
       <ul class="list">
-        <li v-for="theme in themes" :key="theme.id">
+        <li v-for="theme in shownThemes" :key="theme.id">
           <button
             class="list-item theme-item"
             :aria-current="theme.id === themeId ? 'true' : undefined"
@@ -170,6 +187,9 @@ onUnmounted(() => unsubscribe?.());
         </li>
         <li v-if="themes.length === 0" class="list-empty">
           No themes yet: slides are white on black.
+        </li>
+        <li v-else-if="shownThemes.length === 0" class="list-empty">
+          No theme matches “{{ search.trim() }}”.
         </li>
       </ul>
     </aside>

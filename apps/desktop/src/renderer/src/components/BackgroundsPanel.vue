@@ -18,6 +18,7 @@ import {
   swatchStyle,
 } from '../../../shared/theme-look';
 import { messageOf } from '../errors';
+import { matchesName } from '../name-search';
 import AppIcon from './AppIcon.vue';
 import MediaPicker from './MediaPicker.vue';
 import ThemePreview from './ThemePreview.vue';
@@ -171,6 +172,12 @@ onMounted(async () => {
   await load();
 });
 onUnmounted(() => unsubscribe?.());
+
+// The list's search box: names containing what was typed, as songs search.
+const search = ref('');
+const shownBackgrounds = computed(() =>
+  backgrounds.value.filter((entry) => matchesName(entry.name, search.value)),
+);
 </script>
 
 <template>
@@ -187,8 +194,18 @@ onUnmounted(() => unsubscribe?.());
           New background
         </button>
       </div>
+      <div class="search-field">
+        <AppIcon name="search" />
+        <input
+          v-model="search"
+          type="search"
+          placeholder="Search backgrounds"
+          aria-label="Search backgrounds"
+          data-testid="background-search"
+        />
+      </div>
       <ul class="list">
-        <li v-for="item in backgrounds" :key="item.id">
+        <li v-for="item in shownBackgrounds" :key="item.id">
           <button
             class="list-item background-item"
             :aria-current="item.id === backgroundId ? 'true' : undefined"
@@ -206,6 +223,9 @@ onUnmounted(() => unsubscribe?.());
         </li>
         <li v-if="backgrounds.length === 0" class="list-empty">
           No backgrounds yet: slides show on black.
+        </li>
+        <li v-else-if="shownBackgrounds.length === 0" class="list-empty">
+          No background matches “{{ search.trim() }}”.
         </li>
       </ul>
     </aside>

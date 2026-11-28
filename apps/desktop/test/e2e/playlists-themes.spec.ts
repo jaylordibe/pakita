@@ -91,6 +91,10 @@ test('creates the church’s default theme, previewed as it will look', async ()
   await expect(operator.getByTestId('theme-Evening')).toContainText(
     '(default)',
   );
+  await operator.getByTestId('theme-search').fill('morning');
+  await expect(operator.getByTestId('theme-Evening')).toHaveCount(0);
+  await operator.getByTestId('theme-search').fill('even');
+  await expect(operator.getByTestId('theme-Evening')).toBeVisible();
   // Saved, said where it was saved, and the theme stays open to keep tuning.
   await expect(operator.getByTestId('theme-saved')).toHaveText('Theme saved');
   await expect(operator.getByTestId('theme-name')).toHaveValue('Evening');
@@ -102,7 +106,19 @@ test('creates the church’s default theme, previewed as it will look', async ()
 
 test('plans a playlist from the library and shows what is ready', async () => {
   await operator.getByTestId('tab-playlists').click();
-  await operator.getByTestId('playlist-new-name').fill('Sunday service');
+  // A button, like New theme: never a box that reads as a search.
+  await operator.getByTestId('playlist-new').click();
+  const name = operator.getByTestId('playlist-new-name');
+  await expect(name).toBeFocused();
+  // No name, no playlist: the field says why.
+  await operator.getByTestId('playlist-create').click();
+  expect(
+    await name.evaluate(
+      (input: HTMLInputElement) => input.validity.valueMissing,
+    ),
+  ).toBe(true);
+  await expect(operator.getByTestId('playlist-new-form')).toBeVisible();
+  await name.fill('Sunday service');
   await operator.getByTestId('playlist-create').click();
   await expect(operator.getByTestId('playlist-name')).toHaveValue(
     'Sunday service',
@@ -124,6 +140,17 @@ test('plans a playlist from the library and shows what is ready', async () => {
   await expect(operator.getByTestId('playlist-readiness')).toHaveText(
     '2 of 2 ready on this laptop',
   );
+
+  // The search box finds playlists by name, as songs are found.
+  const search = operator.getByTestId('playlist-search');
+  await search.fill('evening');
+  await expect(operator.getByTestId('playlist-Sunday service')).toHaveCount(0);
+  await expect(operator.locator('.list-empty')).toContainText(
+    'No playlist matches “evening”',
+  );
+  await search.fill('SUNDAY');
+  await expect(operator.getByTestId('playlist-Sunday service')).toBeVisible();
+  await search.fill('');
 
   // Save says it saved; a change since takes the note away.
   await operator.getByTestId('playlist-date').fill('2026-12-06');

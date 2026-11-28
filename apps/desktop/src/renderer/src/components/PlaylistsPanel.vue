@@ -18,6 +18,7 @@ import type {
 } from '../../../shared/ipc-contract';
 import { focusFirstEnabled, moveItem, useDragReorder } from '../drag-reorder';
 import { messageOf } from '../errors';
+import { matchesName } from '../name-search';
 import AppIcon from './AppIcon.vue';
 
 const playlists = ref<PlaylistSummary[]>([]);
@@ -30,7 +31,10 @@ const details = reactive({
   serviceDate: '',
   themeId: '' as string,
 });
-const newName = ref('');
+// A new playlist is named (and optionally dated and themed) in the main
+// panel, as a new theme or background is, then opened to fill.
+const isCreating = ref(false);
+const newPlaylist = reactive({ name: '', serviceDate: '', themeId: '' });
 const isSaving = ref(false);
 const errorMessage = ref<string | null>(null);
 // Said beside Save once the details are saved (or saved but not received
@@ -139,20 +143,29 @@ async function saveDetails(): Promise<void> {
   await save();
 }
 
+const newNameField = ref<HTMLInputElement | null>(null);
+async function startNew(): Promise<void> {
+  Object.assign(newPlaylist, { name: '', serviceDate: '', themeId: '' });
+  errorMessage.value = null;
+  playlist.value = null;
+  isCreating.value = true;
+  await nextTick();
+  newNameField.value?.focus();
+}
+
 async function create(): Promise<void> {
-  const name = newName.value.trim();
+  const name = newPlaylist.name.trim();
   if (!name) return;
   errorMessage.value = null;
   try {
-    show(
-      await window.pakita.playlists.create({
-        name,
-        serviceDate: null,
-        themeId: null,
-        items: [],
-      }),
-    );
-    newName.value = '';
+    const created = await window.pakita.playlists.create({
+      name,
+      serviceDate: newPlaylist.serviceDate || null,
+      themeId: newPlaylist.themeId || null,
+      items: [],
+    });
+    isCreating.value = false;
+    show(created);
     await loadLists();
   } catch (error) {
     errorMessage.value = messageOf(error);
@@ -252,6 +265,12 @@ onMounted(async () => {
   await loadLists();
 });
 onUnmounted(() => unsubscribe?.());
+
+// The list's search box: names containing what was typed, as songs search.
+const search = ref('');
+const shownPlaylists = computed(() =>
+  playlists.value.filter((entry) => matchesName(entry.name, search.value)),
+);
 </script>
 
 <template>
@@ -259,32 +278,31 @@ onUnmounted(() => unsubscribe?.());
     <aside class="panel-list">
       <div class="panel-head">
         <h1>Playlists</h1>
-      </div>
-      <form class="create" @submit.prevent="create">
-        <input
-          v-model="newName"
-          maxlength="120"
-          placeholder="New playlist"
-          aria-label="New playlist"
-          data-testid="playlist-new-name"
-        />
-        <button
-          type="submit"
-          class="icon-only"
-          title="Add playlist"
-          data-testid="playlist-create"
-        >
+        <button class="sm primary" data-testid="playlist-new" @click="startNew">
           <AppIcon name="plus" />
-          <span class="visually-hidden">Add</span>
+          New playlist
         </button>
-      </form>
+      </div>
+      <div class="search-field">
+        <AppIcon name="search" />
+        <input
+          v-model="search"
+          type="search"
+          placeholder="Search playlists"
+          aria-label="Search playlists"
+          data-testid="playlist-search"
+        />
+      </div>
       <ul class="list">
-        <li v-for="summary in playlists" :key="summary.id">
+        <li v-for="summary in shownPlaylists" :key="summary.id">
           <button
             class="list-item"
             :aria-current="summary.id === playlist?.id ? 'true' : undefined"
             :data-testid="`playlist-${summary.name}`"
-            @click="open(summary.id)"
+            @click="
+              isCreating = false;
+              open(summary.id);
+            "
           >
             <span class="item-title">{{ summary.name }}</span>
             <span v-if="summary.serviceDate" class="item-sub">
@@ -295,11 +313,66 @@ onUnmounted(() => unsubscribe?.());
         <li v-if="playlists.length === 0" class="list-empty">
           No playlists yet.
         </li>
+        <li v-else-if="shownPlaylists.length === 0" class="list-empty">
+          No playlist matches “{{ search.trim() }}”.
+        </li>
       </ul>
     </aside>
 
     <main class="panel-content">
-      <template v-if="playlist">
+      <form
+        v-if="isCreating"
+        class="new-playlist"
+        data-testid="playlist-new-form"
+        @submit.prevent="create"
+      >
+        <div class="page-head">
+          <div class="titles">
+            <h2>New playlist</h2>
+          </div>
+        </div>
+        <div class="sheet field-grid">
+          <label class="wide">
+            Name
+            <input
+              ref="newNameField"
+              v-model="newPlaylist.name"
+              required
+              maxlength="120"
+              placeholder="e.g. Sunday Service"
+              data-testid="playlist-new-name"
+            />
+          </label>
+          <label>
+            Service date
+            <input
+              v-model="newPlaylist.serviceDate"
+              type="date"
+              data-testid="playlist-new-date"
+            />
+          </label>
+          <label>
+            Theme
+            <select
+              v-model="newPlaylist.themeId"
+              data-testid="playlist-new-theme"
+            >
+              <option value="">Church default theme</option>
+              <option v-for="theme in themes" :key="theme.id" :value="theme.id">
+                {{ theme.name }}
+              </option>
+            </select>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button type="button" @click="isCreating = false">Cancel</button>
+          <button class="primary" type="submit" data-testid="playlist-create">
+            <AppIcon name="check" />
+            Create playlist
+          </button>
+        </div>
+      </form>
+      <template v-else-if="playlist">
         <form class="details" @submit.prevent="saveDetails()">
           <div class="page-head">
             <input
@@ -483,7 +556,7 @@ onUnmounted(() => unsubscribe?.());
       </template>
       <div v-else class="empty">
         <span class="empty-mark"><AppIcon name="playlists" /></span>
-        <p>Choose a playlist, or create one.</p>
+        <p>Choose a playlist, or create one with New playlist.</p>
       </div>
       <p v-if="errorMessage && !playlist" class="error" role="alert">
         <AppIcon name="alert" />
@@ -494,13 +567,16 @@ onUnmounted(() => unsubscribe?.());
 </template>
 
 <style scoped>
-.create {
-  display: flex;
-  gap: 0.4rem;
+.new-playlist {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 40rem;
 }
 
-.create input {
-  flex: 1;
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .page-head {
