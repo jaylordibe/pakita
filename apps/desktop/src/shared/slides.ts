@@ -11,6 +11,10 @@ export interface Slide {
   readonly caption?: string;
   /** For a Bible verse: which one, so the Bible page can follow what is live. */
   readonly verse?: SlideVerse;
+  /** The first slide of a section as sung (a section sung twice starts twice). */
+  readonly isSectionStart: boolean;
+  /** The first slide of a song or passage, which a playlist deck joins up. */
+  readonly isItemStart: boolean;
 }
 
 export interface SlideVerse {
@@ -55,9 +59,14 @@ export function buildSongSlides(
     if (!section) {
       return null;
     }
-    for (const text of splitIntoSlides(section.lyrics)) {
-      slides.push({ sectionLabel: section.label, text });
-    }
+    splitIntoSlides(section.lyrics).forEach((text, position) => {
+      slides.push({
+        sectionLabel: section.label,
+        text,
+        isSectionStart: position === 0,
+        isItemStart: slides.length === 0,
+      });
+    });
   }
   return slides;
 }
@@ -92,9 +101,12 @@ export function buildPassageSlides(
   book: { readonly code: string; readonly name: string },
   verses: readonly PassageVerse[],
 ): Slide[] {
-  return verses.map((verse) => {
+  return verses.map((verse, position) => {
     const reference = formatReference(book.name, [verse]);
+    // A passage is one section: its first verse.
     return {
+      isSectionStart: position === 0,
+      isItemStart: position === 0,
       sectionLabel: reference,
       text: `${verse.verse} ${verse.text}`,
       caption: `${reference} · ${translation.attribution}`,
@@ -106,4 +118,27 @@ export function buildPassageSlides(
       },
     };
   });
+}
+
+/** The most sections the number keys reach: 1–9, then 0 for the 10th. */
+export const MAX_SECTION_KEYS = 10;
+
+/**
+ * The first slide of each section of the song or passage that holds `index`,
+ * in the order it is sung: what the live number keys jump to. A deck joins
+ * several items (a playlist); the numbering starts again in each.
+ */
+export function sectionStartsAround(
+  slides: readonly Slide[],
+  index: number,
+): number[] {
+  if (index < 0 || index >= slides.length) return [];
+  let start = index;
+  while (start > 0 && !slides[start]!.isItemStart) start -= 1;
+  const starts: number[] = [];
+  for (let position = start; position < slides.length; position += 1) {
+    if (position > start && slides[position]!.isItemStart) break;
+    if (slides[position]!.isSectionStart) starts.push(position);
+  }
+  return starts;
 }

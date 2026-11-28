@@ -78,7 +78,14 @@ const sources: PlaylistSources = {
       ? {
           reference: 'John 3:16',
           translationCode: 'WEB',
-          slides: [{ sectionLabel: 'John 3:16', text: '16 For God so loved' }],
+          slides: [
+            {
+              sectionLabel: 'John 3:16',
+              text: '16 For God so loved',
+              isSectionStart: true,
+              isItemStart: true,
+            },
+          ],
         }
       : null,
 };

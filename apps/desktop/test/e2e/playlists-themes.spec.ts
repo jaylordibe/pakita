@@ -383,6 +383,127 @@ test('places the text in the theme’s text box, set by dragging and from the ke
   await operator.getByTestId('live-stop').click();
 });
 
+test('jumps to a section by its number key, crossfading the text', async () => {
+  await api.request('POST', `/api/workspaces/${api.workspace.id}/songs`, {
+    title: 'Sections',
+    sections: [
+      { key: 'v1', kind: 'verse', label: 'Verse 1', lyrics: 'Verse one' },
+      {
+        key: 'ch',
+        kind: 'chorus',
+        label: 'Chorus',
+        lyrics: 'Chorus one\n\nChorus two',
+      },
+      { key: 'v2', kind: 'verse', label: 'Verse 2', lyrics: 'Verse two' },
+    ],
+    arrangements: [
+      {
+        name: 'Default',
+        isDefault: true,
+        sectionKeys: ['v1', 'ch', 'v2', 'ch'],
+      },
+    ],
+  });
+  await operator.getByTestId('sync-now').click();
+  await expect(operator.getByTestId('sync-status')).toContainText(
+    'Synchronised',
+  );
+  await operator.getByTestId('tab-songs').click();
+  await operator.getByTestId('library-song-Sections').click();
+  await operator.getByTestId('go-live').click();
+  const projector = await findProjector(application);
+  await expect(projector.locator('#slide')).toHaveText('Verse one');
+
+  // Slides: Verse one, Chorus one, Chorus two, Verse two, Chorus one, Chorus
+  // two. Each section as sung has a key, on its first slide only.
+  for (const [slide, key] of [
+    [0, '1'],
+    [1, '2'],
+    [3, '3'],
+    [4, '4'],
+  ] as const) {
+    await expect(operator.getByTestId(`live-section-key-${slide}`)).toHaveText(
+      `Key ${key}`,
+    );
+  }
+  await expect(operator.getByTestId('live-section-key-2')).toHaveCount(0);
+
+  // Record every outgoing text layer the projector adds.
+  await projector.evaluate(() => {
+    const seen = window as unknown as { fadedOut: number };
+    seen.fadedOut = 0;
+    new MutationObserver((changes) => {
+      for (const change of changes) {
+        change.addedNodes.forEach((node) => {
+          if ((node as Element).classList?.contains('is-leaving')) {
+            seen.fadedOut += 1;
+          }
+        });
+      }
+    }).observe(document.getElementById('stage')!, { childList: true });
+  });
+  await operator.keyboard.press('4');
+  await expect(operator.getByTestId('live-slide-4')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(projector.locator('#slide')).toHaveText('Chorus one');
+  // The text it replaced faded out over it, then went.
+  await expect
+    .poll(() =>
+      projector.evaluate(
+        () => (window as unknown as { fadedOut: number }).fadedOut,
+      ),
+    )
+    .toBe(1);
+  await expect(projector.locator('.text-box.is-leaving')).toHaveCount(0);
+  await operator.keyboard.press('3');
+  await expect(projector.locator('#slide')).toHaveText('Verse two');
+  await expect(projector.locator('.text-box')).toHaveCount(1);
+
+  // A section key shows hidden text again, like choosing a slide.
+  await operator.keyboard.press('t');
+  await expect(projector.locator('#slide')).toHaveText('');
+  await operator.keyboard.press('2');
+  await expect(projector.locator('#slide')).toHaveText('Chorus one');
+  await operator.getByTestId('live-stop').click();
+});
+
+test('numbers each playlist item’s sections from 1', async () => {
+  // The playlist still holds an entry whose song was deleted: adding to it
+  // works all the same, and that entry stays, not ready.
+  await operator.getByTestId('tab-songs').click();
+  await operator.getByTestId('library-song-Sections').click();
+  await operator
+    .getByTestId('add-to-playlist')
+    .selectOption({ label: 'Sunday service' });
+  await expect(operator.getByRole('status')).toContainText(
+    'Added to Sunday service',
+  );
+  await operator.getByTestId('tab-playlists').click();
+  await operator.getByTestId('playlist-Sunday service').click();
+  await expect(operator.getByTestId('playlist-readiness')).toHaveText(
+    '2 of 3 ready on this laptop',
+  );
+  await operator.getByTestId('playlist-present').click();
+  const projector = await findProjector(application);
+  await expect(projector.locator('#slide')).toHaveText('Amazing grace');
+
+  // The deck: Amazing grace, then Sections' six slides from slide 1. On the
+  // second song, its own sections are keys 1–4 and the first song has none.
+  await operator.getByTestId('live-slide-5').click();
+  await expect(operator.getByTestId('live-section-key-1')).toHaveText('Key 1');
+  await expect(operator.getByTestId('live-section-key-5')).toHaveText('Key 4');
+  await expect(operator.getByTestId('live-section-key-0')).toHaveCount(0);
+  await operator.keyboard.press('1');
+  await expect(operator.getByTestId('live-slide-1')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(projector.locator('#slide')).toHaveText('Verse one');
+  await operator.getByTestId('live-stop').click();
+});
+
 /** The labels of a saved song's default order, as the server holds it. */
 async function savedOrder(title: string): Promise<Array<string | undefined>> {
   const songs = await api.request<{

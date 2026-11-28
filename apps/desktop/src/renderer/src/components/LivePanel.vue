@@ -6,6 +6,7 @@ import type {
   LiveState,
   ThemeSummary,
 } from '../../../shared/ipc-contract';
+import { MAX_SECTION_KEYS, sectionStartsAround } from '../../../shared/slides';
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
 import ThemePreview from './ThemePreview.vue';
@@ -84,12 +85,32 @@ function onKeydown(event: KeyboardEvent): void {
     t: () => window.pakita.live.toggleTextHidden(),
     T: () => window.pakita.live.toggleTextHidden(),
   };
-  const action = actions[event.key];
+  const section = sectionKeys.value.byKey.get(event.key);
+  const action =
+    actions[event.key] ??
+    (section === undefined ? undefined : () => live.goTo(section));
   if (action) {
     event.preventDefault();
     void run(action);
   }
 }
+
+// The number keys 1–9, then 0, jump to the sections of the song or passage
+// on screen, in the order it is sung; the strip shows each section's key.
+const sectionKeys = computed(() => {
+  const byKey = new Map<string, number>();
+  const bySlide = new Map<number, string>();
+  if (props.state.isLive) {
+    sectionStartsAround(props.state.slides, props.state.index)
+      .slice(0, MAX_SECTION_KEYS)
+      .forEach((slideIndex, position) => {
+        const key = String((position + 1) % 10);
+        byKey.set(key, slideIndex);
+        bySlide.set(slideIndex, key);
+      });
+  }
+  return { byKey, bySlide };
+});
 
 const currentSlide = computed(() =>
   props.state.isLive ? props.state.slides[props.state.index] : undefined,
@@ -255,6 +276,7 @@ onUnmounted(() => {
           <span class="grow"></span>
           <span class="hint" aria-hidden="true">
             <span class="kbd">←</span><span class="kbd">→</span> move
+            <span class="kbd">1</span>–<span class="kbd">0</span> section
           </span>
         </div>
         <ol ref="strip" class="strip">
@@ -266,7 +288,16 @@ onUnmounted(() => {
               @click="run(() => live.goTo(index))"
             >
               <span class="thumb-label">
-                <span>{{ slide.sectionLabel }}</span>
+                <span class="thumb-section">
+                  <span
+                    v-if="sectionKeys.bySlide.has(index)"
+                    class="kbd section-key"
+                    :data-testid="`live-section-key-${index}`"
+                    ><span class="visually-hidden">Key </span
+                    >{{ sectionKeys.bySlide.get(index) }}</span
+                  >
+                  {{ slide.sectionLabel }}
+                </span>
                 <span class="thumb-number">{{ index + 1 }}</span>
               </span>
               <span class="thumb-text">{{ slide.text }}</span>
@@ -493,9 +524,21 @@ button.on-air .kbd {
   inset: 0.3rem 0.45rem auto;
   display: flex;
   justify-content: space-between;
+  align-items: center;
   font-size: 0.62rem;
   font-weight: 600;
   color: var(--text-muted);
+}
+
+.thumb-section {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.section-key {
+  font-size: 0.6rem;
 }
 
 .thumb[aria-current='true'] .thumb-label {

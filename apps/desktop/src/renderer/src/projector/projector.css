@@ -19,6 +19,25 @@ body {
   z-index: 1;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
+  /* The crossfade between slides; its length is set by main.ts. */
+  transition: opacity var(--text-fade, 0ms) ease;
+}
+
+/* The new text starts hidden, then fades in. */
+.text-box.is-entering {
+  opacity: 0;
+  transition: none;
+}
+
+/* The text it replaces, copied, fading out over it. */
+.text-box.is-gone {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .text-box {
+    transition: none;
+  }
 }
 
 .slide {

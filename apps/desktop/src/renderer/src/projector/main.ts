@@ -85,6 +85,13 @@ function showVideo(url: string | null, isDark: boolean): void {
 function render(state: LiveState): void {
   const current = state.isLive ? state.slides[state.index] : undefined;
   const isDark = !current || state.isBlackout;
+  // Hidden text leaves the background as it is: a video plays on.
+  const isTextShown = !isDark && !state.isTextHidden;
+  const text = isTextShown ? current.text : '';
+  const captionText = isTextShown ? (current.caption ?? '') : '';
+  const drawn = JSON.stringify([text, captionText, state.look]);
+  if (drawn !== lastDrawn && !isDark) fadeOutCurrentText();
+  lastDrawn = drawn;
   stage.classList.toggle('is-dark', isDark);
   const style = stageStyle(state.look);
   stage.style.background = isDark ? '#000' : style.background;
@@ -100,11 +107,62 @@ function render(state: LiveState): void {
   showVideo(state.isLive ? state.look.backgroundVideoUrl : null, isDark);
   showImage(state.isLive ? state.look.backgroundImageUrl : null);
   textScale = state.look.textScale / 100;
-  // Hidden text leaves the background as it is: a video plays on.
-  const isTextShown = !isDark && !state.isTextHidden;
-  slide.textContent = isTextShown ? current.text : '';
-  caption.textContent = isTextShown ? (current.caption ?? '') : '';
+  slide.textContent = text;
+  caption.textContent = captionText;
   fitText();
+}
+
+// A crossfade between what was on screen and what replaces it, as
+// ProPresenter's dissolve: the text box as it was is copied and faded out
+// while the new text fades in. Only opacity animates, so it stays smooth over
+// a playing video. Blackout is not faded (the stage goes black at once), and
+// the operator's own controls never wait for it.
+const FADE_TEXT_MILLISECONDS = 300;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let lastDrawn = '';
+// The one length of the fade: projector.css reads it.
+stage.style.setProperty('--text-fade', `${FADE_TEXT_MILLISECONDS}ms`);
+let leaving: HTMLElement | null = null;
+
+function fadeOutCurrentText(): void {
+  // A key pressed mid-fade starts again from what is on screen now.
+  leaving?.remove();
+  leaving = null;
+  if (reducedMotion.matches) return;
+  // From black or from nothing, the new text only fades in.
+  if (
+    stage.classList.contains('is-dark') ||
+    (!slide.textContent && !caption.textContent)
+  ) {
+    fadeInText();
+    return;
+  }
+  const copy = textBox.cloneNode(true) as HTMLElement;
+  copy.removeAttribute('id');
+  copy.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+  // Keep the old theme's look while the new one is applied to the stage.
+  const drawnStyle = getComputedStyle(textBox);
+  copy.style.color = drawnStyle.color;
+  copy.style.fontFamily = drawnStyle.fontFamily;
+  copy.style.textAlign = drawnStyle.textAlign;
+  copy.classList.add('is-leaving');
+  copy.setAttribute('aria-hidden', 'true');
+  textBox.after(copy);
+  leaving = copy;
+  // From fully shown, so the transition has a start.
+  void copy.offsetWidth;
+  copy.classList.add('is-gone');
+  window.setTimeout(() => {
+    copy.remove();
+    if (leaving === copy) leaving = null;
+  }, FADE_TEXT_MILLISECONDS);
+  fadeInText();
+}
+
+function fadeInText(): void {
+  textBox.classList.add('is-entering');
+  void textBox.offsetWidth;
+  textBox.classList.remove('is-entering');
 }
 
 // Shrinks the text until it fits the theme's text box, from a large starting

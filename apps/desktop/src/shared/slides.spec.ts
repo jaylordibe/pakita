@@ -4,6 +4,7 @@ import {
   buildPassageSlides,
   buildSongSlides,
   formatReference,
+  sectionStartsAround,
   type Song,
   splitIntoSlides,
 } from './slides';
@@ -68,16 +69,42 @@ describe('splitIntoSlides', () => {
 describe('buildSongSlides', () => {
   it('uses the default arrangement when none is named', () => {
     expect(buildSongSlides(song)).toEqual([
-      { sectionLabel: 'Verse 1', text: 'Line one\nLine two' },
-      { sectionLabel: 'Verse 1', text: 'Line three' },
-      { sectionLabel: 'Chorus', text: 'Chorus line' },
+      {
+        sectionLabel: 'Verse 1',
+        text: 'Line one\nLine two',
+        isSectionStart: true,
+        isItemStart: true,
+      },
+      {
+        sectionLabel: 'Verse 1',
+        text: 'Line three',
+        isSectionStart: false,
+        isItemStart: false,
+      },
+      {
+        sectionLabel: 'Chorus',
+        text: 'Chorus line',
+        isSectionStart: true,
+        isItemStart: false,
+      },
     ]);
   });
 
   it('repeats a section as often as the arrangement does', () => {
+    // Sung twice in a row: two sections, each with its own start.
     expect(buildSongSlides(song, 'choruses')).toEqual([
-      { sectionLabel: 'Chorus', text: 'Chorus line' },
-      { sectionLabel: 'Chorus', text: 'Chorus line' },
+      {
+        sectionLabel: 'Chorus',
+        text: 'Chorus line',
+        isSectionStart: true,
+        isItemStart: true,
+      },
+      {
+        sectionLabel: 'Chorus',
+        text: 'Chorus line',
+        isSectionStart: true,
+        isItemStart: false,
+      },
     ]);
   });
 
@@ -126,7 +153,67 @@ describe('buildPassageSlides', () => {
         text: '16 For God so loved the world,',
         caption: 'John 3:16 · WEB (public domain)',
         verse: { translationId: 't1', bookCode: 'JHN', chapter: 3, verse: 16 },
+        isSectionStart: true,
+        isItemStart: true,
       },
     ]);
+  });
+
+  it('makes the passage one section, starting at its first verse', () => {
+    const slides = buildPassageSlides(
+      { id: 't1', attribution: 'WEB' },
+      { code: 'JHN', name: 'John' },
+      [
+        { chapter: 3, verse: 16, text: 'For God' },
+        { chapter: 3, verse: 17, text: 'For God sent' },
+      ],
+    );
+    expect(
+      slides.map((slide) => [slide.isSectionStart, slide.isItemStart]),
+    ).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+  });
+});
+
+describe('sectionStartsAround', () => {
+  const slide = (isSectionStart: boolean, isItemStart = false) => ({
+    sectionLabel: '',
+    text: '',
+    isSectionStart,
+    isItemStart,
+  });
+  // A playlist deck: a song of three sections, then a passage of two verses.
+  const deck = [
+    slide(true, true),
+    slide(false),
+    slide(true),
+    slide(true),
+    slide(false),
+    slide(true, true),
+    slide(false),
+  ];
+
+  it('lists the section starts of the item holding the slide', () => {
+    expect(sectionStartsAround(deck, 0)).toEqual([0, 2, 3]);
+    expect(sectionStartsAround(deck, 4)).toEqual([0, 2, 3]);
+  });
+
+  it('starts again in each item of a deck', () => {
+    expect(sectionStartsAround(deck, 6)).toEqual([5]);
+  });
+
+  it('lists nothing outside the deck', () => {
+    expect(sectionStartsAround(deck, -1)).toEqual([]);
+    expect(sectionStartsAround(deck, 7)).toEqual([]);
+    expect(sectionStartsAround([], 0)).toEqual([]);
+  });
+
+  it('lists every section, beyond the keys that reach them', () => {
+    const long = Array.from({ length: 12 }, (_, position) =>
+      slide(true, position === 0),
+    );
+    expect(sectionStartsAround(long, 11)).toHaveLength(12);
   });
 });

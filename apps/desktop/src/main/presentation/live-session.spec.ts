@@ -5,10 +5,20 @@ import { LiveSession } from './live-session';
 
 const look = { ...DEFAULT_THEME_LOOK, background: 'ocean' as const };
 
+const slide = (
+  sectionLabel: string,
+  text: string,
+  isSectionStart: boolean,
+) => ({
+  sectionLabel,
+  text,
+  isSectionStart,
+  isItemStart: text === 'One',
+});
 const slides = [
-  { sectionLabel: 'Verse 1', text: 'One' },
-  { sectionLabel: 'Verse 1', text: 'Two' },
-  { sectionLabel: 'Chorus', text: 'Three' },
+  slide('Verse 1', 'One', true),
+  slide('Verse 1', 'Two', false),
+  slide('Chorus', 'Three', true),
 ];
 
 describe('LiveSession', () => {
@@ -46,7 +56,7 @@ describe('LiveSession', () => {
     const mutableSlides = slides.map((slide) => ({ ...slide }));
     session.start('Song', mutableSlides, look, 'theme-1');
     mutableSlides[0]!.text = 'Changed after start';
-    mutableSlides.push({ sectionLabel: 'X', text: 'Added' });
+    mutableSlides.push(slide('X', 'Added', true));
 
     const state = session.snapshot('showing');
     expect(state.slides[0]?.text).toBe('One');
