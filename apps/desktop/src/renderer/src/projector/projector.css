@@ -9,16 +9,21 @@ body {
 
 .stage {
   position: relative;
-  display: grid;
-  place-items: center;
   height: 100%;
-  padding: 5vh 5vw;
-  box-sizing: border-box;
+}
+
+/* Placed by the theme (textBoxStyle): the text above, a caption (a Bible
+   reference) at the bottom of the box. */
+.text-box {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 
 .slide {
-  position: relative;
-  z-index: 1;
+  /* Top, middle or bottom of the box, from the theme. */
+  align-self: var(--text-placement, center);
   margin: 0;
   /* Colour, font and alignment come from the theme (stageStyle). */
   font-weight: 600;
@@ -29,11 +34,6 @@ body {
 }
 
 .caption {
-  position: absolute;
-  z-index: 1;
-  bottom: 4vh;
-  left: 5vw;
-  right: 5vw;
   margin: 0;
   opacity: 0.85;
   text-align: center;

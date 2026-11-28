@@ -15,10 +15,13 @@ import {
   BACKGROUND_LABELS,
   DEFAULT_THEME_LOOK,
   FONT_LABELS,
+  FULL_SCREEN_TEXT_BOX,
+  type ThemeTextBox,
 } from '../../../shared/theme-look';
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
 import MediaPicker from './MediaPicker.vue';
+import TextBoxEditor from './TextBoxEditor.vue';
 import ThemePreview from './ThemePreview.vue';
 
 const themes = ref<ThemeSummary[]>([]);
@@ -28,7 +31,11 @@ const isEditing = ref(false);
 const isSaving = ref(false);
 const errorMessage = ref<string | null>(null);
 
-const blank = (): ThemeInput & { backgroundMediaId: string | null } => ({
+type ThemeForm = ThemeInput & {
+  backgroundMediaId: string | null;
+  textBox: ThemeTextBox;
+};
+const blank = (): ThemeForm => ({
   name: '',
   background: DEFAULT_THEME_LOOK.background,
   backgroundColor: DEFAULT_THEME_LOOK.backgroundColor,
@@ -36,6 +43,7 @@ const blank = (): ThemeInput & { backgroundMediaId: string | null } => ({
   font: DEFAULT_THEME_LOOK.font,
   textScale: DEFAULT_THEME_LOOK.textScale,
   textAlign: DEFAULT_THEME_LOOK.textAlign,
+  textBox: { ...FULL_SCREEN_TEXT_BOX },
   backgroundMediaId: null,
   isDefault: false,
 });
@@ -131,6 +139,7 @@ async function open(id: string): Promise<void> {
     font: theme.font,
     textScale: theme.textScale,
     textAlign: theme.textAlign,
+    textBox: { ...theme.textBox },
     backgroundMediaId: theme.backgroundMediaId,
     isDefault: theme.isDefault,
   });
@@ -154,6 +163,8 @@ async function save(): Promise<void> {
     const input = {
       ...form,
       name: form.name.trim(),
+      // A plain copy: IPC cannot clone the form's reactive proxy.
+      textBox: { ...form.textBox },
       backgroundMediaId: isMedia ? form.backgroundMediaId : null,
     };
     const saved = themeId.value
@@ -253,12 +264,16 @@ onUnmounted(() => unsubscribe?.());
 
         <div class="layout">
           <div class="stage">
-            <ThemePreview
-              :look="look"
-              :poster-url="chosenMedia?.posterUrl ?? null"
-            />
+            <div class="preview-edit">
+              <ThemePreview
+                :look="look"
+                :poster-url="chosenMedia?.posterUrl ?? null"
+              />
+              <TextBoxEditor v-model="form.textBox" />
+            </div>
             <p class="faint">
-              A sample slide, as it would look on the projector.
+              A sample slide, as it would look on the projector. Drag the box to
+              place the text, or its edges to resize it.
             </p>
           </div>
 
@@ -354,6 +369,28 @@ onUnmounted(() => unsubscribe?.());
               </select>
             </label>
             <label>
+              Text position
+              <select
+                v-model="form.textBox.verticalAlign"
+                data-testid="theme-text-position"
+              >
+                <option value="top">Top of the box</option>
+                <option value="middle">Middle of the box</option>
+                <option value="bottom">Bottom of the box</option>
+              </select>
+            </label>
+            <div class="reset-box">
+              <button
+                type="button"
+                class="ghost sm"
+                data-testid="theme-text-box-reset"
+                @click="form.textBox = { ...FULL_SCREEN_TEXT_BOX }"
+              >
+                <AppIcon name="monitor" />
+                Full screen
+              </button>
+            </div>
+            <label>
               <span class="scale-label">
                 Text size <span class="value">{{ form.textScale }}%</span>
               </span>
@@ -428,6 +465,16 @@ onUnmounted(() => unsubscribe?.());
 
 .stage :deep(.preview) {
   box-shadow: var(--shadow);
+}
+
+/* The text box editor lies over the preview, matching its frame. */
+.preview-edit {
+  position: relative;
+}
+
+.reset-box {
+  display: flex;
+  align-items: end;
 }
 
 /* Room for both: the preview stays in view beside the settings. */

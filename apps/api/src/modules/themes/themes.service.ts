@@ -12,9 +12,21 @@ import { PermissionCheckService } from '../authorization/permission-check.servic
 import { SyncVersionService } from '../sync/sync-version.service';
 import { CreateThemeDto } from './dto/create-theme.dto';
 import { ThemeListQueryDto } from './dto/theme-list-query.dto';
+import { ThemeTextBoxDto } from './dto/theme-text-box.dto';
 import { UpdateThemeDto } from './dto/update-theme.dto';
 
 const THEME_SORTABLE_COLUMNS = ['name', 'createdAt', 'updatedAt'] as const;
+
+/** The text box, written whole, as the columns that store it. */
+function textBoxColumns(textBox: ThemeTextBoxDto) {
+  return {
+    textBoxLeft: textBox.left,
+    textBoxTop: textBox.top,
+    textBoxWidth: textBox.width,
+    textBoxHeight: textBox.height,
+    textVerticalAlign: textBox.verticalAlign,
+  };
+}
 
 /**
  * A workspace's themes. Every write is one transaction that claims the
@@ -52,9 +64,11 @@ export class ThemesService {
       if (dto.isDefault) {
         await this.clearDefault(transaction, workspaceId, actorId);
       }
+      const { textBox, ...fields } = dto;
       return transaction.theme.create({
         data: {
-          ...dto,
+          ...fields,
+          ...(textBox && textBoxColumns(textBox)),
           isDefault: dto.isDefault ?? false,
           workspaceId,
           syncVersion,
@@ -136,6 +150,7 @@ export class ThemesService {
       'font',
       'textScale',
       'textAlign',
+      'textBox',
       'isDefault',
     ]);
     const existing = await this.findById(workspaceId, themeId, ability);
@@ -158,9 +173,15 @@ export class ThemesService {
       if (dto.isDefault) {
         await this.clearDefault(transaction, workspaceId, actorId, themeId);
       }
+      const { textBox, ...fields } = dto;
       return transaction.theme.update({
         where: { id: themeId },
-        data: { ...dto, syncVersion, updatedBy: actorId },
+        data: {
+          ...fields,
+          ...(textBox && textBoxColumns(textBox)),
+          syncVersion,
+          updatedBy: actorId,
+        },
       });
     });
   }

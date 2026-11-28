@@ -251,7 +251,7 @@ describe('ContentStore', () => {
       `INSERT INTO workspace_sync_states (workspace_id, epoch, cursor, last_synced_at)
        VALUES ('workspace', 'epoch', 50, 'now')`,
     );
-    migrateDatabase(database);
+    migrateDatabase(database, MIGRATIONS.slice(0, 4));
     expect(
       database
         .prepare('SELECT cursor FROM workspace_sync_states')

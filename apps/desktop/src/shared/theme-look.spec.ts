@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { themeBackgroundValues, themeFontValues } from './api/enums';
-import { DEFAULT_THEME_LOOK, lookOf, stageStyle, stillOf } from './theme-look';
+import {
+  themeBackgroundValues,
+  themeFontValues,
+  themeTextVerticalAlignValues,
+} from './api/enums';
+import {
+  DEFAULT_THEME_LOOK,
+  FULL_SCREEN_TEXT_BOX,
+  lookOf,
+  stageStyle,
+  stillOf,
+  textBoxStyle,
+} from './theme-look';
 
 describe('stageStyle', () => {
   it('draws every background and font the API allows', () => {
@@ -25,6 +36,48 @@ describe('stageStyle', () => {
   });
 });
 
+describe('textBoxStyle', () => {
+  it('places the box in percent of the stage, the text where the theme says', () => {
+    const lowerThird = {
+      left: 5,
+      top: 66,
+      width: 90,
+      height: 30,
+      verticalAlign: 'bottom' as const,
+    };
+    expect(
+      textBoxStyle({ ...DEFAULT_THEME_LOOK, textBox: lowerThird }),
+    ).toEqual({
+      left: '5%',
+      top: '66%',
+      width: '90%',
+      height: '30%',
+      textPlacement: 'end',
+    });
+  });
+
+  it('places the text for every vertical alignment the API allows', () => {
+    const placements = themeTextVerticalAlignValues.map(
+      (verticalAlign) =>
+        textBoxStyle({
+          ...DEFAULT_THEME_LOOK,
+          textBox: { ...FULL_SCREEN_TEXT_BOX, verticalAlign },
+        }).textPlacement,
+    );
+    expect(placements).toEqual(['start', 'center', 'end']);
+  });
+
+  it('fits the built-in look to the whole screen less a 5% margin', () => {
+    expect(textBoxStyle(DEFAULT_THEME_LOOK)).toMatchObject({
+      left: '5%',
+      top: '5%',
+      width: '90%',
+      height: '90%',
+      textPlacement: 'center',
+    });
+  });
+});
+
 describe('a theme background on this laptop', () => {
   const theme = {
     id: 'theme',
@@ -36,6 +89,7 @@ describe('a theme background on this laptop', () => {
     font: 'sans' as const,
     textScale: 100,
     textAlign: 'center' as const,
+    textBox: FULL_SCREEN_TEXT_BOX,
     backgroundMediaId: 'media',
     isDefault: false,
     syncVersion: 1,

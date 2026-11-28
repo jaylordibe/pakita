@@ -129,6 +129,15 @@ export const MIGRATIONS: readonly string[] = [
   -- store: read the history once more (what the laptop holds is skipped).
   UPDATE workspace_sync_states SET cursor = 0;
   `,
+  // 6 — themes gained a text box. An older app stored the themes it read
+  // without one (it keeps only the fields it knows), and a normal read skips
+  // a theme the laptop holds at the same version: read the whole history
+  // again in resync mode, which replaces every row and keeps the current copy
+  // until it completes, as "Re-download all" does.
+  `
+  DELETE FROM resync_seen;
+  UPDATE workspace_sync_states SET cursor = 0, is_resyncing = 1;
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

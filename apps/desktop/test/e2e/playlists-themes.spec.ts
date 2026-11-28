@@ -212,8 +212,30 @@ test('presents the playlist with the default theme', async () => {
     ),
   );
   expect(loadedFaces).toContain('Merriweather loaded');
+  // A theme with no text box set fits the text to the whole screen less a
+  // 5% margin, as before text boxes existed.
+  expect(await textBoxShare(projector)).toEqual({
+    left: 5,
+    top: 5,
+    width: 90,
+    height: 90,
+  });
   await operator.getByTestId('live-stop').click();
 });
+
+/** The projector's text box, in whole percent of its window. */
+async function textBoxShare(projector: Page) {
+  return projector.evaluate(() => {
+    const box = document.getElementById('text-box')!.getBoundingClientRect();
+    const share = (value: number, of: number) => Math.round((value / of) * 100);
+    return {
+      left: share(box.left, window.innerWidth),
+      top: share(box.top, window.innerHeight),
+      width: share(box.width, window.innerWidth),
+      height: share(box.height, window.innerHeight),
+    };
+  });
+}
 
 test('switches the theme while live, on the same slide, until Stop', async () => {
   await api.request('POST', `/api/workspaces/${api.workspace.id}/themes`, {
@@ -265,6 +287,99 @@ test('switches the theme while live, on the same slide, until Stop', async () =>
   await expect(
     operator.getByTestId('live-theme-select').locator('option:checked'),
   ).toHaveText('Evening');
+  await operator.getByTestId('live-stop').click();
+});
+
+test('places the text in the theme’s text box, set by dragging and from the keyboard', async () => {
+  await operator.getByTestId('tab-themes').click();
+  await operator.getByTestId('theme-Evening').click();
+  const textBox = operator.getByTestId('theme-text-box');
+  await expect(textBox).toHaveAttribute('aria-label', /5% from the top/);
+
+  // Drag the top edge down by 60% of the preview: a lower third.
+  const preview = (await operator.getByTestId('theme-preview').boundingBox())!;
+  const handle = (await operator
+    .getByTestId('theme-text-box-top')
+    .boundingBox())!;
+  const handleX = handle.x + handle.width / 2;
+  const handleY = handle.y + handle.height / 2;
+  await operator.mouse.move(handleX, handleY);
+  await operator.mouse.down();
+  await operator.mouse.move(handleX, handleY + preview.height * 0.3, {
+    steps: 4,
+  });
+  await operator.mouse.move(handleX, handleY + preview.height * 0.6, {
+    steps: 4,
+  });
+  await operator.mouse.up();
+  await expect(textBox).toHaveAttribute(
+    'aria-label',
+    /65% from the top, 90% wide, 30% high/,
+  );
+
+  // From the keyboard: up 5% (Shift), then 1% taller (Alt).
+  await textBox.focus();
+  await operator.keyboard.press('Shift+ArrowUp');
+  await operator.keyboard.press('Alt+ArrowDown');
+  await expect(textBox).toHaveAttribute(
+    'aria-label',
+    /60% from the top, 90% wide, 31% high/,
+  );
+  await operator.getByTestId('theme-text-position').selectOption('bottom');
+  // The preview draws the same box.
+  await expect(
+    operator.getByTestId('theme-preview').locator('.preview-box'),
+  ).toHaveAttribute('style', /top: 60%.*height: 31%/);
+  // ...and its text lands at the bottom of it, sized to fit.
+  const [previewBox, previewText] = await Promise.all([
+    operator.getByTestId('theme-preview').locator('.preview-box').boundingBox(),
+    operator
+      .getByTestId('theme-preview')
+      .locator('.preview-text')
+      .boundingBox(),
+  ]);
+  expect(previewText!.y).toBeGreaterThanOrEqual(previewBox!.y);
+  expect(
+    Math.abs(
+      previewText!.y +
+        previewText!.height -
+        (previewBox!.y + previewBox!.height),
+    ),
+  ).toBeLessThanOrEqual(1);
+  expect(previewText!.height).toBeGreaterThan(previewBox!.height * 0.3);
+  await operator.getByTestId('theme-save').click();
+  await expect(operator.getByTestId('theme-save')).toHaveText(/Save theme/);
+
+  const themes = await api.request<{
+    data: Array<{ name: string; textBox: Record<string, unknown> }>;
+  }>('GET', `/api/workspaces/${api.workspace.id}/themes`);
+  expect(
+    themes.data.find((theme) => theme.name === 'Evening')?.textBox,
+  ).toEqual({
+    left: 5,
+    top: 60,
+    width: 90,
+    height: 31,
+    verticalAlign: 'bottom',
+  });
+
+  // The projector fits the text into that box, at its bottom.
+  await operator.getByTestId('tab-playlists').click();
+  await operator.getByTestId('playlist-Sunday service').click();
+  await operator.getByTestId('playlist-present').click();
+  const projector = await findProjector(application);
+  await expect(projector.locator('#slide')).toHaveText('Amazing grace');
+  await expect
+    .poll(() => textBoxShare(projector))
+    .toEqual({ left: 5, top: 60, width: 90, height: 31 });
+  const [box, slide] = await Promise.all([
+    projector.locator('#text-box').boundingBox(),
+    projector.locator('#slide').boundingBox(),
+  ]);
+  expect(slide!.y).toBeGreaterThanOrEqual(box!.y);
+  expect(
+    Math.abs(slide!.y + slide!.height - (box!.y + box!.height)),
+  ).toBeLessThanOrEqual(1);
   await operator.getByTestId('live-stop').click();
 });
 

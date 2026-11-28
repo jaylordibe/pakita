@@ -1,7 +1,11 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
-import { type MigratableDatabase, migrateDatabase } from './migrations';
+import {
+  MIGRATIONS,
+  type MigratableDatabase,
+  migrateDatabase,
+} from './migrations';
 
 // A stand-in for a better-sqlite3 connection: records executed SQL and keeps
 // `user_version`, and rolls a failed transaction back the way SQLite does.
@@ -110,5 +114,45 @@ describe('migrateDatabase against SQLite', () => {
       .pluck()
       .all();
     expect(tables).toEqual(['first']);
+  });
+});
+
+describe('migration 6: themes with a text box', () => {
+  it('re-reads every workspace in resync mode, keeping what it holds', () => {
+    const database = new Database(':memory:');
+    migrateDatabase(database, MIGRATIONS.slice(0, 5));
+    database
+      .prepare(
+        `INSERT INTO workspace_sync_states (workspace_id, epoch, cursor, last_synced_at, is_resyncing)
+         VALUES ('workspace', 'epoch', 42, '2026-11-01T00:00:00.000Z', 0)`,
+      )
+      .run();
+    database
+      .prepare(
+        `INSERT INTO themes (id, workspace_id, sync_version, name, is_default, payload)
+         VALUES ('theme', 'workspace', 7, 'Sunday', 1, '{}')`,
+      )
+      .run();
+    database
+      .prepare(
+        "INSERT INTO resync_seen (workspace_id, kind, id) VALUES ('workspace', 'song', 'stale')",
+      )
+      .run();
+
+    migrateDatabase(database, MIGRATIONS.slice(0, 6));
+
+    expect(
+      database
+        .prepare(
+          'SELECT epoch, cursor, is_resyncing AS isResyncing FROM workspace_sync_states',
+        )
+        .all(),
+    ).toEqual([{ epoch: 'epoch', cursor: 0, isResyncing: 1 }]);
+    expect(database.prepare('SELECT COUNT(*) FROM themes').pluck().get()).toBe(
+      1,
+    );
+    expect(
+      database.prepare('SELECT COUNT(*) FROM resync_seen').pluck().get(),
+    ).toBe(0);
   });
 });

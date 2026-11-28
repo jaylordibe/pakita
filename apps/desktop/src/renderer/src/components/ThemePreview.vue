@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
+import { fitTextSize, startingTextSize } from '../../../shared/fit-text';
 import {
   stageStyle,
   stillOf,
+  textBoxStyle,
   type ThemeLook,
 } from '../../../shared/theme-look';
 
-// The same drawing as the projector (stageStyle), at any size: the text is
-// sized from the preview's own width, so a thumbnail and a full preview
-// keep the projector's proportions. A background video is shown as its still
-// frame: a preview never plays a video, so a page of them stays light.
+// The same drawing as the projector (stageStyle, textBoxStyle), at any size:
+// the text starts at the size the projector starts at for a screen of the
+// preview's size, and shrinks the same way until it fits the theme's text
+// box, so a preview wraps and shrinks as the screen will. A background video
+// is shown as its still frame: a preview never plays a video, so a page of
+// them stays light.
 const props = defineProps<{
   look: ThemeLook;
   text?: string;
@@ -40,14 +44,72 @@ const style = computed(() => {
     color: stage.color,
     fontFamily: stage.fontFamily,
     textAlign: stage.textAlign,
-    fontSize: `${(4.6 * props.look.textScale) / 100}cqw`,
   };
+});
+const boxStyle = computed(() => {
+  const box = textBoxStyle(props.look);
+  return {
+    left: box.left,
+    top: box.top,
+    width: box.width,
+    height: box.height,
+    '--text-placement': box.textPlacement,
+  };
+});
+
+const preview = ref<HTMLElement | null>(null);
+const box = ref<HTMLElement | null>(null);
+const slide = ref<HTMLElement | null>(null);
+const captionLine = ref<HTMLElement | null>(null);
+
+// As the projector's fitText, measured on this preview.
+function fit(): void {
+  const stage = preview.value;
+  const area = box.value;
+  const text = slide.value;
+  if (!stage || !area || !text) return;
+  const { clientWidth: width, clientHeight: height } = stage;
+  if (width <= 0 || height <= 0) return;
+  if (captionLine.value) {
+    captionLine.value.style.fontSize = `${Math.min(width / 50, height / 28)}px`;
+  }
+  const start = startingTextSize(width, height) * (props.look.textScale / 100);
+  fitTextSize(start, 4, (size) => {
+    text.style.fontSize = `${size}px`;
+    return (
+      text.scrollHeight + (captionLine.value?.offsetHeight ?? 0) <=
+        area.clientHeight && text.scrollWidth <= area.clientWidth
+    );
+  });
+}
+
+watch(
+  () => [props.look, props.text, props.caption, props.isDark],
+  async () => {
+    await nextTick();
+    fit();
+  },
+  { deep: true },
+);
+
+const observer = new ResizeObserver(() => fit());
+// A theme's font loads on first use: measure again with its real metrics.
+const refitOnFonts = () => fit();
+onMounted(() => {
+  if (preview.value) observer.observe(preview.value);
+  document.fonts.addEventListener('loadingdone', refitOnFonts);
+  fit();
+});
+onUnmounted(() => {
+  observer.disconnect();
+  document.fonts.removeEventListener('loadingdone', refitOnFonts);
 });
 </script>
 
 <template>
   <div class="frame">
     <div
+      ref="preview"
       class="preview"
       :style="style"
       :data-testid="props.testId ?? 'theme-preview'"
@@ -59,15 +121,21 @@ const style = computed(() => {
         alt=""
         @error="isPosterShown = false"
       />
-      <p v-if="!props.isDark">
-        {{
-          props.text ??
-          'Your lyrics appear here,\nin this font, size and colour'
-        }}
-      </p>
-      <p v-if="props.caption && !props.isDark" class="caption">
-        {{ props.caption }}
-      </p>
+      <div ref="box" class="preview-box" :style="boxStyle">
+        <p v-if="!props.isDark" ref="slide" class="preview-text">
+          {{
+            props.text ??
+            'Your lyrics appear here,\nin this font, size and colour'
+          }}
+        </p>
+        <p
+          v-if="props.caption && !props.isDark"
+          ref="captionLine"
+          class="preview-caption"
+        >
+          {{ props.caption }}
+        </p>
+      </div>
     </div>
   </div>
 </template>
@@ -80,9 +148,6 @@ const style = computed(() => {
 .preview {
   position: relative;
   aspect-ratio: 16 / 9;
-  display: grid;
-  place-items: center;
-  padding: 5cqw 6cqw;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   overflow: hidden;
@@ -96,21 +161,24 @@ const style = computed(() => {
   object-fit: cover;
 }
 
-.preview p {
-  position: relative;
+/* As on the projector (projector.css). */
+.preview-box {
+  position: absolute;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.preview-text {
+  align-self: var(--text-placement, center);
   margin: 0;
-  width: 100%;
   font-weight: 600;
   line-height: 1.25;
   white-space: pre-line;
   text-shadow: 0 0.04em 0.12em rgb(0 0 0 / 0.6);
 }
 
-.preview .caption {
-  position: absolute;
-  inset: auto 6cqw 4cqw;
-  width: auto;
-  font-size: 2cqw;
+.preview-caption {
+  margin: 0;
   opacity: 0.85;
   text-align: center;
 }

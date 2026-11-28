@@ -844,6 +844,14 @@ model Theme {
   textScale         Int       @map("text_scale")
   /// `ThemeTextAlign`.
   textAlign         String    @map("text_align")
+  /// The box the text is fitted into, in whole percentages of the screen.
+  /// The default is the whole screen less a 5% margin.
+  textBoxLeft       Int       @default(5) @map("text_box_left")
+  textBoxTop        Int       @default(5) @map("text_box_top")
+  textBoxWidth      Int       @default(90) @map("text_box_width")
+  textBoxHeight     Int       @default(90) @map("text_box_height")
+  /// `ThemeTextVerticalAlign`: where the text sits inside the box.
+  textVerticalAlign String    @default("middle") @map("text_vertical_align")
   isDefault         Boolean   @default(false) @map("is_default")
   /// A looping video drawn under the text, from the same workspace. While a
   /// laptop does not hold it (or cannot play it), `background` shows instead.

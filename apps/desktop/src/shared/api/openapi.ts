@@ -2018,6 +2018,19 @@ export interface components {
     ThemeFont: 'sans' | 'serif' | 'rounded' | 'condensed';
     /** @enum {string} */
     ThemeTextAlign: 'center' | 'left';
+    /** @enum {string} */
+    ThemeTextVerticalAlign: 'top' | 'middle' | 'bottom';
+    ThemeTextBoxDto: {
+      verticalAlign: components['schemas']['ThemeTextVerticalAlign'];
+      /** @description The box's left edge, from the screen's left. */
+      left: number;
+      /** @description The box's top edge, from the screen's top. */
+      top: number;
+      /** @description At most `100 - left`, so the box stays on the screen. */
+      width: number;
+      /** @description At most `100 - top`, so the box stays on the screen. */
+      height: number;
+    };
     ThemeResponseDto: {
       background: components['schemas']['ThemeBackground'];
       font: components['schemas']['ThemeFont'];
@@ -2030,6 +2043,7 @@ export interface components {
       backgroundMediaId: string | null;
       textColor: string;
       textScale: number;
+      textBox: components['schemas']['ThemeTextBoxDto'];
       isDefault: boolean;
       /** @description The workspace sync version of the theme's latest change. */
       syncVersion: number;
@@ -2262,6 +2276,11 @@ export interface components {
       font: components['schemas']['ThemeFont'];
       textAlign: components['schemas']['ThemeTextAlign'];
       /**
+       * @description Where the text is fitted on the screen. Omitted: the whole screen less a
+       *     5% margin, with the text in the middle.
+       */
+      textBox?: components['schemas']['ThemeTextBoxDto'];
+      /**
        * Format: uuid
        * @description A background video of this workspace, looping under the text. `null`
        *     (or omitted) shows `background` alone, which is also what a laptop shows
@@ -2285,6 +2304,11 @@ export interface components {
       background?: components['schemas']['ThemeBackground'];
       font?: components['schemas']['ThemeFont'];
       textAlign?: components['schemas']['ThemeTextAlign'];
+      /**
+       * @description Where the text is fitted on the screen. Omitted: the whole screen less a
+       *     5% margin, with the text in the middle.
+       */
+      textBox?: components['schemas']['ThemeTextBoxDto'];
       /**
        * Format: uuid
        * @description A background video of this workspace, looping under the text. `null`

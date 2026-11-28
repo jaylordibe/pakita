@@ -125,6 +125,12 @@ export const apiConstraints = {
     label: { minLength: 1, maxLength: 60 },
     lyrics: { minLength: 1, maxLength: 10000 },
   },
+  ThemeTextBoxDto: {
+    left: { minimum: 0, maximum: 90 },
+    top: { minimum: 0, maximum: 90 },
+    width: { minimum: 10, maximum: 100 },
+    height: { minimum: 10, maximum: 100 },
+  },
   UpdateAppVersionDto: {
     version: { minLength: 1, maxLength: 50 },
     description: { maxLength: 2000 },

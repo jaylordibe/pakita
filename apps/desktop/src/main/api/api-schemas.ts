@@ -7,9 +7,11 @@ import {
   themeBackgroundValues,
   themeFontValues,
   themeTextAlignValues,
+  themeTextVerticalAlignValues,
   mediaKindValues,
 } from '../../shared/api/enums';
 import type { components } from '../../shared/api/openapi';
+import { FULL_SCREEN_TEXT_BOX } from '../../shared/theme-look';
 
 type Schemas = components['schemas'];
 
@@ -271,6 +273,33 @@ const HEX_COLOUR = /^#[0-9a-f]{6}$/;
 
 // A choice added on the server after this build falls back to the plainest
 // one, so an older desktop keeps synchronising and presenting.
+// A theme's text box, with the limits the API publishes, and on the screen.
+// The same rules check what the operator saves (src/main/index.ts).
+const textBoxLimits = apiConstraints.ThemeTextBoxDto;
+const percent = (limits: { minimum?: number; maximum?: number }) =>
+  z
+    .number()
+    .int()
+    .min(limits.minimum ?? 0)
+    .max(limits.maximum ?? 100);
+export const textBoxSchema: z.ZodType<Schemas['ThemeTextBoxDto']> = z
+  .object({
+    left: percent(textBoxLimits.left),
+    top: percent(textBoxLimits.top),
+    width: percent(textBoxLimits.width),
+    height: percent(textBoxLimits.height),
+    verticalAlign: z.enum(themeTextVerticalAlignValues),
+  })
+  .strict()
+  .refine((box) => box.left + box.width <= 100, {
+    path: ['width'],
+    message: 'The text box must stay on the screen.',
+  })
+  .refine((box) => box.top + box.height <= 100, {
+    path: ['height'],
+    message: 'The text box must stay on the screen.',
+  });
+
 export const themeSchema: z.ZodType<Schemas['ThemeResponseDto']> = z.object({
   id: z.uuid(),
   workspaceId: z.string(),
@@ -281,6 +310,8 @@ export const themeSchema: z.ZodType<Schemas['ThemeResponseDto']> = z.object({
   font: z.enum(themeFontValues).catch('sans'),
   textScale: z.number().int().min(50).max(200).catch(100),
   textAlign: z.enum(themeTextAlignValues).catch('center'),
+  // A theme stored before text boxes existed has none: the whole screen.
+  textBox: textBoxSchema.catch({ ...FULL_SCREEN_TEXT_BOX }),
   // A theme stored before videos existed has none.
   backgroundMediaId: z.uuid().nullable().catch(null),
   isDefault: z.boolean(),

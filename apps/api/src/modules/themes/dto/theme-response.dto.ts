@@ -5,7 +5,9 @@ import {
   ThemeBackground,
   ThemeFont,
   ThemeTextAlign,
+  ThemeTextVerticalAlign,
 } from '../../../common/enums/theme.enum';
+import { ThemeTextBoxDto } from './theme-text-box.dto';
 
 export class ThemeResponseDto {
   id!: string;
@@ -22,6 +24,7 @@ export class ThemeResponseDto {
   textScale!: number;
   @ApiProperty({ enum: ThemeTextAlign, enumName: 'ThemeTextAlign' })
   textAlign!: ThemeTextAlign;
+  textBox!: ThemeTextBoxDto;
   isDefault!: boolean;
   /** The workspace sync version of the theme's latest change. */
   syncVersion!: number;
@@ -32,11 +35,24 @@ export class ThemeResponseDto {
   @ApiHideProperty() @Exclude() updatedBy!: string | null;
   @ApiHideProperty() @Exclude() deletedAt!: Date | null;
   @ApiHideProperty() @Exclude() deletedBy!: string | null;
+  // Published as `textBox`.
+  @ApiHideProperty() @Exclude() textBoxLeft!: number;
+  @ApiHideProperty() @Exclude() textBoxTop!: number;
+  @ApiHideProperty() @Exclude() textBoxWidth!: number;
+  @ApiHideProperty() @Exclude() textBoxHeight!: number;
+  @ApiHideProperty() @Exclude() textVerticalAlign!: string;
 
   constructor(row: Theme) {
     Object.assign(this, row);
     this.background = row.background as ThemeBackground;
     this.font = row.font as ThemeFont;
     this.textAlign = row.textAlign as ThemeTextAlign;
+    this.textBox = {
+      left: row.textBoxLeft,
+      top: row.textBoxTop,
+      width: row.textBoxWidth,
+      height: row.textBoxHeight,
+      verticalAlign: row.textVerticalAlign as ThemeTextVerticalAlign,
+    };
   }
 }

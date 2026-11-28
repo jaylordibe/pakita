@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
@@ -12,12 +12,14 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import {
   ThemeBackground,
   ThemeFont,
   ThemeTextAlign,
 } from '../../../common/enums/theme.enum';
+import { ThemeTextBoxDto } from './theme-text-box.dto';
 
 const HEX_COLOUR = /^#[0-9a-f]{6}$/;
 const toLowerCase = ({ value }: { value: unknown }): unknown =>
@@ -61,6 +63,16 @@ export class CreateThemeDto {
   @ApiProperty({ enum: ThemeTextAlign, enumName: 'ThemeTextAlign' })
   @IsEnum(ThemeTextAlign)
   textAlign!: ThemeTextAlign;
+
+  /**
+   * Where the text is fitted on the screen. Omitted: the whole screen less a
+   * 5% margin, with the text in the middle.
+   */
+  @ApiPropertyOptional({ type: ThemeTextBoxDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ThemeTextBoxDto)
+  textBox?: ThemeTextBoxDto;
 
   /**
    * A background video of this workspace, looping under the text. `null`

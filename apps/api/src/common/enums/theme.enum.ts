@@ -24,3 +24,10 @@ export enum ThemeTextAlign {
   CENTER = 'center',
   LEFT = 'left',
 }
+
+/** Where the text sits inside the theme's text box. */
+export enum ThemeTextVerticalAlign {
+  TOP = 'top',
+  MIDDLE = 'middle',
+  BOTTOM = 'bottom',
+}

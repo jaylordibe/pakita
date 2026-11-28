@@ -119,3 +119,11 @@ export const themeTextAlignValues = [
   'center',
   'left',
 ] as const satisfies ReadonlyArray<components['schemas']['ThemeTextAlign']>;
+
+export const themeTextVerticalAlignValues = [
+  'top',
+  'middle',
+  'bottom',
+] as const satisfies ReadonlyArray<
+  components['schemas']['ThemeTextVerticalAlign']
+>;

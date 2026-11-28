@@ -8501,6 +8501,57 @@
           "left"
         ]
       },
+      "ThemeTextVerticalAlign": {
+        "type": "string",
+        "enum": [
+          "top",
+          "middle",
+          "bottom"
+        ]
+      },
+      "ThemeTextBoxDto": {
+        "type": "object",
+        "properties": {
+          "verticalAlign": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTextVerticalAlign"
+              }
+            ]
+          },
+          "left": {
+            "type": "number",
+            "description": "The box's left edge, from the screen's left.",
+            "minimum": 0,
+            "maximum": 90
+          },
+          "top": {
+            "type": "number",
+            "description": "The box's top edge, from the screen's top.",
+            "minimum": 0,
+            "maximum": 90
+          },
+          "width": {
+            "type": "number",
+            "description": "At most `100 - left`, so the box stays on the screen.",
+            "minimum": 10,
+            "maximum": 100
+          },
+          "height": {
+            "type": "number",
+            "description": "At most `100 - top`, so the box stays on the screen.",
+            "minimum": 10,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "verticalAlign",
+          "left",
+          "top",
+          "width",
+          "height"
+        ]
+      },
       "ThemeResponseDto": {
         "type": "object",
         "properties": {
@@ -8548,6 +8599,9 @@
           "textScale": {
             "type": "number"
           },
+          "textBox": {
+            "$ref": "#/components/schemas/ThemeTextBoxDto"
+          },
           "isDefault": {
             "type": "boolean"
           },
@@ -8575,6 +8629,7 @@
           "backgroundMediaId",
           "textColor",
           "textScale",
+          "textBox",
           "isDefault",
           "syncVersion",
           "createdAt",
@@ -9185,6 +9240,14 @@
               }
             ]
           },
+          "textBox": {
+            "description": "Where the text is fitted on the screen. Omitted: the whole screen less a\n5% margin, with the text in the middle.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTextBoxDto"
+              }
+            ]
+          },
           "backgroundMediaId": {
             "type": "string",
             "nullable": true,
@@ -9247,6 +9310,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/ThemeTextAlign"
+              }
+            ]
+          },
+          "textBox": {
+            "description": "Where the text is fitted on the screen. Omitted: the whole screen less a\n5% margin, with the text in the middle.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTextBoxDto"
               }
             ]
           },

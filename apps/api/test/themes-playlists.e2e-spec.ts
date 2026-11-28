@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { SeededRoleName } from '../src/common/enums/seeded-role-name.enum';
+import { PrismaService } from '../src/prisma/prisma.service';
 import { truncateAll } from './setup/db';
 import {
   addMembership,
@@ -23,6 +24,14 @@ interface ThemeBody {
   name: string;
   isDefault: boolean;
   syncVersion: number;
+  textBox: TextBox;
+}
+interface TextBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  verticalAlign: string;
 }
 interface PlaylistBody {
   id: string;
@@ -36,7 +45,12 @@ interface SyncBody {
   nextCursor: number;
   hasMore: boolean;
   songs: Array<{ id: string; syncVersion: number }>;
-  themes: Array<{ id: string; isDeleted: boolean; syncVersion: number }>;
+  themes: Array<{
+    id: string;
+    isDeleted: boolean;
+    syncVersion: number;
+    theme: ThemeBody | null;
+  }>;
   playlists: Array<{ id: string; isDeleted: boolean; syncVersion: number }>;
 }
 
@@ -48,6 +62,21 @@ const THEME = {
   font: 'serif',
   textScale: 110,
   textAlign: 'center',
+};
+
+const FULL_SCREEN: TextBox = {
+  left: 5,
+  top: 5,
+  width: 90,
+  height: 90,
+  verticalAlign: 'middle',
+};
+const LOWER_THIRD: TextBox = {
+  left: 5,
+  top: 66,
+  width: 90,
+  height: 30,
+  verticalAlign: 'bottom',
 };
 
 describe('Themes and playlists (e2e)', () => {
@@ -200,6 +229,75 @@ describe('Themes and playlists (e2e)', () => {
           'VALIDATION_FAILED',
         );
       }
+    });
+
+    it('fits the text to the whole screen when no text box is sent', async () => {
+      const theme = await createTheme();
+      expect(theme.textBox).toEqual(FULL_SCREEN);
+    });
+
+    it('stores a text box, replaces it whole, and keeps it when not sent', async () => {
+      const theme = await createTheme({ ...THEME, textBox: LOWER_THIRD });
+      expect(theme.textBox).toEqual(LOWER_THIRD);
+
+      const top = {
+        left: 0,
+        top: 0,
+        width: 100,
+        height: 25,
+        verticalAlign: 'top',
+      };
+      const moved = (
+        await as(owner)
+          .patch(`${url('themes')}/${theme.id}`, { textBox: top })
+          .expect(200)
+      ).body as ThemeBody;
+      expect(moved.textBox).toEqual(top);
+
+      const renamed = (
+        await as(owner)
+          .patch(`${url('themes')}/${theme.id}`, { name: 'Renamed' })
+          .expect(200)
+      ).body as ThemeBody;
+      expect(renamed.textBox).toEqual(top);
+    });
+
+    it('refuses a text box that leaves the screen, is too small or is partial', async () => {
+      const theme = await createTheme();
+      for (const [textBox, field] of [
+        [{ ...LOWER_THIRD, left: 20, width: 90 }, 'textBox.width'],
+        [{ ...LOWER_THIRD, top: 80, height: 30 }, 'textBox.height'],
+        [{ ...LOWER_THIRD, width: 5 }, 'textBox.width'],
+        [{ ...LOWER_THIRD, left: -1 }, 'textBox.left'],
+        [{ ...LOWER_THIRD, top: 10.5 }, 'textBox.top'],
+        [{ ...LOWER_THIRD, verticalAlign: 'centre' }, 'textBox.verticalAlign'],
+        [{ left: 5, top: 5 }, 'textBox.width'],
+      ] as const) {
+        for (const send of [
+          () => as(owner).post(url('themes'), { ...THEME, textBox }),
+          () => as(owner).patch(`${url('themes')}/${theme.id}`, { textBox }),
+        ]) {
+          const response = await send().expect(400);
+          const body = response.body as ErrorBody;
+          expect(body.errorCode).toBe('VALIDATION_FAILED');
+          expect(body.details?.map((detail) => detail.field)).toContain(field);
+        }
+      }
+      const response = await as(owner)
+        .patch(`${url('themes')}/${theme.id}`, { textBox: null })
+        .expect(400);
+      expect((response.body as ErrorBody).errorCode).toBe('VALIDATION_FAILED');
+    });
+
+    it('keeps the text box on the screen in the database itself', async () => {
+      const theme = await createTheme();
+      const prisma = app.get(PrismaService);
+      await expect(
+        prisma.theme.update({
+          where: { id: theme.id },
+          data: { textBoxLeft: 50, textBoxWidth: 60 },
+        }),
+      ).rejects.toThrow(/themes_text_box_on_screen/);
     });
 
     it('lets staff read but not change themes, and hides them from strangers', async () => {
@@ -424,6 +522,21 @@ describe('Themes and playlists (e2e)', () => {
   });
 
   describe('sync feed', () => {
+    it('carries a theme with its text box', async () => {
+      const theme = await createTheme({ ...THEME, textBox: LOWER_THIRD });
+      const page = (
+        await as(staff)
+          .get(`${url('sync/changes')}?cursor=0`)
+          .expect(200)
+      ).body as SyncBody;
+      expect(page.themes).toEqual([
+        expect.objectContaining({
+          id: theme.id,
+          theme: expect.objectContaining({ textBox: LOWER_THIRD }) as unknown,
+        }),
+      ]);
+    });
+
     it('carries songs, themes and playlists in one version order, with tombstones', async () => {
       const theme = await createTheme();
       const song = await createSong();

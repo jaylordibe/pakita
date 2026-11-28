@@ -18,6 +18,7 @@ import {
   MAX_PASTE_HTML_LENGTH,
   MAX_PASTE_LENGTH,
 } from '../shared/lyrics-import';
+import { textBoxSchema } from './api/api-schemas';
 import { AppController } from './app-controller';
 import { showDevelopmentDockIcon, windowIcon } from './app-icon';
 import { bibleTranslationInputSchema } from './bible/bible-translation-input';
@@ -166,6 +167,7 @@ const themeInputSchema = z
     font: z.enum(themeFontValues),
     textScale: z.number().int().min(50).max(200),
     textAlign: z.enum(themeTextAlignValues),
+    textBox: textBoxSchema.optional(),
     backgroundMediaId: uuid.nullable(),
     isDefault: z.boolean(),
   })

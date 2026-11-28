@@ -3,6 +3,7 @@ import type { components } from './api/openapi';
 type Theme = components['schemas']['ThemeResponseDto'];
 export type ThemeBackground = Theme['background'];
 export type ThemeFont = Theme['font'];
+export type ThemeTextBox = Theme['textBox'];
 
 /**
  * What the projector needs to draw a theme. Resolved once when a
@@ -17,6 +18,8 @@ export interface ThemeLook {
   /** Percent of the standard text size. */
   readonly textScale: number;
   readonly textAlign: Theme['textAlign'];
+  /** Where the text is fitted on the screen, in percent of the screen. */
+  readonly textBox: ThemeTextBox;
   /**
    * The theme's background on this laptop (`pakita-media://…`), drawn under
    * the text over `background`: a looping video or a still image, at most
@@ -33,6 +36,18 @@ export interface LocalBackground {
   readonly url: string;
 }
 
+/**
+ * The whole screen less a 5% margin, text in the middle: the box of the
+ * built-in look, and of a stored theme that has none.
+ */
+export const FULL_SCREEN_TEXT_BOX: ThemeTextBox = Object.freeze({
+  left: 5,
+  top: 5,
+  width: 90,
+  height: 90,
+  verticalAlign: 'middle',
+});
+
 /** White text on black: used when the workspace has no default theme. */
 export const DEFAULT_THEME_LOOK: ThemeLook = Object.freeze({
   background: 'solid',
@@ -41,6 +56,7 @@ export const DEFAULT_THEME_LOOK: ThemeLook = Object.freeze({
   font: 'sans',
   textScale: 100,
   textAlign: 'center',
+  textBox: FULL_SCREEN_TEXT_BOX,
   backgroundVideoUrl: null,
   backgroundImageUrl: null,
 });
@@ -91,6 +107,7 @@ export function lookOf(
     font: theme.font,
     textScale: theme.textScale,
     textAlign: theme.textAlign,
+    textBox: Object.freeze({ ...theme.textBox }),
   });
 }
 
@@ -109,6 +126,36 @@ export function stageStyle(look: ThemeLook): {
     color: look.textColor,
     fontFamily: FONT_STACKS[look.font],
     textAlign: look.textAlign,
+  };
+}
+
+const VERTICAL_PLACEMENT: Record<
+  ThemeTextBox['verticalAlign'],
+  'start' | 'center' | 'end'
+> = {
+  top: 'start',
+  middle: 'center',
+  bottom: 'end',
+};
+
+/**
+ * Where a stage (projector or preview) puts the box its text is fitted into,
+ * as a share of the stage, and where the text sits inside it (`align-self`).
+ */
+export function textBoxStyle(look: ThemeLook): {
+  readonly left: string;
+  readonly top: string;
+  readonly width: string;
+  readonly height: string;
+  readonly textPlacement: 'start' | 'center' | 'end';
+} {
+  const box = look.textBox;
+  return {
+    left: `${box.left}%`,
+    top: `${box.top}%`,
+    width: `${box.width}%`,
+    height: `${box.height}%`,
+    textPlacement: VERTICAL_PLACEMENT[box.verticalAlign],
   };
 }
 

@@ -3,9 +3,10 @@ import './projector.css';
 
 import type { LiveState } from '../../../shared/ipc-contract';
 import { fitTextSize, startingTextSize } from '../../../shared/fit-text';
-import { stageStyle } from '../../../shared/theme-look';
+import { stageStyle, textBoxStyle } from '../../../shared/theme-look';
 
 const stage = document.getElementById('stage')!;
+const textBox = document.getElementById('text-box')!;
 const slide = document.getElementById('slide')!;
 const caption = document.getElementById('caption')!;
 const layers = [
@@ -90,6 +91,12 @@ function render(state: LiveState): void {
   stage.style.color = style.color;
   stage.style.fontFamily = style.fontFamily;
   stage.style.textAlign = style.textAlign;
+  const box = textBoxStyle(state.look);
+  textBox.style.left = box.left;
+  textBox.style.top = box.top;
+  textBox.style.width = box.width;
+  textBox.style.height = box.height;
+  textBox.style.setProperty('--text-placement', box.textPlacement);
   showVideo(state.isLive ? state.look.backgroundVideoUrl : null, isDark);
   showImage(state.isLive ? state.look.backgroundImageUrl : null);
   textScale = state.look.textScale / 100;
@@ -100,8 +107,10 @@ function render(state: LiveState): void {
   fitText();
 }
 
-// Shrinks the text until it fits the screen, from a large starting size.
-// The theme's text size, as a share of the standard starting size.
+// Shrinks the text until it fits the theme's text box, from a large starting
+// size taken from the whole screen, so a smaller box means smaller text only
+// when the lines would not fit. The theme's text size, as a share of the
+// standard starting size.
 let textScale = 1;
 
 function fitText(): void {
@@ -111,8 +120,8 @@ function fitText(): void {
   fitTextSize(start, 12, (size) => {
     slide.style.fontSize = `${size}px`;
     return (
-      slide.scrollHeight + caption.offsetHeight <= stage.clientHeight * 0.9 &&
-      slide.scrollWidth <= stage.clientWidth * 0.9
+      slide.scrollHeight + caption.offsetHeight <= textBox.clientHeight &&
+      slide.scrollWidth <= textBox.clientWidth
     );
   });
 }

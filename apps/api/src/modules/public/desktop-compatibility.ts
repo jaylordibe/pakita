@@ -32,7 +32,9 @@ import { resolve } from 'node:path';
 //    storage), `backgroundMediaId` on themes, and `media` in the sync feed.
 // 10: still images as backgrounds (`kind` on media, `durationMs` null for
 //    an image; uploaded with POST /files, purpose `background_image`).
-export const API_LEVEL = 10;
+// 11: a theme's text box (`textBox` on themes: where the text is fitted on
+//    the screen, and where it sits inside the box).
+export const API_LEVEL = 11;
 export const MINIMUM_DESKTOP_VERSION = '0.0.0';
 
 // This package's version, read once from its package.json: three levels up
