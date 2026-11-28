@@ -34,7 +34,7 @@ Follow [`shared-server.md`](shared-server.md) instead.
    release's images.
 
    ```sh
-   git clone --depth 1 --branch v0.2.0 https://github.com/jaylordibe/pakita.git
+   git clone --depth 1 --branch v0.3.0 https://github.com/jaylordibe/pakita.git
    cd pakita/deploy
    ```
 
@@ -163,9 +163,9 @@ not part of the backups.
 Check out the new release's tag first, so the scripts match it, then update:
 
 ```sh
-git -C .. fetch --depth 1 origin tag v0.2.0
-git -C .. checkout v0.2.0
-./update.sh 0.2.0
+git -C .. fetch --depth 1 origin tag v0.3.0
+git -C .. checkout v0.3.0
+./update.sh 0.3.0
 ```
 
 `update.sh` takes a backup, downloads the release, migrates the database and
