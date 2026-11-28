@@ -156,3 +156,35 @@ describe('migration 6: themes with a text box', () => {
     ).toBe(0);
   });
 });
+
+describe('migration 7: saved backgrounds', () => {
+  it('adds the backgrounds table and re-reads every workspace in resync mode', () => {
+    const database = new Database(':memory:');
+    migrateDatabase(database, MIGRATIONS.slice(0, 6));
+    database
+      .prepare(
+        `INSERT INTO workspace_sync_states (workspace_id, epoch, cursor, last_synced_at, is_resyncing)
+         VALUES ('workspace', 'epoch', 42, '2026-11-01T00:00:00.000Z', 0)`,
+      )
+      .run();
+
+    migrateDatabase(database, MIGRATIONS.slice(0, 7));
+
+    expect(
+      database
+        .prepare(
+          'SELECT cursor, is_resyncing AS isResyncing FROM workspace_sync_states',
+        )
+        .all(),
+    ).toEqual([{ cursor: 0, isResyncing: 1 }]);
+    database
+      .prepare(
+        `INSERT INTO backgrounds (id, workspace_id, sync_version, name, payload)
+         VALUES ('background', 'workspace', 1, 'Ocean', '{}')`,
+      )
+      .run();
+    expect(
+      database.prepare('SELECT COUNT(*) FROM backgrounds').pluck().get(),
+    ).toBe(1);
+  });
+});

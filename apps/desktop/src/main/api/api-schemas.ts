@@ -9,6 +9,7 @@ import {
   themeTextAlignValues,
   themeTextVerticalAlignValues,
   mediaKindValues,
+  backgroundKindValues,
 } from '../../shared/api/enums';
 import type { components } from '../../shared/api/openapi';
 import { FULL_SCREEN_TEXT_BOX } from '../../shared/theme-look';
@@ -244,6 +245,11 @@ const songSectionSchema: z.ZodType<Schemas['SongSectionResponseDto']> =
       ),
     label: z.string(),
     lyrics: z.string().max(10_000),
+    // A section stored before slide themes existed has none.
+    slideThemeIds: z
+      .array(z.uuid().nullable())
+      .max(200)
+      .catch(() => []),
     position: z.number().int().nonnegative(),
   });
 
@@ -312,13 +318,30 @@ export const themeSchema: z.ZodType<Schemas['ThemeResponseDto']> = z.object({
   textAlign: z.enum(themeTextAlignValues).catch('center'),
   // A theme stored before text boxes existed has none: the whole screen.
   textBox: textBoxSchema.catch({ ...FULL_SCREEN_TEXT_BOX }),
-  // A theme stored before videos existed has none.
+  // A theme stored before saved backgrounds existed has none: black.
+  defaultBackgroundId: z.uuid().nullable().catch(null),
+  // Computed by the server for older desktops; never read by this one.
   backgroundMediaId: z.uuid().nullable().catch(null),
   isDefault: z.boolean(),
   syncVersion: z.number().int().positive(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
+
+export const backgroundSchema: z.ZodType<Schemas['BackgroundResponseDto']> =
+  z.object({
+    id: z.uuid(),
+    workspaceId: z.string(),
+    name: z.string().max(60),
+    // A kind added on the server after this build is drawn as its colour.
+    kind: z.enum(backgroundKindValues).catch('solid'),
+    color: z.string().regex(HEX_COLOUR).catch('#000000'),
+    gradient: z.enum(themeBackgroundValues).nullable().catch(null),
+    mediaId: z.uuid().nullable().catch(null),
+    syncVersion: z.number().int().positive(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  });
 
 export const mediaSchema: z.ZodType<Schemas['MediaResponseDto']> = z.object({
   id: z.uuid(),
@@ -420,6 +443,7 @@ export const syncChangesSchema: z.ZodType<Schemas['SyncChangesResponseDto']> =
     hasMore: z.boolean(),
     songs: z.array(change('song', songSchema)),
     themes: z.array(change('theme', themeSchema)),
+    backgrounds: z.array(change('background', backgroundSchema)),
     media: z.array(change('media', mediaSchema)),
     playlists: z.array(change('playlist', playlistSchema)),
   });

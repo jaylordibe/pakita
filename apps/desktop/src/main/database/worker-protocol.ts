@@ -38,6 +38,13 @@ export const syncedThemeChangeSchema = z.object({
     .nullable(),
 });
 
+export const syncedBackgroundChangeSchema = z.object({
+  id: z.string().min(1),
+  syncVersion: z.number().int().positive(),
+  isDeleted: z.boolean(),
+  background: z.object({ name: z.string() }).passthrough().nullable(),
+});
+
 export const syncedMediaChangeSchema = z.object({
   id: z.string().min(1),
   syncVersion: z.number().int().positive(),
@@ -70,6 +77,7 @@ export const DatabaseWorkerRequest = z.discriminatedUnion('type', [
     nextCursor: z.number().int().nonnegative(),
     songs: z.array(syncedSongChangeSchema),
     themes: z.array(syncedThemeChangeSchema),
+    backgrounds: z.array(syncedBackgroundChangeSchema),
     media: z.array(syncedMediaChangeSchema),
     playlists: z.array(syncedPlaylistChangeSchema),
   }),
@@ -101,6 +109,7 @@ export const DatabaseWorkerRequest = z.discriminatedUnion('type', [
     themeId: z.string().min(1),
   }),
   z.object({ requestId, type: z.literal('getDefaultTheme'), workspaceId }),
+  z.object({ requestId, type: z.literal('listBackgrounds'), workspaceId }),
   z.object({ requestId, type: z.literal('listMedia'), workspaceId }),
   z.object({ requestId, type: z.literal('listMediaHashes') }),
   z.object({ requestId, type: z.literal('listPlaylists'), workspaceId }),

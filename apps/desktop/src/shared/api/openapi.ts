@@ -1087,6 +1087,38 @@ export interface paths {
     patch: operations['ThemesController_update'];
     trace?: never;
   };
+  '/api/workspaces/{workspaceId}/backgrounds': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BackgroundsController_findPaginated'];
+    put?: never;
+    post: operations['BackgroundsController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/workspaces/{workspaceId}/backgrounds/{backgroundId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BackgroundsController_findById'];
+    put?: never;
+    post?: never;
+    delete: operations['BackgroundsController_remove'];
+    options?: never;
+    head?: never;
+    patch: operations['BackgroundsController_update'];
+    trace?: never;
+  };
   '/api/workspaces/{workspaceId}/media/uploads': {
     parameters: {
       query?: never;
@@ -1140,7 +1172,7 @@ export interface paths {
     get: operations['MediaController_findById'];
     put?: never;
     post?: never;
-    /** 409 `MEDIA_IN_USE` while a theme shows the video. */
+    /** 409 `MEDIA_IN_USE` while a saved background shows the file. */
     delete: operations['MediaController_remove'];
     options?: never;
     head?: never;
@@ -1975,6 +2007,12 @@ export interface components {
       minimumDesktopVersion: string;
     };
     SongSectionResponseDto: {
+      /**
+       * @description The theme each slide of `lyrics` is drawn with, by slide position (a
+       *     blank line starts a slide); null, or no entry: the song's theme. A theme
+       *     deleted since may still be named: draw that slide with the song's theme.
+       */
+      slideThemeIds: (string | null)[];
       id: string;
       /** @enum {string} */
       kind: 'verse' | 'chorus' | 'bridge' | 'intro' | 'outro' | 'custom';
@@ -2012,7 +2050,11 @@ export interface components {
       isDeleted: boolean;
       song: components['schemas']['SongResponseDto'] | null;
     };
-    /** @enum {string} */
+    /**
+     * @description Deprecated (API level 12): the default background as desktops before
+     *     0.3.0 read it. Computed from `defaultBackgroundId`, never stored.
+     * @enum {string}
+     */
     ThemeBackground: 'solid' | 'dusk' | 'dawn' | 'ocean' | 'forest' | 'slate';
     /** @enum {string} */
     ThemeFont: 'sans' | 'serif' | 'rounded' | 'condensed';
@@ -2032,15 +2074,34 @@ export interface components {
       height: number;
     };
     ThemeResponseDto: {
+      /**
+       * Format: uuid
+       * @description A saved background drawn under the text when the theme is presented,
+       *     until the operator chooses another live; null: black.
+       */
+      defaultBackgroundId: string | null;
+      /**
+       * @deprecated
+       * @description Deprecated (API level 12): the default background as desktops before
+       *     0.3.0 read it. Computed from `defaultBackgroundId`, never stored.
+       */
       background: components['schemas']['ThemeBackground'];
+      /**
+       * @deprecated
+       * @description Deprecated (API level 12): see `background`.
+       */
+      backgroundColor: string;
+      /**
+       * Format: uuid
+       * @deprecated
+       * @description Deprecated (API level 12): see `background`.
+       */
+      backgroundMediaId: string | null;
       font: components['schemas']['ThemeFont'];
       textAlign: components['schemas']['ThemeTextAlign'];
       id: string;
       workspaceId: string;
       name: string;
-      backgroundColor: string;
-      /** @description A background video (`Media`) looping under the text, or null. */
-      backgroundMediaId: string | null;
       textColor: string;
       textScale: number;
       textBox: components['schemas']['ThemeTextBoxDto'];
@@ -2058,6 +2119,32 @@ export interface components {
       /** @description A deletion: remove the theme locally. `theme` is then null. */
       isDeleted: boolean;
       theme: components['schemas']['ThemeResponseDto'] | null;
+    };
+    /** @enum {string} */
+    BackgroundKind: 'solid' | 'gradient' | 'image' | 'video';
+    BackgroundResponseDto: {
+      kind: components['schemas']['BackgroundKind'];
+      gradient: components['schemas']['ThemeBackground'] | null;
+      /** Format: uuid */
+      mediaId: string | null;
+      id: string;
+      workspaceId: string;
+      name: string;
+      /** @description `#rrggbb`. */
+      color: string;
+      /** @description The workspace sync version of the background's latest change. */
+      syncVersion: number;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    SyncedBackgroundDto: {
+      id: string;
+      syncVersion: number;
+      /** @description A deletion: remove the background locally. `background` is then null. */
+      isDeleted: boolean;
+      background: components['schemas']['BackgroundResponseDto'] | null;
     };
     /** @enum {string} */
     MediaKind: 'video' | 'image';
@@ -2223,14 +2310,22 @@ export interface components {
       hasMore: boolean;
       songs: components['schemas']['SyncedSongDto'][];
       themes: components['schemas']['SyncedThemeDto'][];
+      /** @description Saved backgrounds. A theme names its default by `defaultBackgroundId`. */
+      backgrounds: components['schemas']['SyncedBackgroundDto'][];
       /**
-       * @description Background videos. A theme names one by `backgroundMediaId`; the bytes
-       *     are downloaded separately (`GET …/media/:id/download`).
+       * @description Background images and videos. A background names one by `mediaId`; the
+       *     bytes are downloaded separately (`GET …/media/:id/download`).
        */
       media: components['schemas']['SyncedMediaDto'][];
       playlists: components['schemas']['SyncedPlaylistDto'][];
     };
     SongSectionInputDto: {
+      /**
+       * @description The theme each slide is drawn with, by slide position: a theme of this
+       *     workspace, or null for the song's theme. Omitted: every slide uses the
+       *     song's theme. Entries past the last slide are ignored.
+       */
+      slideThemeIds?: (string | null)[];
       /**
        * @description A client-chosen name for this section, unique within the request, that
        *     arrangements use to refer to it. It is not stored: sections get ids.
@@ -2272,7 +2367,6 @@ export interface components {
       targetWorkspaceId: string;
     };
     CreateThemeDto: {
-      background: components['schemas']['ThemeBackground'];
       font: components['schemas']['ThemeFont'];
       textAlign: components['schemas']['ThemeTextAlign'];
       /**
@@ -2282,26 +2376,23 @@ export interface components {
       textBox?: components['schemas']['ThemeTextBoxDto'];
       /**
        * Format: uuid
-       * @description A background video of this workspace, looping under the text. `null`
-       *     (or omitted) shows `background` alone, which is also what a laptop shows
-       *     while it does not hold the video yet.
+       * @description A saved background of this workspace, drawn under the text when the
+       *     theme is presented (the operator can choose another live). `null` (or
+       *     omitted): black.
        */
-      backgroundMediaId?: string | null;
+      defaultBackgroundId?: string | null;
       /**
        * @description Makes this the workspace's default theme (and the previous one not).
        * @default false
        */
       isDefault: boolean;
       name: string;
-      /** @description `#rrggbb`; the colour of a solid background. */
-      backgroundColor: string;
       /** @description `#rrggbb`. */
       textColor: string;
       /** @description Text size as a percentage of the standard size. */
       textScale: number;
     };
     UpdateThemeDto: {
-      background?: components['schemas']['ThemeBackground'];
       font?: components['schemas']['ThemeFont'];
       textAlign?: components['schemas']['ThemeTextAlign'];
       /**
@@ -2311,23 +2402,53 @@ export interface components {
       textBox?: components['schemas']['ThemeTextBoxDto'];
       /**
        * Format: uuid
-       * @description A background video of this workspace, looping under the text. `null`
-       *     (or omitted) shows `background` alone, which is also what a laptop shows
-       *     while it does not hold the video yet.
+       * @description A saved background of this workspace, drawn under the text when the
+       *     theme is presented (the operator can choose another live). `null` (or
+       *     omitted): black.
        */
-      backgroundMediaId?: string | null;
+      defaultBackgroundId?: string | null;
       /**
        * @description Makes this the workspace's default theme (and the previous one not).
        * @default false
        */
       isDefault: boolean;
       name?: string;
-      /** @description `#rrggbb`; the colour of a solid background. */
-      backgroundColor?: string;
       /** @description `#rrggbb`. */
       textColor?: string;
       /** @description Text size as a percentage of the standard size. */
       textScale?: number;
+    };
+    CreateBackgroundDto: {
+      kind: components['schemas']['BackgroundKind'];
+      /** @description Required for a `gradient` background: one of the bundled gradients. */
+      gradient?: components['schemas']['ThemeBackground'] | null;
+      /**
+       * Format: uuid
+       * @description Required for an `image` or `video` background: media of that kind.
+       */
+      mediaId?: string | null;
+      name: string;
+      /**
+       * @description `#rrggbb`: a solid background's colour, and what a laptop shows for an
+       *     image or a video it does not hold yet.
+       */
+      color: string;
+    };
+    UpdateBackgroundDto: {
+      kind?: components['schemas']['BackgroundKind'];
+      /** @description Required for a `gradient` background: one of the bundled gradients. */
+      gradient?: components['schemas']['ThemeBackground'] | null;
+      /**
+       * Format: uuid
+       * @description Required for an `image` or `video` background: media of that kind.
+       */
+      mediaId?: string | null;
+      name?: string;
+      /**
+       * @description `#rrggbb`: a solid background's colour, and what a laptop shows for an
+       *     image or a video it does not hold yet.
+       */
+      color?: string;
     };
     CreateMediaUploadDto: {
       /** @enum {string} */
@@ -5965,6 +6086,200 @@ export interface operations {
         content?: never;
       };
       /** @description Authenticated, but no permission grants `update` on `Theme` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BackgroundsController_findPaginated: {
+    parameters: {
+      query?: {
+        page?: number;
+        /** @description Values above 100 are clamped to 100. */
+        perPage?: number;
+        search?: string;
+        sortBy?: string;
+        sortOrder?: 'asc' | 'desc';
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: components['schemas']['BackgroundResponseDto'][];
+            meta: components['schemas']['PaginationMeta'];
+          };
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `read` on `Background` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BackgroundsController_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateBackgroundDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BackgroundResponseDto'];
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `create` on `Background` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BackgroundsController_findById: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        backgroundId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BackgroundResponseDto'];
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `read` on `Background` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BackgroundsController_remove: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        backgroundId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `delete` on `Background` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BackgroundsController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        backgroundId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateBackgroundDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BackgroundResponseDto'];
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `update` on `Background` */
       403: {
         headers: {
           [name: string]: unknown;

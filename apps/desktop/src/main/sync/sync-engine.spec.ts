@@ -51,6 +51,7 @@ function fakeServer(epoch: string, changes: ReturnType<typeof song>[]) {
       hasMore: after.length > limit,
       songs: page,
       themes: [],
+      backgrounds: [],
       media: [],
       playlists: [],
     };
@@ -247,6 +248,7 @@ describe('SyncEngine', () => {
       nextCursor: 120,
       songs: [song('stray', 500, 'Stray')],
       themes: [],
+      backgrounds: [],
       media: [],
       playlists: [],
     });

@@ -3,12 +3,16 @@ import { Prisma } from '@prisma/client';
 import type { AppAbility } from '../../common/authorization/app-ability';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AbilityScopedQueryService } from '../authorization/ability-scoped-query.service';
+import { BackgroundResponseDto } from '../backgrounds/dto/background-response.dto';
 import { MediaResponseDto } from '../media/dto/media-response.dto';
 import { PlaylistResponseDto } from '../playlists/dto/playlist-response.dto';
 import { PLAYLIST_CONTENT_INCLUDE } from '../playlists/playlists.service';
 import { SONG_CONTENT_INCLUDE } from '../songs/songs.service';
 import { SongResponseDto } from '../songs/dto/song-response.dto';
-import { ThemeResponseDto } from '../themes/dto/theme-response.dto';
+import {
+  THEME_INCLUDE,
+  ThemeResponseDto,
+} from '../themes/dto/theme-response.dto';
 import { SyncChangesQueryDto } from './dto/sync-changes-query.dto';
 import { SyncChangesResponseDto } from './dto/sync-changes-response.dto';
 import { SyncVersionService } from './sync-version.service';
@@ -72,6 +76,17 @@ export class SyncService {
             'Theme',
             changedSince,
           ),
+          include: THEME_INCLUDE,
+          orderBy: { syncVersion: 'asc' },
+          take,
+        });
+        const backgrounds = await transaction.background.findMany({
+          where: this.abilityScopedQueryService.buildWhereOrEmpty(
+            ability,
+            'read',
+            'Background',
+            changedSince,
+          ),
           orderBy: { syncVersion: 'asc' },
           take,
         });
@@ -96,7 +111,13 @@ export class SyncService {
           orderBy: { syncVersion: 'asc' },
           take,
         });
-        const versions = [...songs, ...themes, ...media, ...playlists]
+        const versions = [
+          ...songs,
+          ...themes,
+          ...backgrounds,
+          ...media,
+          ...playlists,
+        ]
           .map((row) => row.syncVersion)
           .sort((first, second) => first - second);
         const hasMore = versions.length > query.limit;
@@ -119,6 +140,13 @@ export class SyncService {
             syncVersion: row.syncVersion,
             isDeleted: row.deletedAt !== null,
             theme: row.deletedAt === null ? new ThemeResponseDto(row) : null,
+          })),
+          backgrounds: backgrounds.filter(isOnPage).map((row) => ({
+            id: row.id,
+            syncVersion: row.syncVersion,
+            isDeleted: row.deletedAt !== null,
+            background:
+              row.deletedAt === null ? new BackgroundResponseDto(row) : null,
           })),
           media: media.filter(isOnPage).map((row) => ({
             id: row.id,

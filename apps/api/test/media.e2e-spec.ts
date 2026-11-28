@@ -63,15 +63,12 @@ const sha256Of = (body: Buffer) =>
 const storageKeyOf = (uploadUrl: string) =>
   new URL(uploadUrl).pathname.slice(1);
 
-const THEME = {
-  name: 'Sunday',
-  background: 'dusk',
-  backgroundColor: '#102030',
-  textColor: '#ffffff',
-  font: 'serif',
-  textScale: 110,
-  textAlign: 'center',
-};
+const backgroundOf = (kind: 'video' | 'image', mediaId: string) => ({
+  name: 'Moving',
+  kind,
+  color: '#102030',
+  mediaId,
+});
 
 describe('Media (e2e)', () => {
   let app: INestApplication<App>;
@@ -347,30 +344,30 @@ describe('Media (e2e)', () => {
     });
   });
 
-  describe('themes', () => {
-    it('shows a video under a theme, and synchronises both', async () => {
+  describe('backgrounds', () => {
+    it('shows a video as a saved background, and synchronises both', async () => {
       const media = await uploadVideo();
-      const theme = (
+      const background = (
         await as(owner)
-          .post(url('themes'), { ...THEME, backgroundMediaId: media.id })
+          .post(url('backgrounds'), backgroundOf('video', media.id))
           .expect(201)
-      ).body as { id: string; backgroundMediaId: string | null };
-      expect(theme.backgroundMediaId).toBe(media.id);
+      ).body as { id: string; mediaId: string | null; kind: string };
+      expect(background).toMatchObject({ kind: 'video', mediaId: media.id });
 
       const sync = (
         await as(staff).get(url('sync/changes?cursor=0&limit=50')).expect(200)
       ).body as {
         media: Array<{ id: string; isDeleted: boolean; media: MediaBody }>;
-        themes: Array<{ theme: { backgroundMediaId: string } }>;
+        backgrounds: Array<{ background: { mediaId: string } }>;
       };
       expect(sync.media).toEqual([
         expect.objectContaining({ id: media.id, isDeleted: false }),
       ]);
       expect(sync.media[0]?.media.sha256).toBe(media.sha256);
-      expect(sync.themes[0]?.theme.backgroundMediaId).toBe(media.id);
+      expect(sync.backgrounds[0]?.background.mediaId).toBe(media.id);
     });
 
-    it("refuses another workspace's video as a background", async () => {
+    it("refuses another workspace's video, and media of the other kind", async () => {
       const body = mp4();
       const upload = (
         await as(stranger)
@@ -395,16 +392,24 @@ describe('Media (e2e)', () => {
           .expect(201)
       ).body as MediaBody;
       const refused = await as(owner)
-        .post(url('themes'), { ...THEME, backgroundMediaId: foreign.id })
+        .post(url('backgrounds'), backgroundOf('video', foreign.id))
         .expect(404);
       expect((refused.body as ErrorBody).errorCode).toBe('RESOURCE_NOT_FOUND');
+
+      const ours = await uploadVideo();
+      const mismatched = await as(owner)
+        .post(url('backgrounds'), backgroundOf('image', ours.id))
+        .expect(400);
+      expect((mismatched.body as ErrorBody).errorCode).toBe(
+        'VALIDATION_FAILED',
+      );
     });
 
-    it('refuses to delete a video a theme shows, then deletes it once unused', async () => {
+    it('refuses to delete a video a background shows, then deletes it once unused', async () => {
       const media = await uploadVideo();
-      const theme = (
+      const background = (
         await as(owner)
-          .post(url('themes'), { ...THEME, backgroundMediaId: media.id })
+          .post(url('backgrounds'), backgroundOf('video', media.id))
           .expect(201)
       ).body as { id: string };
 
@@ -413,12 +418,12 @@ describe('Media (e2e)', () => {
         .expect(409);
       expect(refused.body as ErrorBody).toMatchObject({
         errorCode: 'MEDIA_IN_USE',
-        details: { themeIds: [theme.id] },
+        details: { backgroundIds: [background.id] },
       });
 
       await as(owner)
-        .patch(url(`themes/${theme.id}`), { backgroundMediaId: null })
-        .expect(200);
+        .delete(url(`backgrounds/${background.id}`))
+        .expect(204);
       await as(owner)
         .delete(url(`media/${media.id}`))
         .expect(204);
@@ -489,12 +494,12 @@ describe('Media (e2e)', () => {
       expect(media.sha256).toBe(sha256Of(stored.body));
       expect(media.sizeBytes).toBe(stored.body.length);
 
-      const theme = (
+      const background = (
         await as(owner)
-          .post(url('themes'), { ...THEME, backgroundMediaId: media.id })
+          .post(url('backgrounds'), backgroundOf('image', media.id))
           .expect(201)
-      ).body as { backgroundMediaId: string };
-      expect(theme.backgroundMediaId).toBe(media.id);
+      ).body as { mediaId: string; kind: string };
+      expect(background).toMatchObject({ kind: 'image', mediaId: media.id });
     });
 
     it('marks an uploaded video as a video, and asks for its measurements', async () => {

@@ -56,8 +56,6 @@ interface SyncBody {
 
 const THEME = {
   name: 'Sunday',
-  background: 'dusk',
-  backgroundColor: '#102030',
   textColor: '#FFFFFF',
   font: 'serif',
   textScale: 110,

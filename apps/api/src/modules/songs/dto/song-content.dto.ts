@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -12,12 +13,15 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { IsUuidOrNullArray } from '../../../common/decorators/is-uuid-or-null-array.decorator';
 import { SongSectionKind } from '../../../common/enums/song-section-kind.enum';
 
 export const MAX_SONG_SECTIONS = 100;
 export const MAX_SONG_ARRANGEMENTS = 20;
 export const MAX_ARRANGEMENT_ITEMS = 200;
 export const MAX_LYRICS_LENGTH = 10_000;
+/** The most slides a section's slide themes can name. */
+export const MAX_SLIDE_THEMES = 200;
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -54,6 +58,21 @@ export class SongSectionInputDto {
   @MinLength(1)
   @MaxLength(MAX_LYRICS_LENGTH)
   lyrics!: string;
+
+  /**
+   * The theme each slide is drawn with, by slide position: a theme of this
+   * workspace, or null for the song's theme. Omitted: every slide uses the
+   * song's theme. Entries past the last slide are ignored.
+   */
+  @ApiPropertyOptional({
+    type: 'array',
+    items: { type: 'string', format: 'uuid', nullable: true },
+    maxItems: MAX_SLIDE_THEMES,
+  })
+  @IsOptional()
+  @ArrayMaxSize(MAX_SLIDE_THEMES)
+  @IsUuidOrNullArray()
+  slideThemeIds?: Array<string | null>;
 }
 
 export class SongArrangementInputDto {

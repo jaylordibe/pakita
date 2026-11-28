@@ -29,13 +29,16 @@ describe('ContentStore', () => {
     epoch: string,
     nextCursor: number,
     songs: SyncPage['songs'],
-    extras: Partial<Pick<SyncPage, 'themes' | 'media' | 'playlists'>> = {},
+    extras: Partial<
+      Pick<SyncPage, 'themes' | 'backgrounds' | 'media' | 'playlists'>
+    > = {},
   ) =>
     store.applySyncPage(workspaceId, {
       epoch,
       nextCursor,
       songs,
       themes: [],
+      backgrounds: [],
       media: [],
       playlists: [],
       ...extras,

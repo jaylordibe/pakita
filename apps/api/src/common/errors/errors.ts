@@ -226,12 +226,12 @@ export const Errors = {
       message:
         'Storage does not hold this file yet, or holds different bytes. Send it to the upload URL, then try again.',
     }),
-  mediaInUse: (themeIds: string[]): ConflictException =>
+  mediaInUse: (backgroundIds: string[]): ConflictException =>
     new ConflictException({
       errorCode: ErrorCode.MEDIA_IN_USE,
       message:
-        'This video is the background of one or more themes. Give them another background first.',
-      details: { themeIds },
+        'This file is shown by one or more saved backgrounds. Delete those backgrounds first.',
+      details: { backgroundIds },
     }),
   mediaQuotaExceeded: (
     limitBytes: number,

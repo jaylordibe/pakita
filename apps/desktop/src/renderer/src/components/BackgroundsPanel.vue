@@ -1,0 +1,419 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+
+import { themeBackgroundValues } from '../../../shared/api/enums';
+import type {
+  BackgroundInput,
+  BackgroundItem,
+  MediaItem,
+  SyncStatus,
+} from '../../../shared/ipc-contract';
+import {
+  BACKGROUND_KIND_LABELS,
+  type BackgroundKind,
+  type BackgroundLook,
+  DEFAULT_THEME_LOOK,
+  type Gradient,
+  GRADIENT_LABELS,
+  swatchStyle,
+} from '../../../shared/theme-look';
+import { messageOf } from '../errors';
+import AppIcon from './AppIcon.vue';
+import MediaPicker from './MediaPicker.vue';
+import ThemePreview from './ThemePreview.vue';
+
+// The saved backgrounds: what is drawn under the slide text. A colour, a
+// bundled gradient, or a still image or looping video from the media
+// library. A theme names one as its default; while live, the operator picks
+// any of them.
+
+const backgrounds = ref<BackgroundItem[]>([]);
+/** The background being edited; null for a new one. */
+const backgroundId = ref<string | null>(null);
+const isEditing = ref(false);
+const isSaving = ref(false);
+const errorMessage = ref<string | null>(null);
+// Said beside Save once saved; gone at the next change.
+const isSaved = ref(false);
+
+const KINDS: readonly BackgroundKind[] = [
+  'solid',
+  'gradient',
+  'image',
+  'video',
+];
+const GRADIENTS = themeBackgroundValues.filter(
+  (value): value is Gradient => value !== 'solid',
+);
+
+interface BackgroundForm {
+  name: string;
+  kind: BackgroundKind;
+  color: string;
+  gradient: Gradient;
+  mediaId: string | null;
+}
+const blank = (): BackgroundForm => ({
+  name: '',
+  kind: 'solid',
+  color: '#000000',
+  gradient: GRADIENTS[0]!,
+  mediaId: null,
+});
+const form = reactive(blank());
+watch(form, () => (isSaved.value = false), { deep: true });
+const mediaItems = ref<MediaItem[]>([]);
+
+const isMedia = computed(() => form.kind === 'image' || form.kind === 'video');
+const chosenMedia = computed(
+  () => mediaItems.value.find((item) => item.id === form.mediaId) ?? null,
+);
+// The preview draws the background as the projector will, under sample text.
+const look = computed<BackgroundLook>(() => ({
+  kind: form.kind,
+  color: form.color,
+  gradient: form.kind === 'gradient' ? form.gradient : null,
+  videoUrl:
+    form.kind === 'video' && chosenMedia.value?.kind === 'video'
+      ? chosenMedia.value.url
+      : null,
+  imageUrl:
+    form.kind === 'image' && chosenMedia.value?.kind === 'image'
+      ? chosenMedia.value.url
+      : null,
+}));
+
+function chooseKind(kind: BackgroundKind): void {
+  form.kind = kind;
+  if (chosenMedia.value && chosenMedia.value.kind !== kind) {
+    form.mediaId = null;
+  }
+}
+
+async function load(): Promise<void> {
+  [backgrounds.value, mediaItems.value] = await Promise.all([
+    window.pakita.backgrounds.list(),
+    window.pakita.media.list(),
+  ]);
+}
+
+function startNew(): void {
+  Object.assign(form, blank());
+  backgroundId.value = null;
+  isEditing.value = true;
+  errorMessage.value = null;
+}
+
+function open(item: BackgroundItem): void {
+  errorMessage.value = null;
+  Object.assign(form, {
+    name: item.name,
+    kind: item.kind,
+    color: item.color,
+    gradient:
+      item.gradient && item.gradient !== 'solid'
+        ? item.gradient
+        : GRADIENTS[0]!,
+    mediaId: item.mediaId,
+  });
+  backgroundId.value = item.id;
+  isEditing.value = true;
+}
+
+async function save(): Promise<void> {
+  errorMessage.value = null;
+  if (isMedia.value && !form.mediaId) {
+    errorMessage.value = `Choose ${
+      form.kind === 'image' ? 'an image' : 'a video'
+    }, or another kind of background.`;
+    return;
+  }
+  isSaving.value = true;
+  try {
+    const input: BackgroundInput = {
+      name: form.name.trim(),
+      kind: form.kind,
+      color: form.color,
+      gradient: form.kind === 'gradient' ? form.gradient : null,
+      mediaId: isMedia.value ? form.mediaId : null,
+    };
+    const saved = backgroundId.value
+      ? await window.pakita.backgrounds.update(backgroundId.value, input)
+      : await window.pakita.backgrounds.create(input);
+    backgroundId.value = saved.id;
+    isSaved.value = true;
+    await load();
+  } catch (error) {
+    errorMessage.value = messageOf(error);
+  } finally {
+    isSaving.value = false;
+  }
+}
+
+async function remove(): Promise<void> {
+  if (!backgroundId.value) return;
+  errorMessage.value = null;
+  try {
+    await window.pakita.backgrounds.delete(backgroundId.value);
+    isEditing.value = false;
+    backgroundId.value = null;
+    await load();
+  } catch (error) {
+    errorMessage.value = messageOf(error);
+  }
+}
+
+let unsubscribe: (() => void) | null = null;
+onMounted(async () => {
+  unsubscribe = window.pakita.sync.onStatus((status: SyncStatus) => {
+    if (status.state === 'idle') void load();
+  });
+  await load();
+});
+onUnmounted(() => unsubscribe?.());
+</script>
+
+<template>
+  <div class="panel">
+    <aside class="panel-list">
+      <div class="panel-head">
+        <h1>Backgrounds</h1>
+        <button
+          class="sm primary"
+          data-testid="background-new"
+          @click="startNew"
+        >
+          <AppIcon name="plus" />
+          New background
+        </button>
+      </div>
+      <ul class="list">
+        <li v-for="item in backgrounds" :key="item.id">
+          <button
+            class="list-item background-item"
+            :aria-current="item.id === backgroundId ? 'true' : undefined"
+            :data-testid="`background-${item.name}`"
+            @click="open(item)"
+          >
+            <span
+              class="swatch"
+              aria-hidden="true"
+              :style="swatchStyle(item.look)"
+            ></span>
+            <span class="item-title">{{ item.name }}</span>
+            <span class="badge">{{ BACKGROUND_KIND_LABELS[item.kind] }}</span>
+          </button>
+        </li>
+        <li v-if="backgrounds.length === 0" class="list-empty">
+          No backgrounds yet: slides show on black.
+        </li>
+      </ul>
+    </aside>
+
+    <main class="panel-content">
+      <form v-if="isEditing" class="editor" @submit.prevent="save">
+        <div class="page-head">
+          <div class="titles">
+            <h2>{{ form.name || 'New background' }}</h2>
+          </div>
+          <span
+            v-if="isSaved"
+            class="status-note"
+            role="status"
+            data-testid="background-saved"
+          >
+            <AppIcon name="check" />
+            Background saved
+          </span>
+          <button
+            v-if="backgroundId"
+            type="button"
+            class="ghost danger"
+            @click="remove"
+          >
+            <AppIcon name="trash" />
+            Delete
+          </button>
+          <button
+            class="primary"
+            type="submit"
+            :disabled="isSaving"
+            data-testid="background-save"
+          >
+            <AppIcon name="check" />
+            {{ isSaving ? 'Saving…' : 'Save background' }}
+          </button>
+        </div>
+
+        <div class="layout">
+          <div class="stage">
+            <ThemePreview
+              :look="DEFAULT_THEME_LOOK"
+              :background="look"
+              :poster-url="isMedia ? (chosenMedia?.posterUrl ?? null) : null"
+              test-id="background-preview"
+            />
+            <p class="faint">
+              Drawn under the slide text. While live, pick it from the live bar.
+            </p>
+          </div>
+
+          <div class="sheet field-grid">
+            <label class="wide">
+              Name
+              <input
+                v-model="form.name"
+                required
+                maxlength="60"
+                data-testid="background-name"
+              />
+            </label>
+            <fieldset class="wide kind">
+              <legend>Kind</legend>
+              <div class="segmented" data-testid="background-kind">
+                <label
+                  v-for="kind in KINDS"
+                  :key="kind"
+                  :class="{ chosen: form.kind === kind }"
+                >
+                  <input
+                    type="radio"
+                    name="background-kind"
+                    :value="kind"
+                    :checked="form.kind === kind"
+                    :data-testid="`background-kind-${kind}`"
+                    @change="chooseKind(kind)"
+                  />
+                  {{ BACKGROUND_KIND_LABELS[kind] }}
+                </label>
+              </div>
+            </fieldset>
+            <label v-if="form.kind === 'gradient'" class="wide">
+              Gradient
+              <select v-model="form.gradient" data-testid="background-gradient">
+                <option
+                  v-for="gradient in GRADIENTS"
+                  :key="gradient"
+                  :value="gradient"
+                >
+                  {{ GRADIENT_LABELS[gradient] }}
+                </option>
+              </select>
+            </label>
+            <div
+              v-if="form.kind === 'image' || form.kind === 'video'"
+              class="wide"
+            >
+              <MediaPicker
+                v-model="form.mediaId"
+                :kind="form.kind"
+                @changed="mediaItems = $event"
+              />
+            </div>
+            <label v-if="form.kind !== 'gradient'" class="wide">
+              {{
+                form.kind === 'solid'
+                  ? 'Colour'
+                  : 'Colour shown until this laptop has the ' + form.kind
+              }}
+              <input
+                v-model="form.color"
+                type="color"
+                data-testid="background-colour"
+              />
+            </label>
+          </div>
+        </div>
+      </form>
+      <div v-else class="empty">
+        <span class="empty-mark"><AppIcon name="image" /></span>
+        <p>
+          A background is drawn under the slide text: a colour, a gradient, an
+          image or a video. Choose one, or create one.
+        </p>
+      </div>
+      <p v-if="errorMessage" class="error" role="alert">
+        <AppIcon name="alert" />
+        <span>{{ errorMessage }}</span>
+      </p>
+    </main>
+  </div>
+</template>
+
+<style scoped>
+.background-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.background-item .item-title {
+  flex: 1;
+}
+
+.swatch {
+  width: 1.6rem;
+  height: 1rem;
+  flex: none;
+  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+  background-size: cover;
+  background-position: center;
+}
+
+.panel-content {
+  container-type: inline-size;
+}
+
+.layout {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 48rem;
+}
+
+.stage {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.stage p {
+  font-size: 0.75rem;
+}
+
+.stage :deep(.preview) {
+  box-shadow: var(--shadow);
+}
+
+@container (min-width: 58rem) {
+  .layout {
+    max-width: none;
+    grid-template-columns: minmax(0, 1.35fr) minmax(19rem, 1fr);
+    align-items: start;
+  }
+
+  .stage {
+    position: sticky;
+    top: 0;
+  }
+}
+
+.kind {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.kind legend {
+  padding: 0;
+  margin-bottom: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.error {
+  margin-top: 1rem;
+}
+</style>

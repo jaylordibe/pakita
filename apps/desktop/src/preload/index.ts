@@ -127,6 +127,14 @@ const pakita: PakitaApi = {
       invoke(IpcChannel.themesUpdate, { themeId, input }),
     delete: (themeId) => invoke(IpcChannel.themesDelete, themeId),
   },
+  backgrounds: {
+    list: () => invoke(IpcChannel.backgroundsList),
+    create: (input) => invoke(IpcChannel.backgroundsCreate, input),
+    update: (backgroundId, input) =>
+      invoke(IpcChannel.backgroundsUpdate, { backgroundId, input }),
+    delete: (backgroundId) =>
+      invoke(IpcChannel.backgroundsDelete, backgroundId),
+  },
   media: {
     list: () => invoke(IpcChannel.mediaList),
     pick: () => invoke(IpcChannel.mediaPick),
@@ -179,6 +187,8 @@ const pakita: PakitaApi = {
     toggleBlackout: () => invoke(IpcChannel.liveToggleBlackout),
     toggleTextHidden: () => invoke(IpcChannel.liveToggleTextHidden),
     setTheme: (themeId) => invoke(IpcChannel.liveSetTheme, themeId),
+    setBackground: (backgroundId) =>
+      invoke(IpcChannel.liveSetBackground, backgroundId),
     stop: () => invoke(IpcChannel.liveStop),
     getState: () => invoke(IpcChannel.liveGetState),
     onState: (listener) => subscribe(IpcEvent.liveState, listener),

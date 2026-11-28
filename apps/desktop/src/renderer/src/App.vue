@@ -7,7 +7,7 @@ import type {
   AvailableUpdate,
   LiveState,
 } from '../../shared/ipc-contract';
-import { DEFAULT_THEME_LOOK } from '../../shared/theme-look';
+import { BLACK_BACKGROUND, DEFAULT_THEME_LOOK } from '../../shared/theme-look';
 import pakitaMark from './assets/pakita-mark.png';
 import AppIcon from './components/AppIcon.vue';
 import LivePanel from './components/LivePanel.vue';
@@ -45,6 +45,9 @@ const liveState = ref<LiveState>({
   isTextHidden: false,
   look: DEFAULT_THEME_LOOK,
   themeId: null,
+  isThemeChosenLive: false,
+  background: BLACK_BACKGROUND,
+  backgroundId: null,
   projector: 'off',
 });
 

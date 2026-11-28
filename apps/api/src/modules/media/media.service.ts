@@ -273,8 +273,8 @@ export class MediaService {
   /**
    * Soft delete, so the deletion reaches laptops as a tombstone, and the
    * file released in the same transaction (the cleanup job then deletes its
-   * bytes). Refused while a live theme shows the video: clearing a theme's
-   * background silently would change what a service looks like.
+   * bytes). Refused while a saved background shows the file: removing it
+   * silently would change what a service looks like.
    */
   async remove(
     workspaceId: string,
@@ -290,15 +290,16 @@ export class MediaService {
         workspaceId,
       );
       const live = await this.assertStillLive(transaction, mediaId);
-      // Under the counter's lock, which every theme write also takes: no
-      // theme can start using the video between this check and the delete.
-      const themes = await transaction.theme.findMany({
-        where: { backgroundMediaId: mediaId, deletedAt: null },
+      // Under the counter's lock, which every background write also takes:
+      // no background can start showing the file between this check and the
+      // delete.
+      const backgrounds = await transaction.background.findMany({
+        where: { mediaId, deletedAt: null },
         select: { id: true },
         orderBy: { id: 'asc' },
       });
-      if (themes.length > 0) {
-        throw Errors.mediaInUse(themes.map((theme) => theme.id));
+      if (backgrounds.length > 0) {
+        throw Errors.mediaInUse(backgrounds.map((background) => background.id));
       }
       await transaction.media.update({
         where: { id: mediaId },
@@ -317,20 +318,32 @@ export class MediaService {
   }
 
   /**
-   * Checks that a theme may show `mediaId`: a live video of the same
-   * workspace. Call inside the theme write's transaction, after it claimed
-   * the sync version, so a concurrent delete cannot slip between.
+   * Checks that a background may show `mediaId` as `kind`: live media of the
+   * same workspace, of that kind. Call inside the background write's
+   * transaction, after it claimed the sync version, so a delete cannot slip
+   * in between.
    */
   async assertUsableAsBackground(
     transaction: Prisma.TransactionClient,
     workspaceId: string,
     mediaId: string,
+    kind: MediaKind,
   ): Promise<void> {
     const media = await transaction.media.findFirst({
       where: { id: mediaId, workspaceId, deletedAt: null },
-      select: { id: true },
+      select: { kind: true },
     });
     if (!media) throw Errors.resourceNotFound('Media');
+    if ((media.kind as MediaKind) !== kind) {
+      throw Errors.validationFailed([
+        {
+          field: 'mediaId',
+          constraints: [
+            `mediaId must name ${kind === MediaKind.IMAGE ? 'an image' : 'a video'}`,
+          ],
+        },
+      ]);
+    }
   }
 
   private async usedBytes(

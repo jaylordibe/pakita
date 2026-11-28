@@ -64,11 +64,23 @@ test('offers no Bible import inside a church', async () => {
 });
 
 test('creates the church’s default theme, previewed as it will look', async () => {
+  // A saved background first: the theme shows it by default.
+  await operator.getByTestId('tab-backgrounds').click();
+  await operator.getByTestId('background-new').click();
+  await operator.getByTestId('background-name').fill('Ocean');
+  await operator.getByTestId('background-kind-gradient').check();
+  await operator.getByTestId('background-gradient').selectOption('ocean');
+  await operator.getByTestId('background-save').click();
+  await expect(operator.getByTestId('background-Ocean')).toContainText(
+    'Gradient',
+  );
+
   await operator.getByTestId('tab-themes').click();
   await operator.getByTestId('theme-new').click();
   await operator.getByTestId('theme-name').fill('Evening');
-  await operator.getByTestId('theme-background-gradient').check();
-  await operator.getByTestId('theme-gradient').selectOption('ocean');
+  await operator
+    .getByTestId('theme-default-background')
+    .selectOption({ label: 'Ocean' });
   await operator.getByTestId('theme-font').selectOption('serif');
   await operator.getByTestId('theme-default').check();
   await expect(operator.getByTestId('theme-preview')).toHaveCSS(
@@ -261,10 +273,13 @@ async function textBoxShare(projector: Page) {
 }
 
 test('switches the theme while live, on the same slide, until Stop', async () => {
+  await api.request('POST', `/api/workspaces/${api.workspace.id}/backgrounds`, {
+    name: 'Navy',
+    kind: 'solid',
+    color: '#102030',
+  });
   await api.request('POST', `/api/workspaces/${api.workspace.id}/themes`, {
     name: 'Plain',
-    background: 'solid',
-    backgroundColor: '#102030',
     textColor: '#ffffff',
     font: 'sans',
     textScale: 100,
@@ -284,9 +299,25 @@ test('switches the theme while live, on the same slide, until Stop', async () =>
   await expect(themeSelect.locator('option:checked')).toHaveText('Evening');
 
   await themeSelect.selectOption({ label: 'Plain' });
+  await expect(projector.locator('#stage')).toHaveCSS('font-family', /Inter/);
+  // A theme formats the text only: the background stays as it was.
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'background-image',
+    /linear-gradient/,
+  );
+  // The background is a layer of its own, changed alone.
+  await operator.getByTestId('live-background-Navy').click();
   await expect(projector.locator('#stage')).toHaveCSS(
     'background-color',
     'rgb(16, 32, 48)',
+  );
+  await expect(operator.getByTestId('live-background-Navy')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(operator.getByTestId('live-background-Ocean')).toHaveAttribute(
+    'aria-pressed',
+    'false',
   );
   await expect(projector.locator('#stage')).toHaveCSS('font-family', /Inter/);
   // The same slide: switching a theme never moves the presentation.
@@ -489,6 +520,59 @@ test('jumps to a section by its number key, crossfading the text', async () => {
   await expect(projector.locator('#slide')).toHaveText('');
   await operator.keyboard.press('2');
   await expect(projector.locator('#slide')).toHaveText('Chorus one');
+  await operator.getByTestId('live-stop').click();
+});
+
+test('draws a slide with its own theme, until a theme is chosen live', async () => {
+  await operator.getByTestId('tab-songs').click();
+  await operator.getByTestId('library-song-Sections').click();
+  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+  // The chorus's first slide (section 1, slide 0) in the plain theme.
+  await operator.getByTestId('section-card-1').click();
+  await operator
+    .getByTestId('slide-theme-1-0')
+    .selectOption({ label: 'Plain' });
+  await operator.getByTestId('song-save').click();
+  await expect(operator.getByTestId('song-slide-0')).toBeVisible();
+
+  const songs = await api.request<{
+    data: Array<{
+      title: string;
+      sections: Array<{ label: string; slideThemeIds: Array<string | null> }>;
+    }>;
+  }>('GET', `/api/workspaces/${api.workspace.id}/songs`);
+  const chorus = songs.data
+    .find((song) => song.title === 'Sections')!
+    .sections.find((section) => section.label === 'Chorus')!;
+  expect(chorus.slideThemeIds).toEqual([expect.any(String)]);
+
+  await operator.getByTestId('go-live').click();
+  const projector = await findProjector(application);
+  await expect(projector.locator('#slide')).toHaveText('Verse one');
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'font-family',
+    /Merriweather/,
+  );
+  await operator.keyboard.press('2');
+  await expect(projector.locator('#slide')).toHaveText('Chorus one');
+  await expect(projector.locator('#stage')).toHaveCSS('font-family', /Inter/);
+  // Its next slide has no theme of its own: the song's theme again.
+  await operator.keyboard.press('ArrowRight');
+  await expect(projector.locator('#slide')).toHaveText('Chorus two');
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'font-family',
+    /Merriweather/,
+  );
+  // A theme chosen live draws every slide, slide themes included.
+  await operator
+    .getByTestId('live-theme-select')
+    .selectOption({ label: 'Evening' });
+  await operator.keyboard.press('2');
+  await expect(projector.locator('#slide')).toHaveText('Chorus one');
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'font-family',
+    /Merriweather/,
+  );
   await operator.getByTestId('live-stop').click();
 });
 

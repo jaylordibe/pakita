@@ -137,16 +137,18 @@ test/fixtures/ shared test data (a tiny USFM translation)
   copied from the local database once, when it starts
   (`LiveSession`), and held in main-process memory; synchronisation writes
   only the database, so it can never change what is on screen. The operator
-  sees new content by starting the song again. The theme is resolved at the
-  same moment and held with the slides; the only change while live is the
-  operator's own (a theme chosen in the live bar, read from the laptop's
+  sees new content by starting the song again. The theme (and each slide's
+  own theme) is resolved at the same moment and held with the slides. The
+  background is a layer of its own: the theme's default background, until the
+  operator chooses another. The only changes while live are the operator's
+  own (a theme or a background chosen in the live bar, read from the laptop's
   copy, kept until Stop and saved nowhere). A playlist is presented as one deck
   of every entry the laptop holds (`playlist-deck.ts`), and each entry shows
   whether it is ready before the service.
-- **A theme never loads anything remote.** Its fonts are bundled
-  (`src/renderer/src/fonts.css`) and its backgrounds are drawn in CSS
-  (`src/shared/theme-look.ts`, the one definition the projector and the
-  previews share). A new font must carry a licence compatible with AGPLv3
+- **A theme or background never loads anything remote.** Fonts are bundled
+  (`src/renderer/src/fonts.css`), colours and gradients are drawn in CSS, and
+  images and videos come from the laptop's own copy (`src/shared/theme-look.ts`,
+  the one definition the projector and the previews share). A new font must carry a licence compatible with AGPLv3
   (the bundled ones are SIL OFL 1.1), and its licence file is added to
   `extraResources` in `electron-builder.yml`.
 - **A laptop that holds an account opens its content without the network or

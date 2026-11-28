@@ -34,7 +34,11 @@ import { resolve } from 'node:path';
 //    an image; uploaded with POST /files, purpose `background_image`).
 // 11: a theme's text box (`textBox` on themes: where the text is fitted on
 //    the screen, and where it sits inside the box).
-export const API_LEVEL = 11;
+// 12: saved backgrounds (/workspaces/:id/backgrounds, `backgrounds` in the
+//    sync feed); a theme names `defaultBackgroundId` (its `background`,
+//    `backgroundColor` and `backgroundMediaId` are computed from it, read
+//    only, for older desktops); `slideThemeIds` on song sections.
+export const API_LEVEL = 12;
 export const MINIMUM_DESKTOP_VERSION = '0.0.0';
 
 // This package's version, read once from its package.json: three levels up

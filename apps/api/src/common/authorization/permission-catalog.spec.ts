@@ -259,7 +259,12 @@ describe('ROLE_DEFINITION_CATALOG', () => {
     // Platform accounts run the server and never belong to a church. They may
     // READ the roster ("who belongs where"); they may not change it, and they
     // may not touch a church's library at all.
-    const CHURCH_CONTENT_SUBJECTS = new Set(['Song', 'Theme', 'Playlist']);
+    const CHURCH_CONTENT_SUBJECTS = new Set([
+      'Song',
+      'Theme',
+      'Background',
+      'Playlist',
+    ]);
     const ROSTER_SUBJECTS = new Set([
       'WorkspaceMembership',
       'WorkspaceInvitation',

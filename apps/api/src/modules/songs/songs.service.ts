@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type SongSection } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type { AppAbility } from '../../common/authorization/app-ability';
 import { buildOrderBy } from '../../common/dto/meta-query.dto';
@@ -51,6 +51,7 @@ export class SongsService {
     actorId: string,
   ): Promise<SongWithContent> {
     const arrangements = resolveArrangements(dto.sections, dto.arrangements);
+    await this.assertSlideThemesValid(workspaceId, dto.sections);
     const songId = await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
@@ -151,6 +152,13 @@ export class SongsService {
     const arrangements = dto.sections
       ? resolveArrangements(dto.sections, dto.arrangements)
       : undefined;
+    if (dto.sections) {
+      await this.assertSlideThemesValid(
+        workspaceId,
+        dto.sections,
+        existing.sections,
+      );
+    }
 
     await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
@@ -277,6 +285,55 @@ export class SongsService {
     });
   }
 
+  // Every slide theme is a theme of this workspace, never another's. A theme
+  // the song already names may have been deleted since: it stays (laptops
+  // fall back to the song's theme), as a playlist keeps a deleted song.
+  private async assertSlideThemesValid(
+    workspaceId: string,
+    sections: readonly SongSectionInputDto[],
+    heldSections: readonly SongSection[] = [],
+  ): Promise<void> {
+    const held = new Set(
+      heldSections.flatMap((section) =>
+        Array.isArray(section.slideThemeIds)
+          ? (section.slideThemeIds as Array<string | null>)
+          : [],
+      ),
+    );
+    const named = [
+      ...new Set(
+        sections.flatMap((section) =>
+          (section.slideThemeIds ?? []).filter(
+            (themeId): themeId is string => themeId !== null,
+          ),
+        ),
+      ),
+    ];
+    if (named.length === 0) return;
+    const live = new Set(
+      (
+        await this.prisma.scoped.theme.findMany({
+          where: { workspaceId, id: { in: named } },
+          select: { id: true },
+        })
+      ).map((theme) => theme.id),
+    );
+    const problems = sections.flatMap((section, index) =>
+      (section.slideThemeIds ?? []).some(
+        (themeId) =>
+          themeId !== null && !live.has(themeId) && !held.has(themeId),
+      )
+        ? [
+            {
+              field: `sections[${index}].slideThemeIds`,
+              constraints: ['no such theme in this workspace'],
+            },
+          ]
+        : [],
+    );
+    if (problems.length > 0) throw Errors.validationFailed(problems);
+  }
+
   // The caller can already read the song (findById passed), so refusing the
   // write is a 403, not a 404.
   private assertMayAct(
@@ -381,6 +438,7 @@ async function writeContent(
       kind: section.kind,
       label: section.label,
       lyrics: section.lyrics,
+      slideThemeIds: withoutTrailingGaps(section.slideThemeIds ?? []),
       position,
     })),
   });
@@ -413,4 +471,13 @@ function buildSearchFilter(search: string | undefined): Prisma.SongWhereInput {
       { artist: { contains: search, mode: 'insensitive' } },
     ],
   };
+}
+
+/** A slide-theme list without the nulls after its last theme. */
+function withoutTrailingGaps(
+  themeIds: ReadonlyArray<string | null>,
+): Array<string | null> {
+  const kept = [...themeIds];
+  while (kept.length > 0 && kept.at(-1) === null) kept.pop();
+  return kept;
 }

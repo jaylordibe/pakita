@@ -8,6 +8,7 @@ import {
   themeBackgroundValues,
   themeFontValues,
   themeTextAlignValues,
+  backgroundKindValues,
 } from '../shared/api/enums';
 import {
   type ClipboardCopy,
@@ -131,6 +132,14 @@ const songInputSchema = z
             ]),
             label: z.string().min(1).max(60),
             lyrics: z.string().min(1).max(10_000),
+            // Each slide's theme by position; null: the song's theme.
+            slideThemeIds: z
+              .array(uuid.nullable())
+              .max(
+                apiConstraints.SongSectionInputDto.slideThemeIds.maxItems ??
+                  Infinity,
+              )
+              .optional(),
           })
           .strict(),
       )
@@ -162,15 +171,22 @@ const hexColour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const themeInputSchema = z
   .object({
     name: z.string().trim().min(1).max(60),
-    background: z.enum(themeBackgroundValues),
-    backgroundColor: hexColour,
     textColor: hexColour,
     font: z.enum(themeFontValues),
     textScale: z.number().int().min(50).max(200),
     textAlign: z.enum(themeTextAlignValues),
     textBox: textBoxSchema.optional(),
-    backgroundMediaId: uuid.nullable(),
+    defaultBackgroundId: uuid.nullable(),
     isDefault: z.boolean(),
+  })
+  .strict();
+const backgroundInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    kind: z.enum(backgroundKindValues),
+    color: hexColour,
+    gradient: z.enum(themeBackgroundValues).nullable().optional(),
+    mediaId: uuid.nullable().optional(),
   })
   .strict();
 
@@ -577,6 +593,21 @@ async function start(): Promise<void> {
   handle(IpcChannel.themesDelete, uuid, (themeId) =>
     controller.deleteTheme(themeId),
   );
+  handle(IpcChannel.backgroundsList, noPayload, () =>
+    controller.listBackgrounds(),
+  );
+  handle(IpcChannel.backgroundsCreate, backgroundInputSchema, (input) =>
+    controller.createBackground(input),
+  );
+  handle(
+    IpcChannel.backgroundsUpdate,
+    z.object({ backgroundId: uuid, input: backgroundInputSchema }).strict(),
+    ({ backgroundId, input }) =>
+      controller.updateBackground(backgroundId, input),
+  );
+  handle(IpcChannel.backgroundsDelete, uuid, (backgroundId) =>
+    controller.deleteBackground(backgroundId),
+  );
   handle(IpcChannel.playlistsList, noPayload, () => controller.listPlaylists());
   handle(IpcChannel.playlistsGet, uuid, (playlistId) =>
     controller.getPlaylist(playlistId),
@@ -634,6 +665,9 @@ async function start(): Promise<void> {
   );
   handle(IpcChannel.liveToggleTextHidden, noPayload, () =>
     controller.toggleTextHidden(),
+  );
+  handle(IpcChannel.liveSetBackground, uuid.nullable(), (backgroundId) =>
+    controller.setLiveBackground(backgroundId),
   );
   handle(IpcChannel.liveSetTheme, uuid, (themeId) =>
     controller.setLiveTheme(themeId),

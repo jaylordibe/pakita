@@ -24,6 +24,7 @@ const song: Song = {
       kind: 'verse',
       label: 'Verse 1',
       lyrics: 'Line one\nLine two\n\nLine three',
+      slideThemeIds: [],
       position: 0,
     },
     {
@@ -31,6 +32,7 @@ const song: Song = {
       kind: 'chorus',
       label: 'Chorus',
       lyrics: 'Chorus line',
+      slideThemeIds: [],
       position: 1,
     },
   ],
@@ -74,18 +76,21 @@ describe('buildSongSlides', () => {
         text: 'Line one\nLine two',
         isSectionStart: true,
         isItemStart: true,
+        themeId: null,
       },
       {
         sectionLabel: 'Verse 1',
         text: 'Line three',
         isSectionStart: false,
         isItemStart: false,
+        themeId: null,
       },
       {
         sectionLabel: 'Chorus',
         text: 'Chorus line',
         isSectionStart: true,
         isItemStart: false,
+        themeId: null,
       },
     ]);
   });
@@ -98,13 +103,31 @@ describe('buildSongSlides', () => {
         text: 'Chorus line',
         isSectionStart: true,
         isItemStart: true,
+        themeId: null,
       },
       {
         sectionLabel: 'Chorus',
         text: 'Chorus line',
         isSectionStart: true,
         isItemStart: false,
+        themeId: null,
       },
+    ]);
+  });
+
+  it('gives each slide the theme its section names at that position', () => {
+    const themed = {
+      ...song,
+      sections: song.sections.map((section) =>
+        section.id === 'verse'
+          ? { ...section, slideThemeIds: [null, 'lower-third'] }
+          : section,
+      ),
+    };
+    expect(buildSongSlides(themed)?.map((slide) => slide.themeId)).toEqual([
+      null,
+      'lower-third',
+      null,
     ]);
   });
 

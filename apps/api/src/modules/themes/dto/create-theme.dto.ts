@@ -14,11 +14,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import {
-  ThemeBackground,
-  ThemeFont,
-  ThemeTextAlign,
-} from '../../../common/enums/theme.enum';
+import { ThemeFont, ThemeTextAlign } from '../../../common/enums/theme.enum';
 import { ThemeTextBoxDto } from './theme-text-box.dto';
 
 const HEX_COLOUR = /^#[0-9a-f]{6}$/;
@@ -33,16 +29,6 @@ export class CreateThemeDto {
   @MinLength(1)
   @MaxLength(60)
   name!: string;
-
-  @ApiProperty({ enum: ThemeBackground, enumName: 'ThemeBackground' })
-  @IsEnum(ThemeBackground)
-  background!: ThemeBackground;
-
-  /** `#rrggbb`; the colour of a solid background. */
-  @Transform(toLowerCase)
-  @IsString()
-  @Matches(HEX_COLOUR, { message: 'backgroundColor must be #rrggbb' })
-  backgroundColor!: string;
 
   /** `#rrggbb`. */
   @Transform(toLowerCase)
@@ -75,14 +61,14 @@ export class CreateThemeDto {
   textBox?: ThemeTextBoxDto;
 
   /**
-   * A background video of this workspace, looping under the text. `null`
-   * (or omitted) shows `background` alone, which is also what a laptop shows
-   * while it does not hold the video yet.
+   * A saved background of this workspace, drawn under the text when the
+   * theme is presented (the operator can choose another live). `null` (or
+   * omitted): black.
    */
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
   @IsOptional()
   @IsUUID()
-  backgroundMediaId?: string | null;
+  defaultBackgroundId?: string | null;
 
   /** Makes this the workspace's default theme (and the previous one not). */
   @ApiPropertyOptional({ default: false })

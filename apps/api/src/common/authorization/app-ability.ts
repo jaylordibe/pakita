@@ -13,6 +13,7 @@ import type {
   Playlist,
   Song,
   Theme,
+  Background,
   Media,
   User,
 } from '@prisma/client';
@@ -54,6 +55,7 @@ export type AppAbility = PrismaAbility<
           AuditLog: AuditLog;
           Song: Song;
           Theme: Theme;
+          Background: Background;
           Media: Media;
           Playlist: Playlist;
           BibleTranslation: BibleTranslation;

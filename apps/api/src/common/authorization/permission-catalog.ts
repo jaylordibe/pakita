@@ -92,6 +92,7 @@ export const AUTHORIZATION_SUBJECTS = [
   'QueueJob',
   'Song',
   'Theme',
+  'Background',
   'Media',
   'Playlist',
   'BibleTranslation',
@@ -458,6 +459,22 @@ const UPDATE_THEME = workspace(
   "Edit the workspace's themes and choose its default",
 );
 const DELETE_THEME = workspace('delete', 'Theme', 'Delete themes');
+const READ_BACKGROUND = workspace(
+  'read',
+  'Background',
+  "View and synchronise the workspace's saved backgrounds",
+);
+const CREATE_BACKGROUND = workspace('create', 'Background', 'Save backgrounds');
+const UPDATE_BACKGROUND = workspace(
+  'update',
+  'Background',
+  "Edit the workspace's saved backgrounds",
+);
+const DELETE_BACKGROUND = workspace(
+  'delete',
+  'Background',
+  'Delete saved backgrounds',
+);
 const READ_MEDIA = workspace(
   'read',
   'Media',
@@ -538,6 +555,10 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   CREATE_THEME,
   UPDATE_THEME,
   DELETE_THEME,
+  READ_BACKGROUND,
+  CREATE_BACKGROUND,
+  UPDATE_BACKGROUND,
+  DELETE_BACKGROUND,
   READ_MEDIA,
   CREATE_MEDIA,
   UPDATE_MEDIA,
@@ -753,6 +774,10 @@ export const ROLE_DEFINITION_CATALOG: Readonly<
       CREATE_THEME,
       UPDATE_THEME,
       DELETE_THEME,
+      READ_BACKGROUND,
+      CREATE_BACKGROUND,
+      UPDATE_BACKGROUND,
+      DELETE_BACKGROUND,
       READ_MEDIA,
       CREATE_MEDIA,
       UPDATE_MEDIA,
@@ -791,6 +816,10 @@ export const ROLE_DEFINITION_CATALOG: Readonly<
       CREATE_THEME,
       UPDATE_THEME,
       DELETE_THEME,
+      READ_BACKGROUND,
+      CREATE_BACKGROUND,
+      UPDATE_BACKGROUND,
+      DELETE_BACKGROUND,
       READ_MEDIA,
       CREATE_MEDIA,
       UPDATE_MEDIA,
@@ -821,6 +850,10 @@ export const ROLE_DEFINITION_CATALOG: Readonly<
       CREATE_THEME,
       UPDATE_THEME,
       DELETE_THEME,
+      READ_BACKGROUND,
+      CREATE_BACKGROUND,
+      UPDATE_BACKGROUND,
+      DELETE_BACKGROUND,
       READ_MEDIA,
       CREATE_MEDIA,
       UPDATE_MEDIA,
@@ -835,13 +868,15 @@ export const ROLE_DEFINITION_CATALOG: Readonly<
     scope: RoleScope.WORKSPACE,
     rank: 20,
     // Presents services: reads (and so synchronises) the library, its themes,
-    // background videos and playlists; edits nothing.
+    // backgrounds, media and playlists, and picks backgrounds live on the
+    // laptop; edits nothing.
     description: 'Works here. Reads the workspace, its roster and its library',
     permissions: [
       READ_WORKSPACE,
       READ_WORKSPACE_MEMBERSHIP,
       READ_SONG,
       READ_THEME,
+      READ_BACKGROUND,
       READ_MEDIA,
       READ_PLAYLIST,
     ],

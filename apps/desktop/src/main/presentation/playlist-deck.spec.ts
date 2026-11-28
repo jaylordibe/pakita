@@ -22,9 +22,17 @@ const song: Song = {
       kind: 'verse',
       label: 'Verse',
       lyrics: 'One\n\nTwo',
+      slideThemeIds: [],
       position: 0,
     },
-    { id: 'c', kind: 'chorus', label: 'Chorus', lyrics: 'Three', position: 1 },
+    {
+      id: 'c',
+      kind: 'chorus',
+      label: 'Chorus',
+      lyrics: 'Three',
+      slideThemeIds: [],
+      position: 1,
+    },
   ],
   arrangements: [
     {

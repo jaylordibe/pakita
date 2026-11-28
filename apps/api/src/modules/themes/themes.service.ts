@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma, Theme } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import type { AppAbility } from '../../common/authorization/app-ability';
 import { buildOrderBy } from '../../common/dto/meta-query.dto';
 import { PaginationMeta } from '../../common/dto/paginated-response.dto';
@@ -7,10 +7,13 @@ import { Errors } from '../../common/errors/errors';
 import { rejectNullFields } from '../../common/util/reject-null-fields.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AbilityScopedQueryService } from '../authorization/ability-scoped-query.service';
-import { MediaService } from '../media/media.service';
 import { PermissionCheckService } from '../authorization/permission-check.service';
 import { SyncVersionService } from '../sync/sync-version.service';
 import { CreateThemeDto } from './dto/create-theme.dto';
+import {
+  THEME_INCLUDE,
+  type ThemeWithBackground,
+} from './dto/theme-response.dto';
 import { ThemeListQueryDto } from './dto/theme-list-query.dto';
 import { ThemeTextBoxDto } from './dto/theme-text-box.dto';
 import { UpdateThemeDto } from './dto/update-theme.dto';
@@ -40,25 +43,24 @@ export class ThemesService {
     private readonly abilityScopedQueryService: AbilityScopedQueryService,
     private readonly permissionCheckService: PermissionCheckService,
     private readonly syncVersionService: SyncVersionService,
-    private readonly mediaService: MediaService,
   ) {}
 
   async create(
     workspaceId: string,
     dto: CreateThemeDto,
     actorId: string,
-  ): Promise<Theme> {
+  ): Promise<ThemeWithBackground> {
     return this.prisma.$transaction(async (transaction) => {
       // The counter's row lock also serialises default changes.
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
         workspaceId,
       );
-      if (dto.backgroundMediaId) {
-        await this.mediaService.assertUsableAsBackground(
+      if (dto.defaultBackgroundId) {
+        await this.assertBackgroundUsable(
           transaction,
           workspaceId,
-          dto.backgroundMediaId,
+          dto.defaultBackgroundId,
         );
       }
       if (dto.isDefault) {
@@ -66,6 +68,7 @@ export class ThemesService {
       }
       const { textBox, ...fields } = dto;
       return transaction.theme.create({
+        include: THEME_INCLUDE,
         data: {
           ...fields,
           ...(textBox && textBoxColumns(textBox)),
@@ -83,7 +86,7 @@ export class ThemesService {
     workspaceId: string,
     query: ThemeListQueryDto,
     ability: AppAbility,
-  ): Promise<{ data: Theme[]; meta: PaginationMeta }> {
+  ): Promise<{ data: ThemeWithBackground[]; meta: PaginationMeta }> {
     this.abilityScopedQueryService.assertWorkspaceReachable(
       ability,
       'read',
@@ -105,6 +108,7 @@ export class ThemesService {
     const [data, total] = await this.prisma.$transaction([
       this.prisma.scoped.theme.findMany({
         where,
+        include: THEME_INCLUDE,
         orderBy: buildOrderBy(query, THEME_SORTABLE_COLUMNS, 'name'),
         skip: (page - 1) * perPage,
         take: perPage,
@@ -122,8 +126,9 @@ export class ThemesService {
     workspaceId: string,
     themeId: string,
     ability: AppAbility,
-  ): Promise<Theme> {
+  ): Promise<ThemeWithBackground> {
     const theme = await this.prisma.scoped.theme.findFirst({
+      include: THEME_INCLUDE,
       where: this.abilityScopedQueryService.buildWhereOrEmpty(
         ability,
         'read',
@@ -141,11 +146,9 @@ export class ThemesService {
     dto: UpdateThemeDto,
     ability: AppAbility,
     actorId: string,
-  ): Promise<Theme> {
+  ): Promise<ThemeWithBackground> {
     rejectNullFields(dto, [
       'name',
-      'background',
-      'backgroundColor',
       'textColor',
       'font',
       'textScale',
@@ -163,11 +166,11 @@ export class ThemesService {
       // Under the counter's lock: a theme deleted since it was read is not
       // revived (nor made the default).
       await this.assertStillLive(transaction, themeId);
-      if (dto.backgroundMediaId) {
-        await this.mediaService.assertUsableAsBackground(
+      if (dto.defaultBackgroundId) {
+        await this.assertBackgroundUsable(
           transaction,
           workspaceId,
-          dto.backgroundMediaId,
+          dto.defaultBackgroundId,
         );
       }
       if (dto.isDefault) {
@@ -176,6 +179,7 @@ export class ThemesService {
       const { textBox, ...fields } = dto;
       return transaction.theme.update({
         where: { id: themeId },
+        include: THEME_INCLUDE,
         data: {
           ...fields,
           ...(textBox && textBoxColumns(textBox)),
@@ -236,6 +240,20 @@ export class ThemesService {
     });
   }
 
+  // A live background of this workspace; checked under the counter's lock,
+  // which a background delete also takes.
+  private async assertBackgroundUsable(
+    transaction: Prisma.TransactionClient,
+    workspaceId: string,
+    backgroundId: string,
+  ): Promise<void> {
+    const background = await transaction.background.findFirst({
+      where: { id: backgroundId, workspaceId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!background) throw Errors.resourceNotFound('Background');
+  }
+
   private async assertStillLive(
     transaction: Prisma.TransactionClient,
     themeId: string,
@@ -280,7 +298,7 @@ export class ThemesService {
   private assertMayAct(
     ability: AppAbility,
     action: 'update' | 'delete',
-    theme: Theme,
+    theme: ThemeWithBackground,
   ): void {
     this.permissionCheckService.assertCan(ability, action, 'Theme', {
       id: theme.id,

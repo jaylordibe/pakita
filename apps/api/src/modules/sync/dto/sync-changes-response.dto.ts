@@ -1,3 +1,4 @@
+import { BackgroundResponseDto } from '../../backgrounds/dto/background-response.dto';
 import { MediaResponseDto } from '../../media/dto/media-response.dto';
 import { PlaylistResponseDto } from '../../playlists/dto/playlist-response.dto';
 import { SongResponseDto } from '../../songs/dto/song-response.dto';
@@ -17,6 +18,14 @@ export class SyncedThemeDto {
   /** A deletion: remove the theme locally. `theme` is then null. */
   isDeleted!: boolean;
   theme!: ThemeResponseDto | null;
+}
+
+export class SyncedBackgroundDto {
+  id!: string;
+  syncVersion!: number;
+  /** A deletion: remove the background locally. `background` is then null. */
+  isDeleted!: boolean;
+  background!: BackgroundResponseDto | null;
 }
 
 export class SyncedMediaDto {
@@ -40,7 +49,7 @@ export class SyncedPlaylistDto {
 
 /**
  * One page of a workspace's changes, oldest first. A page holds at most
- * `limit` changes in all, across songs, themes, media and playlists; every change
+ * `limit` changes in all, across songs, themes, backgrounds, media and playlists; every change
  * has its own version, so `nextCursor` never splits one.
  *
  * The desktop keeps `epoch` and `nextCursor`. When `epoch` differs from the
@@ -56,9 +65,11 @@ export class SyncChangesResponseDto {
   hasMore!: boolean;
   songs!: SyncedSongDto[];
   themes!: SyncedThemeDto[];
+  /** Saved backgrounds. A theme names its default by `defaultBackgroundId`. */
+  backgrounds!: SyncedBackgroundDto[];
   /**
-   * Background videos. A theme names one by `backgroundMediaId`; the bytes
-   * are downloaded separately (`GET …/media/:id/download`).
+   * Background images and videos. A background names one by `mediaId`; the
+   * bytes are downloaded separately (`GET …/media/:id/download`).
    */
   media!: SyncedMediaDto[];
   playlists!: SyncedPlaylistDto[];

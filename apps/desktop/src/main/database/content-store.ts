@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { z } from 'zod';
 
 import type {
+  syncedBackgroundChangeSchema,
   syncedMediaChangeSchema,
   syncedPlaylistChangeSchema,
   syncedSongChangeSchema,
@@ -10,6 +11,7 @@ import type {
 
 type SyncedSongChange = z.infer<typeof syncedSongChangeSchema>;
 type SyncedThemeChange = z.infer<typeof syncedThemeChangeSchema>;
+type SyncedBackgroundChange = z.infer<typeof syncedBackgroundChangeSchema>;
 type SyncedMediaChange = z.infer<typeof syncedMediaChangeSchema>;
 type SyncedPlaylistChange = z.infer<typeof syncedPlaylistChangeSchema>;
 
@@ -18,6 +20,7 @@ export interface SyncPage {
   readonly nextCursor: number;
   readonly songs: readonly SyncedSongChange[];
   readonly themes: readonly SyncedThemeChange[];
+  readonly backgrounds: readonly SyncedBackgroundChange[];
   readonly media: readonly SyncedMediaChange[];
   readonly playlists: readonly SyncedPlaylistChange[];
 }
@@ -48,8 +51,8 @@ export interface PlaylistSummary {
   readonly serviceDate: string | null;
 }
 
-type ContentKind = 'song' | 'theme' | 'media' | 'playlist';
-type ContentTable = 'songs' | 'themes' | 'media' | 'playlists';
+type ContentKind = 'song' | 'theme' | 'background' | 'media' | 'playlist';
+type ContentTable = 'songs' | 'themes' | 'backgrounds' | 'media' | 'playlists';
 
 /** Lower-cased title and artist, for a simple case-insensitive search. */
 const searchTextOf = (title: string, artist: string | null) =>
@@ -132,6 +135,16 @@ export class ContentStore {
       WHERE themes.workspace_id = excluded.workspace_id
         AND (@isResyncing = 1 OR excluded.sync_version > themes.sync_version)
     `);
+    const upsertBackground = this.database.prepare(`
+      INSERT INTO backgrounds (id, workspace_id, sync_version, name, payload)
+      VALUES (@id, @workspaceId, @syncVersion, @name, @payload)
+      ON CONFLICT (id) DO UPDATE SET
+        sync_version = excluded.sync_version,
+        name = excluded.name,
+        payload = excluded.payload
+      WHERE backgrounds.workspace_id = excluded.workspace_id
+        AND (@isResyncing = 1 OR excluded.sync_version > backgrounds.sync_version)
+    `);
     const upsertMedia = this.database.prepare(`
       INSERT INTO media (id, workspace_id, sync_version, name, sha256, payload)
       VALUES (@id, @workspaceId, @syncVersion, @name, @sha256, @payload)
@@ -162,6 +175,7 @@ export class ContentStore {
     const remove = {
       song: removeFrom('songs'),
       theme: removeFrom('themes'),
+      background: removeFrom('backgrounds'),
       media: removeFrom('media'),
       playlist: removeFrom('playlists'),
     };
@@ -226,6 +240,15 @@ export class ContentStore {
           }),
         );
       }
+      for (const change of page.backgrounds) {
+        apply('background', change, change.background, () =>
+          upsertBackground.run({
+            ...common(change),
+            name: change.background!.name,
+            payload: JSON.stringify(change.background),
+          }),
+        );
+      }
       for (const change of page.media) {
         apply('media', change, change.media, () =>
           upsertMedia.run({
@@ -264,6 +287,7 @@ export class ContentStore {
       for (const [table, kind] of [
         ['songs', 'song'],
         ['themes', 'theme'],
+        ['backgrounds', 'background'],
         ['media', 'media'],
         ['playlists', 'playlist'],
       ] as const) {
@@ -339,6 +363,17 @@ export class ContentStore {
       )
       .get(workspaceId) as { payload: string } | undefined;
     return row ? (JSON.parse(row.payload) as unknown) : null;
+  }
+
+  /** The saved backgrounds as the server sent them (validate before use). */
+  listBackgrounds(workspaceId: string): unknown[] {
+    const rows = this.database
+      .prepare(
+        `SELECT payload FROM backgrounds WHERE workspace_id = ?
+         ORDER BY name COLLATE NOCASE LIMIT 1000`,
+      )
+      .all(workspaceId) as Array<{ payload: string }>;
+    return rows.map((row) => JSON.parse(row.payload) as unknown);
   }
 
   /** The workspace's videos as the server sent them (validate before use). */

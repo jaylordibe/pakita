@@ -5259,6 +5259,323 @@
         ]
       }
     },
+    "/api/workspaces/{workspaceId}/backgrounds": {
+      "post": {
+        "operationId": "BackgroundsController_create",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBackgroundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `create` on `Background`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Backgrounds"
+        ]
+      },
+      "get": {
+        "operationId": "BackgroundsController_findPaginated",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "perPage",
+            "required": false,
+            "in": "query",
+            "description": "Values above 100 are clamped to 100.",
+            "schema": {
+              "minimum": 1,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BackgroundResponseDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PaginationMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `read` on `Background`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Backgrounds"
+        ]
+      }
+    },
+    "/api/workspaces/{workspaceId}/backgrounds/{backgroundId}": {
+      "get": {
+        "operationId": "BackgroundsController_findById",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "backgroundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `read` on `Background`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Backgrounds"
+        ]
+      },
+      "patch": {
+        "operationId": "BackgroundsController_update",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "backgroundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBackgroundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `update` on `Background`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Backgrounds"
+        ]
+      },
+      "delete": {
+        "operationId": "BackgroundsController_remove",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "backgroundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `delete` on `Background`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Backgrounds"
+        ]
+      }
+    },
     "/api/workspaces/{workspaceId}/media/uploads": {
       "post": {
         "operationId": "MediaController_createUpload",
@@ -5627,7 +5944,7 @@
             "bearer": []
           }
         ],
-        "summary": "409 `MEDIA_IN_USE` while a theme shows the video.",
+        "summary": "409 `MEDIA_IN_USE` while a saved background shows the file.",
         "tags": [
           "Media"
         ]
@@ -8324,6 +8641,15 @@
       "SongSectionResponseDto": {
         "type": "object",
         "properties": {
+          "slideThemeIds": {
+            "type": "array",
+            "description": "The theme each slide of `lyrics` is drawn with, by slide position (a\nblank line starts a slide); null, or no entry: the song's theme. A theme\ndeleted since may still be named: draw that slide with the song's theme.",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "nullable": true
+            }
+          },
           "id": {
             "type": "string"
           },
@@ -8349,6 +8675,7 @@
           }
         },
         "required": [
+          "slideThemeIds",
           "id",
           "kind",
           "label",
@@ -8483,7 +8810,8 @@
           "ocean",
           "forest",
           "slate"
-        ]
+        ],
+        "description": "Deprecated (API level 12): the default background as desktops before\n0.3.0 read it. Computed from `defaultBackgroundId`, never stored."
       },
       "ThemeFont": {
         "type": "string",
@@ -8555,12 +8883,32 @@
       "ThemeResponseDto": {
         "type": "object",
         "properties": {
+          "defaultBackgroundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "A saved background drawn under the text when the theme is presented,\nuntil the operator chooses another live; null: black.",
+            "format": "uuid"
+          },
           "background": {
+            "description": "Deprecated (API level 12): the default background as desktops before\n0.3.0 read it. Computed from `defaultBackgroundId`, never stored.",
+            "deprecated": true,
             "allOf": [
               {
                 "$ref": "#/components/schemas/ThemeBackground"
               }
             ]
+          },
+          "backgroundColor": {
+            "type": "string",
+            "description": "Deprecated (API level 12): see `background`.",
+            "deprecated": true
+          },
+          "backgroundMediaId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Deprecated (API level 12): see `background`.",
+            "format": "uuid",
+            "deprecated": true
           },
           "font": {
             "allOf": [
@@ -8584,14 +8932,6 @@
           },
           "name": {
             "type": "string"
-          },
-          "backgroundColor": {
-            "type": "string"
-          },
-          "backgroundMediaId": {
-            "type": "string",
-            "nullable": true,
-            "description": "A background video (`Media`) looping under the text, or null."
           },
           "textColor": {
             "type": "string"
@@ -8619,14 +8959,15 @@
           }
         },
         "required": [
+          "defaultBackgroundId",
           "background",
+          "backgroundColor",
+          "backgroundMediaId",
           "font",
           "textAlign",
           "id",
           "workspaceId",
           "name",
-          "backgroundColor",
-          "backgroundMediaId",
           "textColor",
           "textScale",
           "textBox",
@@ -8664,6 +9005,107 @@
           "syncVersion",
           "isDeleted",
           "theme"
+        ]
+      },
+      "BackgroundKind": {
+        "type": "string",
+        "enum": [
+          "solid",
+          "gradient",
+          "image",
+          "video"
+        ]
+      },
+      "BackgroundResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackgroundKind"
+              }
+            ]
+          },
+          "gradient": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeBackground"
+              }
+            ]
+          },
+          "mediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
+          "syncVersion": {
+            "type": "number",
+            "description": "The workspace sync version of the background's latest change."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "gradient",
+          "mediaId",
+          "id",
+          "workspaceId",
+          "name",
+          "color",
+          "syncVersion",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "SyncedBackgroundDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "syncVersion": {
+            "type": "number"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "A deletion: remove the background locally. `background` is then null."
+          },
+          "background": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackgroundResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "syncVersion",
+          "isDeleted",
+          "background"
         ]
       },
       "MediaKind": {
@@ -9046,8 +9488,15 @@
               "$ref": "#/components/schemas/SyncedThemeDto"
             }
           },
+          "backgrounds": {
+            "description": "Saved backgrounds. A theme names its default by `defaultBackgroundId`.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncedBackgroundDto"
+            }
+          },
           "media": {
-            "description": "Background videos. A theme names one by `backgroundMediaId`; the bytes\nare downloaded separately (`GET …/media/:id/download`).",
+            "description": "Background images and videos. A background names one by `mediaId`; the\nbytes are downloaded separately (`GET …/media/:id/download`).",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SyncedMediaDto"
@@ -9067,6 +9516,7 @@
           "hasMore",
           "songs",
           "themes",
+          "backgrounds",
           "media",
           "playlists"
         ]
@@ -9074,6 +9524,16 @@
       "SongSectionInputDto": {
         "type": "object",
         "properties": {
+          "slideThemeIds": {
+            "type": "array",
+            "description": "The theme each slide is drawn with, by slide position: a theme of this\nworkspace, or null for the song's theme. Omitted: every slide uses the\nsong's theme. Entries past the last slide are ignored.",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "nullable": true
+            },
+            "maxItems": 200
+          },
           "key": {
             "type": "string",
             "description": "A client-chosen name for this section, unique within the request, that\narrangements use to refer to it. It is not stored: sections get ids.",
@@ -9219,13 +9679,6 @@
       "CreateThemeDto": {
         "type": "object",
         "properties": {
-          "background": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeBackground"
-              }
-            ]
-          },
           "font": {
             "allOf": [
               {
@@ -9248,10 +9701,10 @@
               }
             ]
           },
-          "backgroundMediaId": {
+          "defaultBackgroundId": {
             "type": "string",
             "nullable": true,
-            "description": "A background video of this workspace, looping under the text. `null`\n(or omitted) shows `background` alone, which is also what a laptop shows\nwhile it does not hold the video yet.",
+            "description": "A saved background of this workspace, drawn under the text when the\ntheme is presented (the operator can choose another live). `null` (or\nomitted): black.",
             "format": "uuid"
           },
           "isDefault": {
@@ -9263,10 +9716,6 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 60
-          },
-          "backgroundColor": {
-            "type": "string",
-            "description": "`#rrggbb`; the colour of a solid background."
           },
           "textColor": {
             "type": "string",
@@ -9280,11 +9729,9 @@
           }
         },
         "required": [
-          "background",
           "font",
           "textAlign",
           "name",
-          "backgroundColor",
           "textColor",
           "textScale"
         ]
@@ -9292,13 +9739,6 @@
       "UpdateThemeDto": {
         "type": "object",
         "properties": {
-          "background": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeBackground"
-              }
-            ]
-          },
           "font": {
             "allOf": [
               {
@@ -9321,10 +9761,10 @@
               }
             ]
           },
-          "backgroundMediaId": {
+          "defaultBackgroundId": {
             "type": "string",
             "nullable": true,
-            "description": "A background video of this workspace, looping under the text. `null`\n(or omitted) shows `background` alone, which is also what a laptop shows\nwhile it does not hold the video yet.",
+            "description": "A saved background of this workspace, drawn under the text when the\ntheme is presented (the operator can choose another live). `null` (or\nomitted): black.",
             "format": "uuid"
           },
           "isDefault": {
@@ -9337,10 +9777,6 @@
             "minLength": 1,
             "maxLength": 60
           },
-          "backgroundColor": {
-            "type": "string",
-            "description": "`#rrggbb`; the colour of a solid background."
-          },
           "textColor": {
             "type": "string",
             "description": "`#rrggbb`."
@@ -9350,6 +9786,83 @@
             "description": "Text size as a percentage of the standard size.",
             "minimum": 50,
             "maximum": 200
+          }
+        }
+      },
+      "CreateBackgroundDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackgroundKind"
+              }
+            ]
+          },
+          "gradient": {
+            "nullable": true,
+            "description": "Required for a `gradient` background: one of the bundled gradients.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeBackground"
+              }
+            ]
+          },
+          "mediaId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Required for an `image` or `video` background: media of that kind.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "color": {
+            "type": "string",
+            "description": "`#rrggbb`: a solid background's colour, and what a laptop shows for an\nimage or a video it does not hold yet."
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "color"
+        ]
+      },
+      "UpdateBackgroundDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackgroundKind"
+              }
+            ]
+          },
+          "gradient": {
+            "nullable": true,
+            "description": "Required for a `gradient` background: one of the bundled gradients.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeBackground"
+              }
+            ]
+          },
+          "mediaId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Required for an `image` or `video` background: media of that kind.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "color": {
+            "type": "string",
+            "description": "`#rrggbb`: a solid background's colour, and what a laptop shows for an\nimage or a video it does not hold yet."
           }
         }
       },

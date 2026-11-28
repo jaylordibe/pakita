@@ -68,6 +68,8 @@ function handle(request: DatabaseWorkerRequest): unknown {
       return content.getTheme(request.workspaceId, request.themeId);
     case 'getDefaultTheme':
       return content.getDefaultTheme(request.workspaceId);
+    case 'listBackgrounds':
+      return content.listBackgrounds(request.workspaceId);
     case 'listMedia':
       return content.listMedia(request.workspaceId);
     case 'listMediaHashes':

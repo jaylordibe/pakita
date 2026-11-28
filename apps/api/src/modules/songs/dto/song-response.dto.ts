@@ -1,4 +1,4 @@
-import { ApiHideProperty } from '@nestjs/swagger';
+import { ApiHideProperty, ApiProperty } from '@nestjs/swagger';
 import { Exclude } from 'class-transformer';
 import type {
   Song,
@@ -18,6 +18,16 @@ export class SongSectionResponseDto {
   kind!: SongSectionKind;
   label!: string;
   lyrics!: string;
+  /**
+   * The theme each slide of `lyrics` is drawn with, by slide position (a
+   * blank line starts a slide); null, or no entry: the song's theme. A theme
+   * deleted since may still be named: draw that slide with the song's theme.
+   */
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'string', format: 'uuid', nullable: true },
+  })
+  slideThemeIds!: Array<string | null>;
   position!: number;
 
   constructor(row: SongSection) {
@@ -25,6 +35,9 @@ export class SongSectionResponseDto {
     this.kind = row.kind as SongSectionKind;
     this.label = row.label;
     this.lyrics = row.lyrics;
+    this.slideThemeIds = Array.isArray(row.slideThemeIds)
+      ? (row.slideThemeIds as Array<string | null>)
+      : [];
     this.position = row.position;
   }
 }

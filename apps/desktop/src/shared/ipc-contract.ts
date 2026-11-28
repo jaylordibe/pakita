@@ -6,7 +6,7 @@
 import type { components } from './api/openapi';
 import type { LinesPerSlide } from './lyrics-import';
 import type { Slide, Song } from './slides';
-import type { ThemeLook } from './theme-look';
+import type { BackgroundLook, ThemeLook } from './theme-look';
 
 export type { Slide, Song };
 
@@ -73,6 +73,10 @@ export const IpcChannel = {
   themesCreate: 'themes:create',
   themesUpdate: 'themes:update',
   themesDelete: 'themes:delete',
+  backgroundsList: 'backgrounds:list',
+  backgroundsCreate: 'backgrounds:create',
+  backgroundsUpdate: 'backgrounds:update',
+  backgroundsDelete: 'backgrounds:delete',
   mediaList: 'media:list',
   mediaPick: 'media:pick',
   mediaPickImage: 'media:pick-image',
@@ -99,6 +103,7 @@ export const IpcChannel = {
   liveToggleBlackout: 'live:toggle-blackout',
   liveToggleTextHidden: 'live:toggle-text-hidden',
   liveSetTheme: 'live:set-theme',
+  liveSetBackground: 'live:set-background',
   liveStop: 'live:stop',
   liveGetState: 'live:get-state',
 } as const;
@@ -402,6 +407,14 @@ export interface BibleImportProgress {
 
 export type Theme = components['schemas']['ThemeResponseDto'];
 export type ThemeInput = components['schemas']['CreateThemeDto'];
+export type Background = components['schemas']['BackgroundResponseDto'];
+export type BackgroundInput = components['schemas']['CreateBackgroundDto'];
+
+/** A saved background, with how this laptop can draw it now. */
+export interface BackgroundItem extends Background {
+  /** Its image or video once this laptop holds the file, else its colour. */
+  readonly look: BackgroundLook;
+}
 
 /** Where one of the workspace's videos stands on this laptop. */
 export interface MediaFileState {
@@ -556,12 +569,22 @@ export interface LiveState {
    */
   readonly isTextHidden: boolean;
   /**
-   * How the slides are drawn: fixed when the presentation starts, and
-   * changed only by the operator choosing another theme while live.
+   * How the slides are drawn: the presentation's theme, fixed when it
+   * starts, and changed only by the operator choosing another while live. A
+   * slide's own theme (`Slide.look`) draws it instead, until a theme is
+   * chosen live (`isThemeChosenLive`): see `lookOfSlide`.
    */
   readonly look: ThemeLook;
-  /** The theme `look` came from; null for the built-in white on black. */
+  /** The theme `look` came from; null for the built-in white text. */
   readonly themeId: string | null;
+  readonly isThemeChosenLive: boolean;
+  /**
+   * The layer under the text: the theme's default background, or one the
+   * operator chose live, until changed or stopped.
+   */
+  readonly background: BackgroundLook;
+  /** The saved background shown; null for black. */
+  readonly backgroundId: string | null;
   /**
    * `showing`: on the chosen display. `display-missing`: that display was
    * disconnected; output resumes when it returns. `windowed`: no second
@@ -704,6 +727,14 @@ export interface PakitaApi {
     update(themeId: string, input: ThemeInput): Promise<Theme>;
     delete(themeId: string): Promise<void>;
   };
+  readonly backgrounds: {
+    /** The saved backgrounds, each as this laptop can draw it now. */
+    list(): Promise<BackgroundItem[]>;
+    create(input: BackgroundInput): Promise<Background>;
+    update(backgroundId: string, input: BackgroundInput): Promise<Background>;
+    /** The themes that showed it by default show black instead. */
+    delete(backgroundId: string): Promise<void>;
+  };
   readonly media: {
     /** The workspace's videos, with what this laptop holds of each. */
     list(): Promise<MediaItem[]>;
@@ -780,6 +811,11 @@ export interface PakitaApi {
      * slide, until the presentation stops. Saved nowhere.
      */
     setTheme(themeId: string): Promise<LiveState>;
+    /**
+     * Draws another saved background under what is live (null: black), the
+     * text untouched, until changed or stopped. Saved nowhere.
+     */
+    setBackground(backgroundId: string | null): Promise<LiveState>;
     stop(): Promise<LiveState>;
     getState(): Promise<LiveState>;
     onState(listener: (state: LiveState) => void): () => void;

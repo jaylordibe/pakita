@@ -156,7 +156,7 @@ export class MediaController {
     );
   }
 
-  /** 409 `MEDIA_IN_USE` while a theme shows the video. */
+  /** 409 `MEDIA_IN_USE` while a saved background shows the file. */
   @Delete(':mediaId')
   @RequirePermission('delete', 'Media', { isDeniedAsNotFound: true })
   @HttpCode(HttpStatus.NO_CONTENT)

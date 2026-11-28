@@ -77,6 +77,7 @@ test('gives the renderer no Node.js or Electron access', async () => {
       'account',
       'accounts',
       'app',
+      'backgrounds',
       'bible',
       'database',
       'displays',

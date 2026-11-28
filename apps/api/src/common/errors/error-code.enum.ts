@@ -159,9 +159,8 @@ export enum ErrorCode {
   FILE_NOT_UPLOADED = 'FILE_NOT_UPLOADED',
 
   // ── Media (409) ──────────────────────────────────────────────────────
-  /** 409 — the video is a background of one or more themes, so it cannot be
-   *  deleted. `details.themeIds` names them: give them another background
-   *  first. */
+  /** 409 — one or more saved backgrounds show the file, so it cannot be
+   *  deleted. `details.backgroundIds` names them: delete them first. */
   MEDIA_IN_USE = 'MEDIA_IN_USE',
   /** 409 — the workspace's videos would exceed its storage quota.
    *  `details.limitBytes` and `details.usedBytes` give the numbers. Delete

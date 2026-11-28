@@ -71,6 +71,25 @@ test.afterAll(async () => {
   }
 });
 
+/** A theme showing a saved background by default, made the church's default. */
+async function makeDefaultTheme(
+  operator: Page,
+  name: string,
+  background: string,
+): Promise<void> {
+  await operator.getByTestId('tab-themes').click();
+  await operator.getByTestId('theme-new').click();
+  await operator.getByTestId('theme-name').fill(name);
+  await operator.getByTestId('theme-default').check();
+  await operator
+    .getByTestId('theme-default-background')
+    .selectOption({ label: background });
+  await operator.getByTestId('theme-save').click();
+  await expect(operator.getByTestId(`theme-${name}`)).toContainText(
+    '(default)',
+  );
+}
+
 test('uploads a video from one laptop and makes it the default background', async () => {
   const { application, operator } = await openLaptop();
   // The file dialog is the operating system's; answer it with the fixture.
@@ -81,11 +100,10 @@ test('uploads a video from one laptop and makes it the default background', asyn
     })) as typeof dialog.showOpenDialog;
   }, FIXTURE);
 
-  await operator.getByTestId('tab-themes').click();
-  await operator.getByTestId('theme-new').click();
-  await operator.getByTestId('theme-name').fill('Moving');
-  await operator.getByTestId('theme-default').check();
-  await operator.getByTestId('theme-background-video').check();
+  await operator.getByTestId('tab-backgrounds').click();
+  await operator.getByTestId('background-new').click();
+  await operator.getByTestId('background-name').fill('Moving');
+  await operator.getByTestId('background-kind-video').check();
   await operator.getByTestId('media-upload').click();
   const tile = operator.getByTestId('media-background-loop');
   await expect(tile).toContainText('On this laptop', { timeout: 30_000 });
@@ -94,8 +112,12 @@ test('uploads a video from one laptop and makes it the default background', asyn
   await expect(operator.locator('.preview .poster')).toBeVisible({
     timeout: 15_000,
   });
-  await operator.getByTestId('theme-save').click();
-  await expect(operator.getByTestId('theme-Moving')).toContainText('(default)');
+  await operator.getByTestId('background-save').click();
+  await expect(operator.getByTestId('background-saved')).toBeVisible();
+  await expect(operator.getByTestId('background-Moving')).toContainText(
+    'Video',
+  );
+  await makeDefaultTheme(operator, 'Moving', 'Moving');
 
   const media = await api.request<{
     data: Array<{ id: string; sha256: string; contentType: string }>;
@@ -110,8 +132,8 @@ test('uploads a video from one laptop and makes it the default background', asyn
 
 test('a second laptop downloads it and the projector plays it across slides', async () => {
   const { application, operator } = await openLaptop();
-  await operator.getByTestId('tab-themes').click();
-  await operator.getByTestId('theme-Moving').click();
+  await operator.getByTestId('tab-backgrounds').click();
+  await operator.getByTestId('background-Moving').click();
   await expect(operator.getByTestId('media-background-loop')).toContainText(
     'On this laptop',
     { timeout: 30_000 },
@@ -153,6 +175,23 @@ test('a second laptop downloads it and the projector plays it across slides', as
     id!,
   );
   expect(await timeOf()).toBeGreaterThanOrEqual(before);
+
+  // Cleared live: black under the same text; chosen again, it plays.
+  await operator.getByTestId('live-background-clear').click();
+  await expect(projector.locator('.background-video.is-shown')).toHaveCount(0);
+  await expect(projector.locator('#slide')).toHaveText('How sweet the sound');
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'background-color',
+    'rgb(0, 0, 0)',
+  );
+  await operator.getByTestId('live-background-Moving').click();
+  await expect(projector.locator('.background-video.is-shown')).toHaveCount(1, {
+    timeout: 15_000,
+  });
+  await expect(operator.getByTestId('live-background-Moving')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 test('converts a video larger than 1080p on the laptop before uploading it', async () => {
@@ -194,8 +233,8 @@ test('converts a video larger than 1080p on the laptop before uploading it', asy
     })) as typeof dialog.showOpenDialog;
   }, clip);
 
-  await operator.getByTestId('tab-themes').click();
-  await operator.getByTestId('theme-Moving').click();
+  await operator.getByTestId('tab-backgrounds').click();
+  await operator.getByTestId('background-Moving').click();
   await operator.getByTestId('media-upload').click();
   await expect(operator.getByTestId('media-large-loop')).toContainText(
     'On this laptop',
@@ -240,28 +279,28 @@ test('shows a still image as the background, uploaded through the API', async ()
   await operator.getByTestId('tab-songs').click();
   await operator.getByTestId('library-song-Amazing Grace').click();
   await operator.getByTestId('go-live').click();
-  await operator.getByTestId('tab-themes').click();
-  await operator.getByTestId('theme-new').click();
-  await operator.getByTestId('theme-name').fill('Still');
-  await operator.getByTestId('theme-default').check();
-  await operator.getByTestId('theme-background-image').check();
+  await operator.getByTestId('tab-backgrounds').click();
+  await operator.getByTestId('background-new').click();
+  await operator.getByTestId('background-name').fill('Still');
+  await operator.getByTestId('background-kind-image').check();
   await operator.getByTestId('media-upload-image').click();
   const tile = operator.getByTestId('media-cross');
   await expect(tile).toContainText('On this laptop', { timeout: 30_000 });
   await expect(tile).toHaveAttribute('aria-pressed', 'true');
   await expect(
-    operator.getByTestId('theme-preview').locator('.poster'),
+    operator.getByTestId('background-preview').locator('.poster'),
   ).toBeVisible();
-  await operator.getByTestId('theme-save').click();
-  await expect(operator.getByTestId('theme-Still')).toContainText('(default)');
+  await operator.getByTestId('background-save').click();
+  await expect(operator.getByTestId('background-saved')).toBeVisible();
+  await makeDefaultTheme(operator, 'Still', 'Still');
   await operator.getByTestId('live-stop').click();
 
   // The other laptop is still presenting from the test above: it waits, and
   // says so, then downloads once the presentation stops.
   const presenter = await second!.firstWindow();
   await presenter.getByTestId('sync-now').click();
-  await presenter.getByTestId('tab-themes').click();
-  await presenter.getByTestId('theme-Still').click();
+  await presenter.getByTestId('tab-backgrounds').click();
+  await presenter.getByTestId('background-Still').click();
   await expect(presenter.getByTestId('media-cross')).toContainText(
     'Downloads when the presentation stops',
   );

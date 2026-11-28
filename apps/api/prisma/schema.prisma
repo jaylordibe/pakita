@@ -278,6 +278,7 @@ model Workspace {
   syncState   WorkspaceSyncState?
   songs       Song[]
   themes      Theme[]
+  backgrounds Background[]
   media       Media[]
   playlists   Playlist[]
 
@@ -659,16 +660,21 @@ model Song {
 /// One block of lyrics: a verse, a chorus, a bridge… Its text is split into
 /// slides at blank lines.
 model SongSection {
-  id        String   @id @default(uuid()) @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  songId    String   @map("song_id") @db.Uuid
+  id            String   @id @default(uuid()) @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  songId        String   @map("song_id") @db.Uuid
   /// `SongSectionKind`.
-  kind      String
+  kind          String
   /// What the operator sees, e.g. "Verse 2".
-  label     String
-  lyrics    String
-  position  Int
+  label         String
+  lyrics        String
+  /// The theme each slide of the lyrics is drawn with, by slide position (a
+  /// blank line starts a slide): an array of theme ids or nulls; null, or no
+  /// entry, is the song's theme. A theme deleted since stays named and
+  /// laptops fall back. JSON, as a Postgres list cannot hold the nulls.
+  slideThemeIds Json     @default("[]") @map("slide_theme_ids")
+  position      Int
 
   song  Song                  @relation(fields: [songId], references: [id], onDelete: Cascade)
   items SongArrangementItem[]
@@ -774,7 +780,7 @@ model BibleVerse {
   @@map("bible_verses")
 }
 
-/// A background (a video or a still image) a workspace's themes can show.
+/// A video or still image a workspace's backgrounds can show.
 /// Synchronised to every laptop of the workspace like songs, which then
 /// download its bytes once, by content hash, from storage. Soft-deleted so
 /// the deletion reaches laptops as a tombstone; the file is released in the
@@ -810,62 +816,93 @@ model Media {
   /// See Song.syncVersion.
   syncVersion Int       @map("sync_version")
 
-  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  fileAsset FileAsset? @relation(fields: [fileAssetId], references: [id], onDelete: Restrict)
-  themes    Theme[]
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  fileAsset   FileAsset?   @relation(fields: [fileAssetId], references: [id], onDelete: Restrict)
+  backgrounds Background[]
 
   @@index([workspaceId, syncVersion])
   @@map("media")
 }
 
-/// How slides look on the projector: background, text colour, font, size and
-/// alignment. A workspace has at most one default theme, used whenever a
+/// How slide text looks on the projector: text colour, font, size, alignment
+/// and the box it is fitted into. What is drawn under it is a Background. A workspace has at most one default theme, used whenever a
 /// presentation names none. The fonts and background gradients are bundled
 /// with the desktop app, so a theme never needs the network.
 model Theme {
-  id                String    @id @default(uuid()) @db.Uuid
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
-  createdBy         String?   @map("created_by") @db.Uuid
-  updatedBy         String?   @map("updated_by") @db.Uuid
-  deletedAt         DateTime? @map("deleted_at")
-  deletedBy         String?   @map("deleted_by") @db.Uuid
-  workspaceId       String    @map("workspace_id") @db.Uuid
-  name              String
-  /// `ThemeBackground`: a solid colour or one of the bundled gradients.
-  background        String
-  /// `#rrggbb`, used by the solid background.
-  backgroundColor   String    @map("background_color")
+  id                  String    @id @default(uuid()) @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+  createdBy           String?   @map("created_by") @db.Uuid
+  updatedBy           String?   @map("updated_by") @db.Uuid
+  deletedAt           DateTime? @map("deleted_at")
+  deletedBy           String?   @map("deleted_by") @db.Uuid
+  workspaceId         String    @map("workspace_id") @db.Uuid
+  name                String
   /// `#rrggbb`.
-  textColor         String    @map("text_color")
+  textColor           String    @map("text_color")
   /// `ThemeFont`.
-  font              String
+  font                String
   /// Text size as a percentage of the standard size (50–200).
-  textScale         Int       @map("text_scale")
+  textScale           Int       @map("text_scale")
   /// `ThemeTextAlign`.
-  textAlign         String    @map("text_align")
+  textAlign           String    @map("text_align")
   /// The box the text is fitted into, in whole percentages of the screen.
   /// The default is the whole screen less a 5% margin.
-  textBoxLeft       Int       @default(5) @map("text_box_left")
-  textBoxTop        Int       @default(5) @map("text_box_top")
-  textBoxWidth      Int       @default(90) @map("text_box_width")
-  textBoxHeight     Int       @default(90) @map("text_box_height")
+  textBoxLeft         Int       @default(5) @map("text_box_left")
+  textBoxTop          Int       @default(5) @map("text_box_top")
+  textBoxWidth        Int       @default(90) @map("text_box_width")
+  textBoxHeight       Int       @default(90) @map("text_box_height")
   /// `ThemeTextVerticalAlign`: where the text sits inside the box.
-  textVerticalAlign String    @default("middle") @map("text_vertical_align")
-  isDefault         Boolean   @default(false) @map("is_default")
-  /// A looping video drawn under the text, from the same workspace. While a
-  /// laptop does not hold it (or cannot play it), `background` shows instead.
-  backgroundMediaId String?   @map("background_media_id") @db.Uuid
+  textVerticalAlign   String    @default("middle") @map("text_vertical_align")
+  isDefault           Boolean   @default(false) @map("is_default")
+  /// What is drawn under the text when the theme is presented, until the
+  /// operator chooses another background live; null: black.
+  defaultBackgroundId String?   @map("default_background_id") @db.Uuid
   /// See Song.syncVersion.
-  syncVersion       Int       @map("sync_version")
+  syncVersion         Int       @map("sync_version")
 
-  workspace       Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  backgroundMedia Media?     @relation(fields: [backgroundMediaId], references: [id], onDelete: Restrict)
-  playlists       Playlist[]
+  workspace         Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  defaultBackground Background? @relation(fields: [defaultBackgroundId], references: [id], onDelete: SetNull)
+  playlists         Playlist[]
 
-  @@index([backgroundMediaId])
+  @@index([defaultBackgroundId])
   @@index([workspaceId, syncVersion])
   @@map("themes")
+}
+
+/// Something drawn under the slide text: a solid colour, a bundled gradient,
+/// or a still image or looping video from the workspace's media. Saved once
+/// and chosen anywhere: as a theme's default, or by the operator live.
+/// Synchronised like themes; soft-deleted so the deletion reaches laptops.
+model Background {
+  id          String    @id @default(uuid()) @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  deletedAt   DateTime? @map("deleted_at")
+  deletedBy   String?   @map("deleted_by") @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  name        String
+  /// `BackgroundKind`: `solid`, `gradient`, `image` or `video`.
+  kind        String
+  /// `#rrggbb`: a solid background's colour, and what a laptop shows for an
+  /// image or video it does not hold yet.
+  color       String
+  /// A gradient background's `ThemeBackground` gradient; null otherwise.
+  gradient    String?
+  /// An image or video background's media, of that kind; null otherwise.
+  mediaId     String?   @map("media_id") @db.Uuid
+  /// See Song.syncVersion.
+  syncVersion Int       @map("sync_version")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  media     Media?    @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  themes    Theme[]
+
+  @@index([mediaId])
+  @@index([workspaceId, syncVersion])
+  @@map("backgrounds")
 }
 
 /// A service's running order: songs and Bible passages, presented in turn.

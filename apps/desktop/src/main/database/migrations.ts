@@ -138,6 +138,22 @@ export const MIGRATIONS: readonly string[] = [
   DELETE FROM resync_seen;
   UPDATE workspace_sync_states SET cursor = 0, is_resyncing = 1;
   `,
+  // 7 — saved backgrounds, stored like themes; themes now name a default
+  // background, and song sections their slide themes. As in 6, an older app
+  // stored what it read without the new fields: read the whole history again
+  // in resync mode (the server's new epoch asks for it too).
+  `
+  CREATE TABLE backgrounds (
+    id TEXT PRIMARY KEY NOT NULL,
+    workspace_id TEXT NOT NULL,
+    sync_version INTEGER NOT NULL CHECK (sync_version > 0),
+    name TEXT NOT NULL,
+    payload TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX backgrounds_workspace_name ON backgrounds (workspace_id, name COLLATE NOCASE);
+  DELETE FROM resync_seen;
+  UPDATE workspace_sync_states SET cursor = 0, is_resyncing = 1;
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

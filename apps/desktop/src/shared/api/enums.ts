@@ -2,6 +2,13 @@
 // Do not edit: run `pnpm generate:api`.
 import type { components } from './openapi';
 
+export const backgroundKindValues = [
+  'solid',
+  'gradient',
+  'image',
+  'video',
+] as const satisfies ReadonlyArray<components['schemas']['BackgroundKind']>;
+
 export const bibleBookCodeValues = [
   'GEN',
   'EXO',

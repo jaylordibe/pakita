@@ -3,7 +3,12 @@ import './projector.css';
 
 import type { LiveState } from '../../../shared/ipc-contract';
 import { fitTextSize, startingTextSize } from '../../../shared/fit-text';
-import { stageStyle, textBoxStyle } from '../../../shared/theme-look';
+import { lookOfSlide } from '../../../shared/slides';
+import {
+  backgroundStyle,
+  textBoxStyle,
+  textStyle,
+} from '../../../shared/theme-look';
 
 const stage = document.getElementById('stage')!;
 const textBox = document.getElementById('text-box')!;
@@ -89,24 +94,27 @@ function render(state: LiveState): void {
   const isTextShown = !isDark && !state.isTextHidden;
   const text = isTextShown ? current.text : '';
   const captionText = isTextShown ? (current.caption ?? '') : '';
-  const drawn = JSON.stringify([text, captionText, state.look]);
+  // The slide's own theme, unless the operator chose one live.
+  const look = lookOfSlide(state, current);
+  const drawn = JSON.stringify([text, captionText, look]);
   if (drawn !== lastDrawn && !isDark) fadeOutCurrentText();
   lastDrawn = drawn;
   stage.classList.toggle('is-dark', isDark);
-  const style = stageStyle(state.look);
-  stage.style.background = isDark ? '#000' : style.background;
+  // Two layers: the background under, the text over, each changed alone.
+  stage.style.background = isDark ? '#000' : backgroundStyle(state.background);
+  const style = textStyle(look);
   stage.style.color = style.color;
   stage.style.fontFamily = style.fontFamily;
   stage.style.textAlign = style.textAlign;
-  const box = textBoxStyle(state.look);
+  const box = textBoxStyle(look);
   textBox.style.left = box.left;
   textBox.style.top = box.top;
   textBox.style.width = box.width;
   textBox.style.height = box.height;
   textBox.style.setProperty('--text-placement', box.textPlacement);
-  showVideo(state.isLive ? state.look.backgroundVideoUrl : null, isDark);
-  showImage(state.isLive ? state.look.backgroundImageUrl : null);
-  textScale = state.look.textScale / 100;
+  showVideo(state.isLive ? state.background.videoUrl : null, isDark);
+  showImage(state.isLive ? state.background.imageUrl : null);
+  textScale = look.textScale / 100;
   slide.textContent = text;
   caption.textContent = captionText;
   fitText();

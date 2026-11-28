@@ -25,6 +25,7 @@ export const apiConstraints = {
     description: { maxLength: 2000 },
     downloadUrl: { maxLength: 2048 },
   },
+  CreateBackgroundDto: { name: { minLength: 1, maxLength: 60 } },
   CreateBibleTranslationDto: {
     code: { pattern: '^[A-Z0-9]{2,12}$' },
     name: { minLength: 1, maxLength: 120 },
@@ -121,6 +122,7 @@ export const apiConstraints = {
     sectionKeys: { minItems: 1 },
   },
   SongSectionInputDto: {
+    slideThemeIds: { maxItems: 200 },
     key: { pattern: '^[A-Za-z0-9_-]{1,40}$' },
     label: { minLength: 1, maxLength: 60 },
     lyrics: { minLength: 1, maxLength: 10000 },
@@ -154,6 +156,7 @@ export const apiConstraints = {
       pattern: '^(?=.*[A-Za-z])(?=.*\\d).+$',
     },
   },
+  UpdateBackgroundDto: { name: { minLength: 1, maxLength: 60 } },
   UpdateDeviceTokenDto: {
     token: { minLength: 1, maxLength: 512 },
     deviceOsVersion: { minLength: 1, maxLength: 50 },

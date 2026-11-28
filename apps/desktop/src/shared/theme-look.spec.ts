@@ -6,33 +6,47 @@ import {
   themeTextVerticalAlignValues,
 } from './api/enums';
 import {
+  backgroundLookOf,
+  backgroundStyle,
+  BLACK_BACKGROUND,
   DEFAULT_THEME_LOOK,
   FULL_SCREEN_TEXT_BOX,
-  lookOf,
-  stageStyle,
   stillOf,
   textBoxStyle,
+  textStyle,
 } from './theme-look';
 
-describe('stageStyle', () => {
-  it('draws every background and font the API allows', () => {
-    for (const background of themeBackgroundValues) {
-      for (const font of themeFontValues) {
-        const style = stageStyle({ ...DEFAULT_THEME_LOOK, background, font });
-        expect(style.background).toBeTruthy();
-        expect(style.fontFamily).toBeTruthy();
-      }
+describe('the drawing of a theme and of a background', () => {
+  it('draws every font and gradient the API allows', () => {
+    for (const font of themeFontValues) {
+      expect(
+        textStyle({ ...DEFAULT_THEME_LOOK, font }).fontFamily,
+      ).toBeTruthy();
+    }
+    for (const gradient of themeBackgroundValues) {
+      if (gradient === 'solid') continue;
+      expect(
+        backgroundStyle({
+          ...BLACK_BACKGROUND,
+          kind: 'gradient',
+          gradient,
+        }),
+      ).toMatch(/^linear-gradient/);
     }
   });
 
-  it('uses the colour for a solid background and a gradient otherwise', () => {
+  it('uses the colour for a solid background, and under an image or video', () => {
+    expect(backgroundStyle({ ...BLACK_BACKGROUND, color: '#123456' })).toBe(
+      '#123456',
+    );
     expect(
-      stageStyle({ ...DEFAULT_THEME_LOOK, backgroundColor: '#123456' })
-        .background,
-    ).toBe('#123456');
-    expect(
-      stageStyle({ ...DEFAULT_THEME_LOOK, background: 'ocean' }).background,
-    ).toMatch(/^linear-gradient/);
+      backgroundStyle({
+        ...BLACK_BACKGROUND,
+        kind: 'video',
+        color: '#222222',
+        videoUrl: 'pakita-media://files/a.mp4',
+      }),
+    ).toBe('#222222');
   });
 });
 
@@ -78,50 +92,56 @@ describe('textBoxStyle', () => {
   });
 });
 
-describe('a theme background on this laptop', () => {
-  const theme = {
-    id: 'theme',
+describe('a saved background on this laptop', () => {
+  const background = (kind: 'solid' | 'gradient' | 'image' | 'video') => ({
+    id: 'background',
     workspaceId: 'workspace',
-    name: 'Sunday',
-    background: 'solid' as const,
-    backgroundColor: '#000000',
-    textColor: '#ffffff',
-    font: 'sans' as const,
-    textScale: 100,
-    textAlign: 'center' as const,
-    textBox: FULL_SCREEN_TEXT_BOX,
-    backgroundMediaId: 'media',
-    isDefault: false,
+    name: 'Moving',
+    kind,
+    color: '#102030',
+    gradient: kind === 'gradient' ? ('dusk' as const) : null,
+    mediaId: kind === 'image' || kind === 'video' ? 'media' : null,
     syncVersion: 1,
     createdAt: '',
     updatedAt: '',
-  };
+  });
   const sha = 'a'.repeat(64);
 
   it('draws a held video or image, and only the colour without one', () => {
-    const video = lookOf(theme, {
+    const video = backgroundLookOf(background('video'), {
       kind: 'video',
       url: `pakita-media://files/${sha}.mp4`,
     });
-    expect(video.backgroundVideoUrl).toBe(`pakita-media://files/${sha}.mp4`);
-    expect(video.backgroundImageUrl).toBeNull();
-    const image = lookOf(theme, {
+    expect(video).toMatchObject({
+      videoUrl: `pakita-media://files/${sha}.mp4`,
+      imageUrl: null,
+      color: '#102030',
+    });
+    const image = backgroundLookOf(background('image'), {
       kind: 'image',
       url: `pakita-media://files/${sha}.png`,
     });
-    expect(image.backgroundImageUrl).toBe(`pakita-media://files/${sha}.png`);
-    expect(image.backgroundVideoUrl).toBeNull();
-    const none = lookOf(theme);
-    expect([none.backgroundVideoUrl, none.backgroundImageUrl]).toEqual([
-      null,
-      null,
-    ]);
+    expect(image).toMatchObject({
+      imageUrl: `pakita-media://files/${sha}.png`,
+      videoUrl: null,
+    });
+    const notYet = backgroundLookOf(background('video'));
+    expect([notYet.videoUrl, notYet.imageUrl]).toEqual([null, null]);
+    // A file of the other kind is never drawn.
+    expect(
+      backgroundLookOf(background('image'), {
+        kind: 'video',
+        url: `pakita-media://files/${sha}.mp4`,
+      }).videoUrl,
+    ).toBeNull();
+    expect(backgroundLookOf(background('gradient')).gradient).toBe('dusk');
+    expect(backgroundLookOf(background('solid')).gradient).toBeNull();
   });
 
   it('previews the image itself, or the video’s still frame', () => {
     expect(
       stillOf(
-        lookOf(theme, {
+        backgroundLookOf(background('image'), {
           kind: 'image',
           url: `pakita-media://files/${sha}.jpg`,
         }),
@@ -129,12 +149,12 @@ describe('a theme background on this laptop', () => {
     ).toBe(`pakita-media://files/${sha}.jpg`);
     expect(
       stillOf(
-        lookOf(theme, {
+        backgroundLookOf(background('video'), {
           kind: 'video',
           url: `pakita-media://files/${sha}.webm`,
         }),
       ),
     ).toBe(`pakita-media://files/${sha}.webp`);
-    expect(stillOf(lookOf(theme))).toBeNull();
+    expect(stillOf(BLACK_BACKGROUND)).toBeNull();
   });
 });

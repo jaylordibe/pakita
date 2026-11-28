@@ -2,11 +2,17 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import type {
+  BackgroundItem,
   DisplayInfo,
   LiveState,
   ThemeSummary,
 } from '../../../shared/ipc-contract';
-import { MAX_SECTION_KEYS, sectionStartsAround } from '../../../shared/slides';
+import {
+  lookOfSlide,
+  MAX_SECTION_KEYS,
+  sectionStartsAround,
+} from '../../../shared/slides';
+import { swatchStyle } from '../../../shared/theme-look';
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
 import ThemePreview from './ThemePreview.vue';
@@ -42,7 +48,17 @@ async function chooseDisplay(event: Event): Promise<void> {
 }
 
 async function refreshThemes(): Promise<void> {
-  themes.value = await window.pakita.themes.list();
+  [themes.value, backgrounds.value] = await Promise.all([
+    window.pakita.themes.list(),
+    window.pakita.backgrounds.list(),
+  ]);
+}
+
+// The saved backgrounds, for the live background strip: only the layer under
+// the text changes, until changed again or Stop.
+const backgrounds = ref<BackgroundItem[]>([]);
+function chooseBackground(backgroundId: string | null): void {
+  void run(() => live.setBackground(backgroundId));
 }
 
 // Another theme for what is live, from the same slide, until Stop.
@@ -158,7 +174,8 @@ onUnmounted(() => {
     <ThemePreview
       v-if="state.isLive"
       class="now"
-      :look="state.look"
+      :look="lookOfSlide(state, currentSlide)"
+      :background="state.background"
       :text="state.isTextHidden ? '' : (currentSlide?.text ?? '')"
       :caption="state.isTextHidden ? undefined : currentSlide?.caption"
       :is-dark="state.isBlackout"
@@ -278,6 +295,38 @@ onUnmounted(() => {
             <span class="kbd">←</span><span class="kbd">→</span> move
             <span class="kbd">1</span>–<span class="kbd">0</span> section
           </span>
+        </div>
+        <div
+          v-if="backgrounds.length > 0"
+          class="backgrounds"
+          role="group"
+          aria-label="Background"
+          data-testid="live-backgrounds"
+        >
+          <span class="backgrounds-label">Background</span>
+          <button
+            v-for="background in backgrounds"
+            :key="background.id"
+            class="background-chip"
+            :aria-pressed="background.id === state.backgroundId"
+            :data-testid="`live-background-${background.name}`"
+            @click="chooseBackground(background.id)"
+          >
+            <span
+              class="chip-swatch"
+              aria-hidden="true"
+              :style="swatchStyle(background.look)"
+            ></span>
+            {{ background.name }}
+          </button>
+          <button
+            class="ghost sm"
+            data-testid="live-background-clear"
+            :disabled="state.backgroundId === null"
+            @click="chooseBackground(null)"
+          >
+            Clear background
+          </button>
         </div>
         <ol ref="strip" class="strip">
           <li v-for="(slide, index) in state.slides" :key="index">
@@ -478,6 +527,47 @@ button.on-air .kbd {
   gap: 0.25rem;
   font-size: 0.75rem;
   color: var(--text-faint);
+}
+
+.backgrounds {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+}
+
+.backgrounds-label {
+  flex: none;
+  font-size: 0.72rem;
+  color: var(--text-faint);
+}
+
+.background-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  --control-height: 1.9rem;
+  padding: 0 0.6rem 0 0.3rem;
+  font-size: 0.78rem;
+}
+
+.background-chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.chip-swatch {
+  width: 1.9rem;
+  height: 1.1rem;
+  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+  background-size: cover;
+  background-position: center;
 }
 
 .strip {

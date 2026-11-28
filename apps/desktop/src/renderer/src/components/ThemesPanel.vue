@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
-import {
-  themeBackgroundValues,
-  themeFontValues,
-} from '../../../shared/api/enums';
+import { themeFontValues } from '../../../shared/api/enums';
 import type {
-  MediaItem,
+  BackgroundItem,
   SyncStatus,
   ThemeInput,
   ThemeSummary,
 } from '../../../shared/ipc-contract';
 import {
-  BACKGROUND_LABELS,
+  BLACK_BACKGROUND,
   DEFAULT_THEME_LOOK,
   FONT_LABELS,
   FULL_SCREEN_TEXT_BOX,
@@ -20,11 +17,15 @@ import {
 } from '../../../shared/theme-look';
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
-import MediaPicker from './MediaPicker.vue';
 import TextBoxEditor from './TextBoxEditor.vue';
 import ThemePreview from './ThemePreview.vue';
 
+// A theme is how slide text looks: colour, font, size, alignment and the box
+// it is fitted into. What is drawn under it is a saved background (the
+// Backgrounds tab); a theme names the one it shows by default.
+
 const themes = ref<ThemeSummary[]>([]);
+const backgrounds = ref<BackgroundItem[]>([]);
 /** The theme being edited; null for a new one. */
 const themeId = ref<string | null>(null);
 const isEditing = ref(false);
@@ -35,93 +36,41 @@ const errorMessage = ref<string | null>(null);
 const isSaved = ref(false);
 
 type ThemeForm = ThemeInput & {
-  backgroundMediaId: string | null;
+  defaultBackgroundId: string | null;
   textBox: ThemeTextBox;
 };
 const blank = (): ThemeForm => ({
   name: '',
-  background: DEFAULT_THEME_LOOK.background,
-  backgroundColor: DEFAULT_THEME_LOOK.backgroundColor,
   textColor: DEFAULT_THEME_LOOK.textColor,
   font: DEFAULT_THEME_LOOK.font,
   textScale: DEFAULT_THEME_LOOK.textScale,
   textAlign: DEFAULT_THEME_LOOK.textAlign,
   textBox: { ...FULL_SCREEN_TEXT_BOX },
-  backgroundMediaId: null,
+  defaultBackgroundId: null,
   isDefault: false,
 });
 const form = reactive(blank());
 watch(form, () => (isSaved.value = false), { deep: true });
-const mediaItems = ref<MediaItem[]>([]);
 
-// One kind of background at a time, and only its settings shown. An image
-// or a video keeps a colour too: what a laptop shows until it holds the file.
-type BackgroundType = 'colour' | 'gradient' | 'image' | 'video';
-const BACKGROUND_TYPES: ReadonlyArray<{
-  value: BackgroundType;
-  label: string;
-}> = [
-  { value: 'colour', label: 'Colour' },
-  { value: 'gradient', label: 'Gradient' },
-  { value: 'image', label: 'Image' },
-  { value: 'video', label: 'Video' },
-];
-const GRADIENTS = themeBackgroundValues.filter(
-  (background) => background !== 'solid',
-);
-const backgroundType = ref<BackgroundType>('colour');
-
-/** The type a stored theme shows, once its media's kind is known. */
-function typeOf(): BackgroundType {
-  if (form.backgroundMediaId) {
-    return (
-      mediaItems.value.find((item) => item.id === form.backgroundMediaId)
-        ?.kind ?? backgroundType.value
-    );
-  }
-  return form.background === 'solid' ? 'colour' : 'gradient';
-}
-// The library arrives after the theme: settle an opened theme's type then.
-watch(mediaItems, () => {
-  if (form.backgroundMediaId) backgroundType.value = typeOf();
-});
-
-function chooseType(type: BackgroundType): void {
-  if (type === backgroundType.value) return;
-  backgroundType.value = type;
-  const chosen = mediaItems.value.find(
-    (item) => item.id === form.backgroundMediaId,
-  );
-  if (chosen && chosen.kind !== type) form.backgroundMediaId = null;
-  if (type === 'colour' || type === 'image' || type === 'video') {
-    form.background = 'solid';
-  } else if (form.background === 'solid') {
-    form.background = GRADIENTS[0]!;
-  }
-  if (type === 'colour' || type === 'gradient') form.backgroundMediaId = null;
-}
-
-// The preview shows the chosen image, or the video's still frame, once this
-// laptop has it.
-const chosenMedia = computed(
+// The preview draws the theme over its default background, as the projector
+// will when the theme is presented.
+const look = computed(() => ({ ...form }));
+const previewBackground = computed(
   () =>
-    mediaItems.value.find((item) => item.id === form.backgroundMediaId) ?? null,
+    backgrounds.value.find(
+      (background) => background.id === form.defaultBackgroundId,
+    )?.look ?? BLACK_BACKGROUND,
 );
-const look = computed(() => ({
-  ...form,
-  backgroundVideoUrl:
-    chosenMedia.value?.kind === 'video' ? chosenMedia.value.url : null,
-  backgroundImageUrl:
-    chosenMedia.value?.kind === 'image' ? chosenMedia.value.url : null,
-}));
 
 async function loadThemes(): Promise<void> {
-  themes.value = await window.pakita.themes.list();
+  [themes.value, backgrounds.value] = await Promise.all([
+    window.pakita.themes.list(),
+    window.pakita.backgrounds.list(),
+  ]);
 }
 
 function startNew(): void {
   Object.assign(form, blank());
-  backgroundType.value = 'colour';
   themeId.value = null;
   isEditing.value = true;
   errorMessage.value = null;
@@ -129,39 +78,24 @@ function startNew(): void {
 
 async function open(id: string): Promise<void> {
   errorMessage.value = null;
-  const [theme, items] = await Promise.all([
-    window.pakita.themes.get(id),
-    window.pakita.media.list(),
-  ]);
+  const theme = await window.pakita.themes.get(id);
   if (!theme) return;
-  mediaItems.value = items;
   Object.assign(form, {
     name: theme.name,
-    background: theme.background,
-    backgroundColor: theme.backgroundColor,
     textColor: theme.textColor,
     font: theme.font,
     textScale: theme.textScale,
     textAlign: theme.textAlign,
     textBox: { ...theme.textBox },
-    backgroundMediaId: theme.backgroundMediaId,
+    defaultBackgroundId: theme.defaultBackgroundId,
     isDefault: theme.isDefault,
   });
-  backgroundType.value = typeOf();
   themeId.value = id;
   isEditing.value = true;
 }
 
 async function save(): Promise<void> {
   errorMessage.value = null;
-  const isMedia =
-    backgroundType.value === 'image' || backgroundType.value === 'video';
-  if (isMedia && !form.backgroundMediaId) {
-    errorMessage.value = `Choose ${
-      backgroundType.value === 'image' ? 'an image' : 'a video'
-    }, or another kind of background.`;
-    return;
-  }
   isSaving.value = true;
   try {
     const input = {
@@ -169,7 +103,6 @@ async function save(): Promise<void> {
       name: form.name.trim(),
       // A plain copy: IPC cannot clone the form's reactive proxy.
       textBox: { ...form.textBox },
-      backgroundMediaId: isMedia ? form.backgroundMediaId : null,
     };
     const saved = themeId.value
       ? await window.pakita.themes.update(themeId.value, input)
@@ -279,10 +212,7 @@ onUnmounted(() => unsubscribe?.());
         <div class="layout">
           <div class="stage">
             <div class="preview-edit">
-              <ThemePreview
-                :look="look"
-                :poster-url="chosenMedia?.posterUrl ?? null"
-              />
+              <ThemePreview :look="look" :background="previewBackground" />
               <TextBoxEditor v-model="form.textBox" />
             </div>
             <p class="faint">
@@ -301,59 +231,25 @@ onUnmounted(() => unsubscribe?.());
                 data-testid="theme-name"
               />
             </label>
-            <fieldset class="wide background-type">
-              <legend>Background</legend>
-              <div class="segmented" data-testid="theme-background-type">
-                <label
-                  v-for="type in BACKGROUND_TYPES"
-                  :key="type.value"
-                  :class="{ chosen: backgroundType === type.value }"
-                >
-                  <input
-                    type="radio"
-                    name="background-type"
-                    :value="type.value"
-                    :checked="backgroundType === type.value"
-                    :data-testid="`theme-background-${type.value}`"
-                    @change="chooseType(type.value)"
-                  />
-                  {{ type.label }}
-                </label>
-              </div>
-            </fieldset>
-            <label v-if="backgroundType === 'gradient'" class="wide">
-              Gradient
-              <select v-model="form.background" data-testid="theme-gradient">
+            <label class="wide">
+              Default background
+              <select
+                v-model="form.defaultBackgroundId"
+                data-testid="theme-default-background"
+              >
+                <option :value="null">Black (none)</option>
                 <option
-                  v-for="gradient in GRADIENTS"
-                  :key="gradient"
-                  :value="gradient"
+                  v-for="background in backgrounds"
+                  :key="background.id"
+                  :value="background.id"
                 >
-                  {{ BACKGROUND_LABELS[gradient] }}
+                  {{ background.name }}
                 </option>
               </select>
-            </label>
-            <div
-              v-if="backgroundType === 'image' || backgroundType === 'video'"
-              class="wide"
-            >
-              <MediaPicker
-                v-model="form.backgroundMediaId"
-                :kind="backgroundType"
-                @changed="mediaItems = $event"
-              />
-            </div>
-            <label v-if="backgroundType !== 'gradient'" class="wide">
-              {{
-                backgroundType === 'colour'
-                  ? 'Background colour'
-                  : 'Colour shown until this laptop has the ' + backgroundType
-              }}
-              <input
-                v-model="form.backgroundColor"
-                type="color"
-                data-testid="theme-colour"
-              />
+              <span class="field-help">
+                Shown under the text when the theme is presented. While live,
+                any saved background can be chosen instead.
+              </span>
             </label>
             <label>
               Font
@@ -521,20 +417,5 @@ onUnmounted(() => unsubscribe?.());
 
 .error {
   margin-top: 1rem;
-}
-.background-type {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: grid;
-  gap: 0.4rem;
-}
-
-.background-type legend {
-  padding: 0;
-  margin-bottom: 0.4rem;
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--text-muted);
 }
 </style>

@@ -97,6 +97,7 @@ describe('Sync changes (e2e)', () => {
       hasMore: false,
       songs: [],
       themes: [],
+      backgrounds: [],
       media: [],
       playlists: [],
     });
@@ -200,7 +201,7 @@ describe('Public desktop endpoints (e2e)', () => {
     expect(response.body).toEqual({
       product: 'pakita',
       serverVersion: expect.stringMatching(/^\d+\.\d+\.\d+/),
-      apiLevel: 11,
+      apiLevel: 12,
       minimumDesktopVersion: expect.any(String),
     });
   });

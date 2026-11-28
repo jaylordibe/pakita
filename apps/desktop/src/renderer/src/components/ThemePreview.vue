@@ -3,9 +3,12 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import { fitTextSize, startingTextSize } from '../../../shared/fit-text';
 import {
-  stageStyle,
+  type BackgroundLook,
+  backgroundStyle,
+  BLACK_BACKGROUND,
   stillOf,
   textBoxStyle,
+  textStyle,
   type ThemeLook,
 } from '../../../shared/theme-look';
 
@@ -17,6 +20,8 @@ import {
 // them stays light.
 const props = defineProps<{
   look: ThemeLook;
+  /** What is drawn under the text; black when not given. */
+  background?: BackgroundLook;
   text?: string;
   caption?: string;
   isDark?: boolean;
@@ -28,8 +33,11 @@ const props = defineProps<{
   posterUrl?: string | null;
 }>();
 
+const drawnBackground = computed(() => props.background ?? BLACK_BACKGROUND);
 const posterUrl = computed(() =>
-  props.posterUrl === undefined ? stillOf(props.look) : props.posterUrl,
+  props.posterUrl === undefined
+    ? stillOf(drawnBackground.value)
+    : props.posterUrl,
 );
 // A still frame not drawn yet (or unreadable) leaves the theme's background.
 const isPosterShown = ref(true);
@@ -38,12 +46,12 @@ watch(posterUrl, () => {
 });
 
 const style = computed(() => {
-  const stage = stageStyle(props.look);
+  const text = textStyle(props.look);
   return {
-    background: props.isDark ? '#000' : stage.background,
-    color: stage.color,
-    fontFamily: stage.fontFamily,
-    textAlign: stage.textAlign,
+    background: props.isDark ? '#000' : backgroundStyle(drawnBackground.value),
+    color: text.color,
+    fontFamily: text.fontFamily,
+    textAlign: text.textAlign,
   };
 });
 const boxStyle = computed(() => {
@@ -84,7 +92,7 @@ function fit(): void {
 }
 
 watch(
-  () => [props.look, props.text, props.caption, props.isDark],
+  () => [props.look, props.background, props.text, props.caption, props.isDark],
   async () => {
     await nextTick();
     fit();

@@ -10,7 +10,11 @@ import {
   watch,
 } from 'vue';
 
-import type { Song, SongInput } from '../../../shared/ipc-contract';
+import type {
+  Song,
+  SongInput,
+  ThemeSummary,
+} from '../../../shared/ipc-contract';
 import type { LyricsImport } from '../../../shared/lyrics-import';
 import { splitIntoSlides } from '../../../shared/slides';
 import {
@@ -35,6 +39,8 @@ interface EditableSection {
   kind: SectionKind;
   label: string;
   lyrics: string;
+  /** The theme of each slide, by position; null: the song's theme. */
+  slideThemeIds: Array<string | null>;
 }
 interface EditableVersion {
   name: string;
@@ -75,13 +81,18 @@ const sections = reactive<EditableSection[]>(
     kind: section.kind,
     label: section.label,
     lyrics: section.lyrics,
+    slideThemeIds: [...section.slideThemeIds],
   })) ??
-    props.draft?.sections.map((section) => ({ ...section })) ?? [
+    props.draft?.sections.map((section) => ({
+      ...section,
+      slideThemeIds: [],
+    })) ?? [
       {
         key: nextKey(),
         kind: 'verse',
         label: kindName('verse'),
         lyrics: '',
+        slideThemeIds: [],
       },
     ],
 );
@@ -135,6 +146,21 @@ function review(): void {
 const active = computed(() => versions[activeIndex.value]!);
 const errorMessage = ref<string | null>(null);
 const isSaving = ref(false);
+
+// A slide's own theme: how that slide's text looks (ProPresenter's per-slide
+// theme), by its position in the section; the others use the song's theme.
+const themes = ref<ThemeSummary[]>([]);
+void window.pakita.themes.list().then((list) => (themes.value = list));
+function setSlideTheme(
+  section: EditableSection,
+  position: number,
+  themeId: string,
+): void {
+  const ids = [...section.slideThemeIds];
+  while (ids.length <= position) ids.push(null);
+  ids[position] = themeId || null;
+  section.slideThemeIds = ids;
+}
 
 const sectionOf = (key: string) =>
   sections.find((section) => section.key === key);
@@ -265,6 +291,7 @@ function addSection(): void {
     kind: 'verse',
     label: kindName('verse'),
     lyrics: '',
+    slideThemeIds: [],
   };
   const keys = active.value.sectionKeys;
   const selected = selection.value.position;
@@ -408,6 +435,8 @@ async function save(): Promise<void> {
       kind: section.kind,
       label: section.label.trim(),
       lyrics: section.lyrics,
+      // Only the slides the lyrics have; a theme past the last is dropped.
+      slideThemeIds: section.slideThemeIds.slice(0, slidesOf(section).length),
     })),
     arrangements: versions.map((version, index) => ({
       name: version.name.trim(),
@@ -755,6 +784,31 @@ async function save(): Promise<void> {
                   <span class="slide-number">{{ position + 1 }}</span>
                 </span>
                 <span v-fit-slide-text class="slide-text">{{ text }}</span>
+                <label v-if="themes.length" class="slide-theme">
+                  <span class="visually-hidden"
+                    >Theme of slide {{ position + 1 }}</span
+                  >
+                  <select
+                    :value="section.slideThemeIds[position] ?? ''"
+                    :data-testid="`slide-theme-${index}-${position}`"
+                    @change="
+                      setSlideTheme(
+                        section,
+                        position,
+                        ($event.target as HTMLSelectElement).value,
+                      )
+                    "
+                  >
+                    <option value="">Song’s theme</option>
+                    <option
+                      v-for="theme in themes"
+                      :key="theme.id"
+                      :value="theme.id"
+                    >
+                      {{ theme.name }}
+                    </option>
+                  </select>
+                </label>
               </li>
             </ol>
             <p v-else class="preview-empty">
@@ -1254,6 +1308,18 @@ textarea {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
+}
+
+.slide-theme {
+  position: relative;
+  display: block;
+  margin-top: 0.5rem;
+}
+
+.slide-theme select {
+  --control-height: 1.7rem;
+  width: 100%;
+  font-size: 0.72rem;
 }
 
 .preview .slide {

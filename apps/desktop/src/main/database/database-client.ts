@@ -94,6 +94,7 @@ export class DatabaseClient {
       nextCursor: page.nextCursor,
       songs: [...page.songs],
       themes: [...page.themes],
+      backgrounds: [...page.backgrounds],
       media: [...page.media],
       playlists: [...page.playlists],
     });
@@ -141,6 +142,13 @@ export class DatabaseClient {
   /** The default theme as the server sent it (validate before use), or null. */
   async getDefaultTheme(workspaceId: string): Promise<unknown> {
     return this.request({ type: 'getDefaultTheme', workspaceId });
+  }
+
+  /** The saved backgrounds as the server sent them (validate before use). */
+  async listBackgrounds(workspaceId: string): Promise<unknown[]> {
+    return z
+      .array(z.unknown())
+      .parse(await this.request({ type: 'listBackgrounds', workspaceId }));
   }
 
   /** The workspace's videos as the server sent them (validate before use). */

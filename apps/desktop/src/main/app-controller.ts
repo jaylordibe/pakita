@@ -48,6 +48,10 @@ import {
   type PlaylistInput,
   type PlaylistSummary,
   type PlaylistView,
+  type Background,
+  type BackgroundInput,
+  type BackgroundItem,
+  type Slide,
   type Theme,
   type ThemeInput,
   type ThemeSummary,
@@ -66,8 +70,10 @@ import {
   formatReference,
 } from '../shared/slides';
 import {
+  BLACK_BACKGROUND,
+  backgroundLookOf,
   DEFAULT_THEME_LOOK,
-  type LocalBackground,
+  type LocalMedia,
   lookOf,
   type ThemeLook,
 } from '../shared/theme-look';
@@ -93,6 +99,7 @@ import {
   serverInfoSchema,
   songSchema,
   syncChangesSchema,
+  backgroundSchema,
   themeSchema,
   userPageSchema,
   userPermissionsSchema,
@@ -130,7 +137,10 @@ import {
   uploadPickedVideo,
 } from './media/media-upload';
 import { putFile } from './media/put-file';
-import { LiveSession } from './presentation/live-session';
+import {
+  type ChosenBackground,
+  LiveSession,
+} from './presentation/live-session';
 import {
   buildDeck,
   type LoadedPassage,
@@ -994,6 +1004,41 @@ export class AppController {
     await this.writeOnline('DELETE', `themes/${themeId}`);
   }
 
+  // ── Saved backgrounds (offline) and editing them (online) ────────────
+
+  /** The saved backgrounds, each as this laptop can draw it now. */
+  async listBackgrounds(): Promise<BackgroundItem[]> {
+    return Promise.all(
+      (await this.loadBackgrounds()).map(async (background) => ({
+        ...background,
+        look: backgroundLookOf(
+          background,
+          await this.localMediaOf(background.mediaId),
+        ),
+      })),
+    );
+  }
+
+  async createBackground(input: BackgroundInput): Promise<Background> {
+    return this.writeOnline('POST', 'backgrounds', backgroundSchema, input);
+  }
+
+  async updateBackground(
+    backgroundId: string,
+    input: BackgroundInput,
+  ): Promise<Background> {
+    return this.writeOnline(
+      'PATCH',
+      `backgrounds/${backgroundId}`,
+      backgroundSchema,
+      input,
+    );
+  }
+
+  async deleteBackground(backgroundId: string): Promise<void> {
+    await this.writeOnline('DELETE', `backgrounds/${backgroundId}`);
+  }
+
   // ── Background videos ─────────────────────────────────────────────────
 
   /** The workspace's videos, with what this laptop holds of each. */
@@ -1338,7 +1383,7 @@ export class AppController {
     };
   }
 
-  /** Why a service would show its theme without the theme's video. */
+  /** Why a service would show its theme's background without its file. */
   private async backgroundNoteFor(
     themeId: string | null,
   ): Promise<string | null> {
@@ -1350,8 +1395,10 @@ export class AppController {
     ]) {
       const parsed = themeSchema.safeParse(stored);
       if (!parsed.success) continue;
-      const mediaId = parsed.data.backgroundMediaId;
-      if (!mediaId || (await this.localBackgroundOf(mediaId))) return null;
+      const mediaId = (await this.loadBackgrounds()).find(
+        (background) => background.id === parsed.data.defaultBackgroundId,
+      )?.mediaId;
+      if (!mediaId || (await this.localMediaOf(mediaId))) return null;
       const state = this.mediaSync
         ?.getStates()
         .find((candidate) => candidate.mediaId === mediaId);
@@ -1365,7 +1412,7 @@ export class AppController {
         'image'
           ? 'image'
           : 'video';
-      return `The theme’s background ${kind} is still downloading${percent}. Until it arrives, the theme’s colour shows instead.`;
+      return `The theme’s background ${kind} is still downloading${percent}. Until it arrives, the background’s colour shows instead.`;
     }
     return null;
   }
@@ -1447,7 +1494,13 @@ export class AppController {
       throw new Error('That version of the song has no slides.');
     }
     const theme = await this.resolveTheme(null);
-    this.live.start(song.title, slides, theme.look, theme.themeId);
+    this.live.start(
+      song.title,
+      await this.withSlideLooks(slides),
+      theme.look,
+      theme.themeId,
+      await this.resolveBackground(theme.defaultBackgroundId),
+    );
     // Straight to the chosen slide: the first is never shown on the way.
     this.live.goTo(slideIndex);
     this.projector.open();
@@ -1482,6 +1535,7 @@ export class AppController {
       loaded.slides,
       theme.look,
       theme.themeId,
+      await this.resolveBackground(theme.defaultBackgroundId),
     );
     if (isSingleVerse) {
       this.live.goTo(
@@ -1519,7 +1573,13 @@ export class AppController {
       );
     }
     const theme = await this.resolveTheme(playlist.themeId);
-    this.live.start(playlist.name, deck.slides, theme.look, theme.themeId);
+    this.live.start(
+      playlist.name,
+      await this.withSlideLooks(deck.slides),
+      theme.look,
+      theme.themeId,
+      await this.resolveBackground(theme.defaultBackgroundId),
+    );
     this.live.goTo(start);
     this.projector.open();
     return this.broadcastLiveState();
@@ -1568,13 +1628,28 @@ export class AppController {
     if (!parsed.success) {
       throw new Error('That theme is no longer on this laptop.');
     }
-    this.live.changeLook(
-      lookOf(
-        parsed.data,
-        await this.localBackgroundOf(parsed.data.backgroundMediaId),
-      ),
-      parsed.data.id,
-    );
+    this.live.changeLook(lookOf(parsed.data), parsed.data.id);
+    return this.broadcastLiveState();
+  }
+
+  /**
+   * Draws another saved background under what is live (black for null),
+   * from the laptop's copy, the text untouched. It stays until changed or
+   * the presentation stops, and is saved nowhere.
+   */
+  async setLiveBackground(backgroundId: string | null): Promise<LiveState> {
+    if (!this.live.isLive) {
+      throw new Error('Nothing is being presented.');
+    }
+    if (backgroundId === null) {
+      this.live.setBackground({ look: BLACK_BACKGROUND, backgroundId: null });
+      return this.broadcastLiveState();
+    }
+    const chosen = await this.resolveBackground(backgroundId);
+    if (chosen.backgroundId === null) {
+      throw new Error('That background is no longer on this laptop.');
+    }
+    this.live.setBackground(chosen);
     return this.broadcastLiveState();
   }
 
@@ -1743,16 +1818,22 @@ export class AppController {
   }
 
   /**
-   * A theme by id, else the workspace default, else white on black: the look
-   * to draw with, and the theme it came from (null for the built-in one).
+   * A theme by id, else the workspace default, else white text: the look to
+   * draw with, the theme it came from (null for the built-in one), and its
+   * default background.
    */
-  private async resolveTheme(
-    themeId: string | null,
-  ): Promise<{ look: ThemeLook; themeId: string | null }> {
+  private async resolveTheme(themeId: string | null): Promise<{
+    look: ThemeLook;
+    themeId: string | null;
+    defaultBackgroundId: string | null;
+  }> {
     const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) {
-      return { look: DEFAULT_THEME_LOOK, themeId: null };
-    }
+    const builtIn = {
+      look: DEFAULT_THEME_LOOK,
+      themeId: null,
+      defaultBackgroundId: null,
+    };
+    if (!this.database || !workspaceId) return builtIn;
     for (const stored of [
       themeId ? await this.database.getTheme(workspaceId, themeId) : null,
       await this.database.getDefaultTheme(workspaceId),
@@ -1760,24 +1841,80 @@ export class AppController {
       const parsed = themeSchema.safeParse(stored);
       if (parsed.success) {
         return {
-          look: lookOf(
-            parsed.data,
-            await this.localBackgroundOf(parsed.data.backgroundMediaId),
-          ),
+          look: lookOf(parsed.data),
           themeId: parsed.data.id,
+          defaultBackgroundId: parsed.data.defaultBackgroundId,
         };
       }
     }
-    return { look: DEFAULT_THEME_LOOK, themeId: null };
+    return builtIn;
   }
 
   /**
-   * A theme's background media as this laptop holds it now (verified), or
-   * null — then the theme's own colour or gradient shows.
+   * Each slide with its own theme's look, from the laptop's copy, so the
+   * deck carries it for the whole presentation. A theme the laptop no longer
+   * holds (deleted since) leaves the slide to the presentation's theme.
    */
-  private async localBackgroundOf(
+  private async withSlideLooks(slides: readonly Slide[]): Promise<Slide[]> {
+    const { workspaceId } = this.settings.get();
+    const looks = new Map<string, ThemeLook | null>();
+    for (const themeId of new Set(
+      slides.flatMap((slide) => (slide.themeId ? [slide.themeId] : [])),
+    )) {
+      const parsed = themeSchema.safeParse(
+        this.database && workspaceId
+          ? await this.database.getTheme(workspaceId, themeId)
+          : null,
+      );
+      looks.set(themeId, parsed.success ? lookOf(parsed.data) : null);
+    }
+    return slides.map((slide) => {
+      const look = slide.themeId ? looks.get(slide.themeId) : null;
+      return look ? { ...slide, look } : slide;
+    });
+  }
+
+  /**
+   * A saved background as this laptop can draw it now (its file once held,
+   * else its colour); black when there is none, or it is no longer here.
+   */
+  private async resolveBackground(
+    backgroundId: string | null,
+  ): Promise<ChosenBackground> {
+    const background = backgroundId
+      ? (await this.loadBackgrounds()).find(
+          (candidate) => candidate.id === backgroundId,
+        )
+      : undefined;
+    if (!background) return { look: BLACK_BACKGROUND, backgroundId: null };
+    return {
+      look: backgroundLookOf(
+        background,
+        await this.localMediaOf(background.mediaId),
+      ),
+      backgroundId: background.id,
+    };
+  }
+
+  /** The current workspace's saved backgrounds, as stored (each validated). */
+  private async loadBackgrounds(): Promise<Background[]> {
+    const { workspaceId } = this.settings.get();
+    if (!this.database || !workspaceId) return [];
+    return (await this.database.listBackgrounds(workspaceId)).flatMap(
+      (stored) => {
+        const parsed = backgroundSchema.safeParse(stored);
+        return parsed.success ? [parsed.data] : [];
+      },
+    );
+  }
+
+  /**
+   * An image or video as this laptop holds it now (verified), or null —
+   * then the background's own colour shows.
+   */
+  private async localMediaOf(
     mediaId: string | null,
-  ): Promise<LocalBackground | null> {
+  ): Promise<LocalMedia | null> {
     const folder = this.mediaFolder;
     if (!mediaId || !folder) return null;
     const media = (await this.loadMedia()).find(

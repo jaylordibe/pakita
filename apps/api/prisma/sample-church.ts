@@ -18,7 +18,9 @@ import type { CreateBibleTranslationDto } from '../src/modules/bible/dto/create-
 import type { PutBibleChapterDto } from '../src/modules/bible/dto/put-bible-chapter.dto';
 import type { CreatePlaylistDto } from '../src/modules/playlists/dto/create-playlist.dto';
 import type { CreateSongDto } from '../src/modules/songs/dto/create-song.dto';
+import type { CreateBackgroundDto } from '../src/modules/backgrounds/dto/create-background.dto';
 import type { CreateThemeDto } from '../src/modules/themes/dto/create-theme.dto';
+import { BackgroundKind } from '../src/common/enums/background-kind.enum';
 import type { CreateWorkspaceDto } from '../src/modules/workspaces/dto/create-workspace.dto';
 import { assertAccountPassword, upsertSeedUser } from './account-seeder';
 
@@ -321,11 +323,23 @@ const SONGS: readonly CreateSongDto[] = [
   },
 ];
 
-const THEMES: readonly CreateThemeDto[] = [
+const BACKGROUNDS: readonly CreateBackgroundDto[] = [
+  {
+    name: 'Dusk',
+    kind: BackgroundKind.GRADIENT,
+    color: '#000000',
+    gradient: ThemeBackground.DUSK,
+  },
+  { name: 'Black', kind: BackgroundKind.SOLID, color: '#000000' },
+];
+
+/** Each theme's default background, by the background's name. */
+const THEMES: ReadonlyArray<
+  Omit<CreateThemeDto, 'defaultBackgroundId'> & { readonly background: string }
+> = [
   {
     name: 'Evening',
-    background: ThemeBackground.DUSK,
-    backgroundColor: '#000000',
+    background: 'Dusk',
     textColor: '#ffffff',
     font: ThemeFont.SERIF,
     textScale: 100,
@@ -334,8 +348,7 @@ const THEMES: readonly CreateThemeDto[] = [
   },
   {
     name: 'Clean',
-    background: ThemeBackground.SOLID,
-    backgroundColor: '#000000',
+    background: 'Black',
     textColor: '#ffffff',
     font: ThemeFont.SANS,
     textScale: 110,
@@ -513,10 +526,35 @@ async function ensureSongs(
   return ids;
 }
 
+async function ensureBackgrounds(
+  api: Api,
+  churchId: string,
+): Promise<Map<string, string>> {
+  const path = `/api/workspaces/${churchId}/backgrounds`;
+  const ids = new Map(
+    (await api.list<Named>(path)).map((background) => [
+      background.name,
+      background.id,
+    ]),
+  );
+  let created = 0;
+  for (const background of BACKGROUNDS) {
+    if (ids.has(background.name)) continue;
+    const saved = await api.send<Named>('POST', path, background);
+    ids.set(background.name, saved.id);
+    created += 1;
+  }
+  console.log(
+    `[sample] backgrounds: ${created} created, ${BACKGROUNDS.length - created} already there`,
+  );
+  return ids;
+}
+
 async function ensureThemes(
   api: Api,
   churchId: string,
 ): Promise<Map<string, string>> {
+  const backgrounds = await ensureBackgrounds(api, churchId);
   const path = `/api/workspaces/${churchId}/themes`;
   const ids = new Map(
     (await api.list<Named>(path)).map((theme) => [theme.name, theme.id]),
@@ -524,7 +562,11 @@ async function ensureThemes(
   let created = 0;
   for (const theme of THEMES) {
     if (ids.has(theme.name)) continue;
-    const saved = await api.send<Named>('POST', path, theme);
+    const { background, ...fields } = theme;
+    const saved = await api.send<Named>('POST', path, {
+      ...fields,
+      defaultBackgroundId: backgrounds.get(background) ?? null,
+    });
     ids.set(theme.name, saved.id);
     created += 1;
   }

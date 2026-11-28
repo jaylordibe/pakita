@@ -1,4 +1,5 @@
 import type { components } from './api/openapi';
+import type { ThemeLook } from './theme-look';
 
 export type Song = components['schemas']['SongResponseDto'];
 
@@ -15,6 +16,28 @@ export interface Slide {
   readonly isSectionStart: boolean;
   /** The first slide of a song or passage, which a playlist deck joins up. */
   readonly isItemStart: boolean;
+  /** The slide's own theme (a song section's slide theme); null: none. */
+  readonly themeId?: string | null;
+  /**
+   * That theme's look, resolved from the laptop's copy when the presentation
+   * starts; absent when it has none, or the laptop does not hold it.
+   */
+  readonly look?: ThemeLook;
+}
+
+/**
+ * How a live slide is drawn: a theme the operator chose live draws every
+ * slide; otherwise the slide's own theme, else the presentation's.
+ */
+export function lookOfSlide(
+  state: {
+    readonly look: ThemeLook;
+    readonly isThemeChosenLive: boolean;
+  },
+  slide: Slide | undefined,
+): ThemeLook {
+  if (state.isThemeChosenLive) return state.look;
+  return slide?.look ?? state.look;
 }
 
 export interface SlideVerse {
@@ -65,6 +88,7 @@ export function buildSongSlides(
         text,
         isSectionStart: position === 0,
         isItemStart: slides.length === 0,
+        themeId: section.slideThemeIds[position] ?? null,
       });
     });
   }
