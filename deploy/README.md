@@ -160,18 +160,27 @@ not part of the backups.
 
 ## Update
 
-Check out the new release's tag first, so the scripts match it, then update:
-
 ```sh
-git -C .. fetch --depth 1 origin tag v0.3.1
-git -C .. checkout v0.3.1
-./update.sh 0.3.1
+./update.sh 0.3.2
 ```
 
-`update.sh` takes a backup, downloads the release, migrates the database and
-starts the new version; going back is `./update.sh <old version>` after
-checking out its tag. Read the release notes first: a release may require newer desktop
-apps, and says so.
+A release is its images and the files in this folder (`compose.yaml`, the
+`Caddyfile`, these scripts), so `update.sh` first checks out the release's tag
+and hands over to that release's own `update.sh`. It then takes a backup,
+downloads the release, migrates the database and starts the new version. If
+the release cannot be downloaded, the files go back to where they were and
+nothing else changes. Going back is the same: `./update.sh <old version>`.
+Read the release notes first: a release may require newer desktop apps, and
+says so.
+
+A server whose `update.sh` is from 0.3.1 or earlier checks out the tag itself,
+once, then updates as above from then on:
+
+```sh
+git -C .. fetch --depth 1 origin tag v0.3.2
+git -C .. checkout v0.3.2
+./update.sh 0.3.2
+```
 
 ## Back up and restore
 
