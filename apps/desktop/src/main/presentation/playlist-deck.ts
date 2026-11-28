@@ -64,7 +64,12 @@ async function resolveSong(
   const input = toInput(item);
   const song = item.songId ? await sources.song(item.songId) : null;
   if (!song) {
-    return notReady(input, 'Song', 'This song is not on this laptop.');
+    // Deleted, or not synchronised yet: the laptop cannot tell which.
+    return notReady(
+      input,
+      'Song',
+      'This song was deleted, or is not on this laptop yet.',
+    );
   }
   const named = item.arrangementName
     ? song.arrangements.find(
@@ -102,7 +107,7 @@ async function resolvePassage(
     return notReady(
       input,
       fallbackTitle,
-      'This Bible translation is not on this laptop.',
+      'This Bible translation was removed, or is not on this laptop yet.',
     );
   }
   return {

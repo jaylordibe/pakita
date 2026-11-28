@@ -317,6 +317,81 @@ describe('Themes and playlists (e2e)', () => {
   });
 
   describe('playlists', () => {
+    it('keeps saving a playlist whose song or translation was deleted since', async () => {
+      const song = await createSong();
+      const other = await createSong();
+      const translationId = await publishTranslation();
+      const passage = {
+        kind: 'passage',
+        bibleTranslationId: translationId,
+        bookCode: 'JHN',
+        startChapter: 3,
+        startVerse: 16,
+        endChapter: 3,
+        endVerse: 16,
+      };
+      const playlist = (
+        await as(owner)
+          .post(url('playlists'), {
+            name: 'Sunday',
+            items: [{ kind: 'song', songId: song.id }, passage],
+          })
+          .expect(201)
+      ).body as PlaylistBody;
+      await as(owner)
+        .delete(`${url('songs')}/${song.id}`)
+        .expect(204);
+      const admin = await createPlatformAdmin(app, 'remover@example.com');
+      await as(admin)
+        .delete(`/api/bible-translations/${translationId}`)
+        .expect(204);
+
+      // Adding a song still works, and what was deleted stays in place.
+      const updated = (
+        await as(owner)
+          .patch(`${url('playlists')}/${playlist.id}`, {
+            items: [
+              { kind: 'song', songId: song.id },
+              passage,
+              { kind: 'song', songId: other.id },
+            ],
+          })
+          .expect(200)
+      ).body as PlaylistBody;
+      expect(updated.items).toEqual([
+        expect.objectContaining({ songId: song.id }),
+        expect.objectContaining({ bibleTranslationId: translationId }),
+        expect.objectContaining({ songId: other.id }),
+      ]);
+
+      // Something deleted can never be newly added, here or anywhere else.
+      const fresh = await createSong();
+      await as(owner)
+        .delete(`${url('songs')}/${fresh.id}`)
+        .expect(204);
+      for (const send of [
+        () =>
+          as(owner).patch(`${url('playlists')}/${playlist.id}`, {
+            items: [{ kind: 'song', songId: fresh.id }],
+          }),
+        () =>
+          as(owner).post(url('playlists'), {
+            name: 'New',
+            items: [{ kind: 'song', songId: song.id }],
+          }),
+        () =>
+          as(owner).post(url('playlists'), {
+            name: 'New',
+            items: [passage],
+          }),
+      ]) {
+        const response = await send().expect(400);
+        expect((response.body as ErrorBody).errorCode).toBe(
+          'VALIDATION_FAILED',
+        );
+      }
+    });
+
     it('stores a running order of songs and passages with its theme', async () => {
       const theme = await createTheme();
       const song = await createSong();

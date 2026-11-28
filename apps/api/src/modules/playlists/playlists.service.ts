@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { PlaylistItem, Prisma } from '@prisma/client';
 import type { AppAbility } from '../../common/authorization/app-ability';
 import { buildOrderBy } from '../../common/dto/meta-query.dto';
 import { PaginationMeta } from '../../common/dto/paginated-response.dto';
@@ -142,7 +142,12 @@ export class PlaylistsService {
     rejectNullFields(dto, ['name', 'items', 'expectedSyncVersion']);
     const existing = await this.findById(workspaceId, playlistId, ability);
     this.assertMayAct(ability, 'update', existing);
-    await this.assertReferencesValid(workspaceId, dto.themeId, dto.items);
+    await this.assertReferencesValid(
+      workspaceId,
+      dto.themeId,
+      dto.items,
+      existing.items,
+    );
     await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
@@ -210,11 +215,25 @@ export class PlaylistsService {
 
   // Each item's fields match its kind, and what it names exists: songs and
   // the theme in THIS workspace (never another's), translations published.
+  //
+  // Except what the playlist already holds: a song or translation deleted
+  // after it was added stays in the playlist (laptops show it as not ready),
+  // so the playlist can still be saved with it. Only a reference new to the
+  // playlist must exist; a held one was checked when it was added.
   private async assertReferencesValid(
     workspaceId: string,
     themeId: string | null | undefined,
     items: readonly PlaylistItemInputDto[] | undefined,
+    heldItems: readonly PlaylistItem[] = [],
   ): Promise<void> {
+    const heldSongs = new Set(
+      heldItems.flatMap((held) => (held.songId ? [held.songId] : [])),
+    );
+    const heldTranslations = new Set(
+      heldItems.flatMap((held) =>
+        held.bibleTranslationId ? [held.bibleTranslationId] : [],
+      ),
+    );
     const problems: Problem[] = [];
     (items ?? []).forEach((playlistItem, index) =>
       problems.push(...itemShapeProblems(playlistItem, index)),
@@ -254,7 +273,11 @@ export class PlaylistsService {
       translations.map((translation) => translation.id),
     );
     (items ?? []).forEach((playlistItem, index) => {
-      if (playlistItem.songId && !knownSongs.has(playlistItem.songId)) {
+      if (
+        playlistItem.songId &&
+        !knownSongs.has(playlistItem.songId) &&
+        !heldSongs.has(playlistItem.songId)
+      ) {
         problems.push({
           field: `items[${index}].songId`,
           constraints: ['no such song in this workspace'],
@@ -262,7 +285,8 @@ export class PlaylistsService {
       }
       if (
         playlistItem.bibleTranslationId &&
-        !knownTranslations.has(playlistItem.bibleTranslationId)
+        !knownTranslations.has(playlistItem.bibleTranslationId) &&
+        !heldTranslations.has(playlistItem.bibleTranslationId)
       ) {
         problems.push({
           field: `items[${index}].bibleTranslationId`,
