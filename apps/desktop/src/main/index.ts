@@ -621,6 +621,9 @@ async function start(): Promise<void> {
   handle(IpcChannel.liveToggleBlackout, noPayload, () =>
     controller.toggleBlackout(),
   );
+  handle(IpcChannel.liveToggleTextHidden, noPayload, () =>
+    controller.toggleTextHidden(),
+  );
   handle(IpcChannel.liveSetTheme, uuid, (themeId) =>
     controller.setLiveTheme(themeId),
   );

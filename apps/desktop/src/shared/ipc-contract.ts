@@ -94,6 +94,7 @@ export const IpcChannel = {
   livePrevious: 'live:previous',
   liveGoTo: 'live:go-to',
   liveToggleBlackout: 'live:toggle-blackout',
+  liveToggleTextHidden: 'live:toggle-text-hidden',
   liveSetTheme: 'live:set-theme',
   liveStop: 'live:stop',
   liveGetState: 'live:get-state',
@@ -547,6 +548,11 @@ export interface LiveState {
   readonly index: number;
   readonly isBlackout: boolean;
   /**
+   * The text is off the screen and the background stays (a video plays on).
+   * Showing a slide brings the text back. Blackout, when on, hides both.
+   */
+  readonly isTextHidden: boolean;
+  /**
    * How the slides are drawn: fixed when the presentation starts, and
    * changed only by the operator choosing another theme while live.
    */
@@ -762,6 +768,7 @@ export interface PakitaApi {
     previous(): Promise<LiveState>;
     goTo(index: number): Promise<LiveState>;
     toggleBlackout(): Promise<LiveState>;
+    toggleTextHidden(): Promise<LiveState>;
     /**
      * Draws what is live with another of the laptop's themes, from the same
      * slide, until the presentation stops. Saved nowhere.

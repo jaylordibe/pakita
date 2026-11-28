@@ -81,6 +81,8 @@ function onKeydown(event: KeyboardEvent): void {
     b: () => window.pakita.live.toggleBlackout(),
     B: () => window.pakita.live.toggleBlackout(),
     '.': () => window.pakita.live.toggleBlackout(),
+    t: () => window.pakita.live.toggleTextHidden(),
+    T: () => window.pakita.live.toggleTextHidden(),
   };
   const action = actions[event.key];
   if (action) {
@@ -136,8 +138,8 @@ onUnmounted(() => {
       v-if="state.isLive"
       class="now"
       :look="state.look"
-      :text="currentSlide?.text ?? ''"
-      :caption="currentSlide?.caption"
+      :text="state.isTextHidden ? '' : (currentSlide?.text ?? '')"
+      :caption="state.isTextHidden ? undefined : currentSlide?.caption"
       :is-dark="state.isBlackout"
       test-id="live-preview"
     />
@@ -231,6 +233,16 @@ onUnmounted(() => {
             <AppIcon :name="state.isBlackout ? 'eye' : 'eye-off'" />
             {{ state.isBlackout ? 'Show' : 'Blackout' }}
             <span class="kbd" aria-hidden="true">B</span>
+          </button>
+          <button
+            :class="{ 'on-air': state.isTextHidden }"
+            :aria-pressed="state.isTextHidden"
+            data-testid="live-hide-text"
+            @click="run(() => live.toggleTextHidden())"
+          >
+            <AppIcon name="text" />
+            {{ state.isTextHidden ? 'Show text' : 'Hide text' }}
+            <span class="kbd" aria-hidden="true">T</span>
           </button>
           <button
             class="ghost stop"

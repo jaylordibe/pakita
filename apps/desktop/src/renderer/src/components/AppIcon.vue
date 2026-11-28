@@ -95,6 +95,7 @@ const ICONS = {
     },
     { path: 'M10 10a2.8 2.8 0 0 0 4 4' },
   ],
+  text: [{ path: 'M5 7V4.5h14V7M12 4.5v15M9 19.5h6' }],
   monitor: [{ rect: [2.5, 4, 19, 12.5, 2] }, { path: 'M8 20.5h8M12 16.5v4' }],
   check: [{ path: 'M20 6.5 9.5 17 4 11.5' }],
   alert: [

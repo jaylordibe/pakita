@@ -93,8 +93,10 @@ function render(state: LiveState): void {
   showVideo(state.isLive ? state.look.backgroundVideoUrl : null, isDark);
   showImage(state.isLive ? state.look.backgroundImageUrl : null);
   textScale = state.look.textScale / 100;
-  slide.textContent = isDark ? '' : current.text;
-  caption.textContent = isDark ? '' : (current.caption ?? '');
+  // Hidden text leaves the background as it is: a video plays on.
+  const isTextShown = !isDark && !state.isTextHidden;
+  slide.textContent = isTextShown ? current.text : '';
+  caption.textContent = isTextShown ? (current.caption ?? '') : '';
   fitText();
 }
 

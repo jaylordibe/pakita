@@ -42,6 +42,7 @@ const liveState = ref<LiveState>({
   slides: [],
   index: 0,
   isBlackout: false,
+  isTextHidden: false,
   look: DEFAULT_THEME_LOOK,
   themeId: null,
   projector: 'off',

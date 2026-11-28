@@ -1535,6 +1535,11 @@ export class AppController {
     return this.broadcastLiveState();
   }
 
+  toggleTextHidden(): LiveState {
+    this.live.toggleTextHidden();
+    return this.broadcastLiveState();
+  }
+
   /**
    * Draws what is live with another theme the operator chose, from the
    * laptop's copy (never the network), at the same slide. It lasts until the

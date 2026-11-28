@@ -135,8 +135,16 @@ test('a second laptop downloads it and the projector plays it across slides', as
       .locator(`#${id}`)
       .evaluate((video: HTMLVideoElement) => video.currentTime);
   await expect.poll(timeOf).toBeGreaterThan(0.3);
+
+  // Hiding the text leaves the background playing on.
+  await operator.getByTestId('live-hide-text').click();
+  await expect(projector.locator('#slide')).toHaveText('');
+  await expect(projector.locator('#stage')).not.toHaveClass(/is-dark/);
+  const hiddenAt = await timeOf();
+  await expect.poll(timeOf).toBeGreaterThan(hiddenAt);
   const before = await timeOf();
 
+  // Moving on brings the text back.
   await operator.getByTestId('live-next').click();
   await expect(projector.locator('#slide')).toHaveText('How sweet the sound');
   // The same layer, still playing on from where it was: not restarted.

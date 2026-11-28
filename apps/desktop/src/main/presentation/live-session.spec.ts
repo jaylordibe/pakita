@@ -20,6 +20,7 @@ describe('LiveSession', () => {
       title: 'Song',
       index: 0,
       isBlackout: false,
+      isTextHidden: false,
       look,
       projector: 'showing',
     });
@@ -68,10 +69,56 @@ describe('LiveSession', () => {
       slides: [],
       index: 0,
       isBlackout: false,
+      isTextHidden: false,
       look: DEFAULT_THEME_LOOK,
       themeId: null,
       projector: 'off',
     });
+  });
+
+  it('hides the text only while live, apart from blackout, until stop', () => {
+    const session = new LiveSession();
+    session.toggleTextHidden();
+    expect(session.snapshot('off').isTextHidden).toBe(false);
+
+    session.start('Song', slides, look, 'theme-1');
+    session.toggleTextHidden();
+    session.toggleBlackout();
+    session.changeLook(look, 'theme-2');
+    expect(session.snapshot('showing')).toMatchObject({
+      isTextHidden: true,
+      isBlackout: true,
+    });
+    session.toggleBlackout();
+    expect(session.snapshot('showing').isTextHidden).toBe(true);
+    session.toggleTextHidden();
+    expect(session.snapshot('showing').isTextHidden).toBe(false);
+
+    session.toggleTextHidden();
+    session.stop();
+    session.start('Song', slides, look, 'theme-1');
+    expect(session.snapshot('showing').isTextHidden).toBe(false);
+  });
+
+  it('shows the text again on another slide, not at either end', () => {
+    const session = new LiveSession();
+    session.start('Song', slides, look, 'theme-1');
+    session.toggleTextHidden();
+    session.previous();
+    expect(session.snapshot('showing').isTextHidden).toBe(true);
+    session.next();
+    expect(session.snapshot('showing')).toMatchObject({
+      index: 1,
+      isTextHidden: false,
+    });
+
+    session.goTo(2);
+    session.toggleTextHidden();
+    session.next();
+    expect(session.snapshot('showing').isTextHidden).toBe(true);
+    // Choosing the slide already live shows it.
+    session.goTo(2);
+    expect(session.snapshot('showing').isTextHidden).toBe(false);
   });
 
   it('changes the theme on the same slide, only while live, until stop', () => {

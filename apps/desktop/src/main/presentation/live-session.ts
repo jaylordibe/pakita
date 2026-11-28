@@ -5,7 +5,7 @@ type ProjectorStatus = LiveState['projector'];
 
 /**
  * What is being presented: a deck of slides fixed when the presentation
- * starts, the current slide and blackout.
+ * starts, the current slide, blackout, and whether the text is hidden.
  *
  * The deck — and the theme it is drawn with — is a copy taken from the local
  * database once, at `start`. Nothing else — synchronisation included — can
@@ -20,6 +20,7 @@ export class LiveSession {
   private slides: readonly Slide[] = [];
   private index = 0;
   private isBlackout = false;
+  private isTextHidden = false;
   private look: ThemeLook = DEFAULT_THEME_LOOK;
   private themeId: string | null = null;
 
@@ -38,19 +39,47 @@ export class LiveSession {
     );
     this.index = 0;
     this.isBlackout = false;
+    this.isTextHidden = false;
   }
 
+  /**
+   * Moving to another slide shows its text again; at either end nothing
+   * changes.
+   */
   next(): void {
-    this.goTo(this.index + 1);
+    this.move(this.index + 1);
   }
 
   previous(): void {
-    this.goTo(this.index - 1);
+    this.move(this.index - 1);
   }
 
+  /** Choosing a slide shows it, even the one already live with its text hidden. */
   goTo(index: number): void {
     if (this.slides.length === 0) return;
-    this.index = Math.min(Math.max(index, 0), this.slides.length - 1);
+    this.index = this.clamp(index);
+    this.isTextHidden = false;
+  }
+
+  /**
+   * Takes the text off the screen and leaves the background (a video plays
+   * on), unlike blackout. Only while live; showing a slide brings it back.
+   */
+  toggleTextHidden(): void {
+    if (this.title === null) return;
+    this.isTextHidden = !this.isTextHidden;
+  }
+
+  private move(index: number): void {
+    if (this.slides.length === 0) return;
+    const target = this.clamp(index);
+    if (target === this.index) return;
+    this.index = target;
+    this.isTextHidden = false;
+  }
+
+  private clamp(index: number): number {
+    return Math.min(Math.max(index, 0), this.slides.length - 1);
   }
 
   /**
@@ -73,6 +102,7 @@ export class LiveSession {
     this.slides = [];
     this.index = 0;
     this.isBlackout = false;
+    this.isTextHidden = false;
     this.look = DEFAULT_THEME_LOOK;
     this.themeId = null;
   }
@@ -88,6 +118,7 @@ export class LiveSession {
       slides: this.slides,
       index: this.index,
       isBlackout: this.isBlackout,
+      isTextHidden: this.isTextHidden,
       look: this.look,
       themeId: this.themeId,
       projector: this.isLive ? projector : 'off',
