@@ -79,6 +79,13 @@ test('creates the church’s default theme, previewed as it will look', async ()
   await expect(operator.getByTestId('theme-Evening')).toContainText(
     '(default)',
   );
+  // Saved, said where it was saved, and the theme stays open to keep tuning.
+  await expect(operator.getByTestId('theme-saved')).toHaveText('Theme saved');
+  await expect(operator.getByTestId('theme-name')).toHaveValue('Evening');
+  // A change since is not saved, so the note goes.
+  await operator.getByTestId('theme-font').selectOption('sans');
+  await expect(operator.getByTestId('theme-saved')).toHaveCount(0);
+  await operator.getByTestId('theme-font').selectOption('serif');
 });
 
 test('plans a playlist from the library and shows what is ready', async () => {
@@ -105,6 +112,22 @@ test('plans a playlist from the library and shows what is ready', async () => {
   await expect(operator.getByTestId('playlist-readiness')).toHaveText(
     '2 of 2 ready on this laptop',
   );
+
+  // Save says it saved; a change since takes the note away.
+  await operator.getByTestId('playlist-date').fill('2026-12-06');
+  await operator.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(operator.getByTestId('playlist-saved')).toHaveText(
+    'Playlist saved',
+  );
+  const saved = await api.request<{
+    data: Array<{ name: string; serviceDate: string | null }>;
+  }>('GET', `/api/workspaces/${api.workspace.id}/playlists`);
+  expect(
+    saved.data.find((entry) => entry.name === 'Sunday service')?.serviceDate,
+  ).toBe('2026-12-06');
+  await operator.getByTestId('playlist-name').fill('Sunday service ');
+  await expect(operator.getByTestId('playlist-saved')).toHaveCount(0);
+  await operator.getByTestId('playlist-name').fill('Sunday service');
 });
 
 test('reorders the playlist by dragging, or with the step buttons', async () => {

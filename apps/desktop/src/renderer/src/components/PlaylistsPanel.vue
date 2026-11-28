@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import {
   computed,
+  nextTick,
   onMounted,
   onUnmounted,
   reactive,
   ref,
   shallowRef,
+  watch,
 } from 'vue';
 
 import type {
@@ -31,6 +33,11 @@ const details = reactive({
 const newName = ref('');
 const isSaving = ref(false);
 const errorMessage = ref<string | null>(null);
+// Said beside Save once the details are saved (or saved but not received
+// yet); gone at the next change to them, so it never claims more.
+const savedNote = ref<string | null>(null);
+let isConfirmRequested = false;
+watch(details, () => (savedNote.value = null), { deep: true });
 
 // Every change is saved on the server at once (and synchronised back), one
 // save at a time: a change made while a save is in flight (a second quick
@@ -52,7 +59,7 @@ const NOT_YET_RECEIVED =
 
 function show(view: PlaylistView | null): void {
   if (!view) {
-    errorMessage.value = NOT_YET_RECEIVED;
+    savedNote.value = NOT_YET_RECEIVED;
     return;
   }
   playlist.value = view;
@@ -63,6 +70,7 @@ function show(view: PlaylistView | null): void {
 
 async function open(playlistId: string): Promise<void> {
   errorMessage.value = null;
+  savedNote.value = null;
   // Another playlist: what was unsaved on the previous one is not saved here.
   if (playlist.value?.id !== playlistId) hasUnsavedChange = false;
   const view = await window.pakita.playlists.get(playlistId);
@@ -117,6 +125,18 @@ async function save(): Promise<void> {
     return;
   }
   await loadLists();
+  if (isConfirmRequested) {
+    isConfirmRequested = false;
+    await nextTick();
+    if (!errorMessage.value) savedNote.value ??= 'Playlist saved';
+  }
+}
+
+/** Save pressed: the same save, then said beside the button. */
+async function saveDetails(): Promise<void> {
+  savedNote.value = null;
+  isConfirmRequested = true;
+  await save();
 }
 
 async function create(): Promise<void> {
@@ -280,7 +300,7 @@ onUnmounted(() => unsubscribe?.());
 
     <main class="panel-content">
       <template v-if="playlist">
-        <form class="details" @submit.prevent="save()">
+        <form class="details" @submit.prevent="saveDetails()">
           <div class="page-head">
             <input
               v-model="details.name"
@@ -335,6 +355,15 @@ onUnmounted(() => unsubscribe?.());
               <AppIcon name="check" />
               Save
             </button>
+            <span
+              v-if="savedNote"
+              class="status-note"
+              role="status"
+              data-testid="playlist-saved"
+            >
+              <AppIcon name="check" />
+              {{ savedNote }}
+            </span>
           </div>
         </form>
 

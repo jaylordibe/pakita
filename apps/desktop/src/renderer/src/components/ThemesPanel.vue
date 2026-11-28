@@ -30,6 +30,9 @@ const themeId = ref<string | null>(null);
 const isEditing = ref(false);
 const isSaving = ref(false);
 const errorMessage = ref<string | null>(null);
+// Said beside Save once the theme is saved; gone at the next change, so it
+// never claims unsaved edits are saved.
+const isSaved = ref(false);
 
 type ThemeForm = ThemeInput & {
   backgroundMediaId: string | null;
@@ -48,6 +51,7 @@ const blank = (): ThemeForm => ({
   isDefault: false,
 });
 const form = reactive(blank());
+watch(form, () => (isSaved.value = false), { deep: true });
 const mediaItems = ref<MediaItem[]>([]);
 
 // One kind of background at a time, and only its settings shown. An image
@@ -171,6 +175,7 @@ async function save(): Promise<void> {
       ? await window.pakita.themes.update(themeId.value, input)
       : await window.pakita.themes.create(input);
     themeId.value = saved.id;
+    isSaved.value = true;
     await loadThemes();
   } catch (error) {
     errorMessage.value = messageOf(error);
@@ -242,6 +247,15 @@ onUnmounted(() => unsubscribe?.());
           <div class="titles">
             <h2>{{ form.name || 'New theme' }}</h2>
           </div>
+          <span
+            v-if="isSaved"
+            class="status-note"
+            role="status"
+            data-testid="theme-saved"
+          >
+            <AppIcon name="check" />
+            Theme saved
+          </span>
           <button
             v-if="themeId"
             type="button"
