@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 
 import { apiConstraints } from '../../../shared/api/constraints';
 import {
@@ -22,8 +22,12 @@ import AppIcon from './AppIcon.vue';
 // it. Nothing is saved here, and the pasted text is never changed: the
 // preview is read from it again whenever it or the slide size changes.
 
+const props = defineProps<{
+  /** Lyrics already pasted (Review from the editor); empty for a new paste. */
+  initialText?: string;
+}>();
 const emit = defineEmits<{
-  continue: [draft: LyricsImport];
+  continue: [draft: LyricsImport, text: string];
   blank: [];
   cancel: [];
 }>();
@@ -31,8 +35,17 @@ const emit = defineEmits<{
 const MAX_SECTION_LENGTH =
   apiConstraints.SongSectionInputDto.lyrics.maxLength ?? Infinity;
 
-const text = ref('');
+const text = ref(props.initialText ?? '');
+// The laptop's last choice; a new choice is remembered for the next paste.
 const linesPerSlide = ref<LinesPerSlide>(DEFAULT_LINES_PER_SLIDE);
+let isSizeLoaded = false;
+void window.pakita.app.getLinesPerSlide().then((size) => {
+  linesPerSlide.value = size;
+  isSizeLoaded = true;
+});
+watch(linesPerSlide, (size) => {
+  if (isSizeLoaded) void window.pakita.app.setLinesPerSlide(size);
+});
 const keepsMetadata = ref(false);
 const errorMessage = ref<string | null>(null);
 const textarea = useTemplateRef<HTMLTextAreaElement>('textarea');
@@ -74,6 +87,9 @@ const metadata = computed(() =>
 );
 const emptyHeadings = computed(() =>
   result.value.notices.filter((notice) => notice.reason === 'no-lyrics'),
+);
+const unknownRepeats = computed(() =>
+  result.value.notices.filter((notice) => notice.reason === 'no-section'),
 );
 // Only lines set aside right now are listed, so the box stays while kept.
 const hasMetadata = computed(
@@ -131,7 +147,7 @@ function pasteWithStanzaBreaks(event: ClipboardEvent): void {
 }
 
 function proceed(): void {
-  if (canContinue.value) emit('continue', result.value);
+  if (canContinue.value) emit('continue', result.value, text.value);
 }
 
 onMounted(() => textarea.value?.focus());
@@ -230,12 +246,15 @@ onMounted(() => textarea.value?.focus());
           </span>
         </div>
 
+        <p v-if="result.title" class="muted" data-testid="lyrics-paste-title">
+          Title: {{ result.title }}
+        </p>
         <p v-if="!entries.length" class="preview-empty">
           Paste lyrics to see the sections and slides here.
         </p>
 
         <div
-          v-if="hasMetadata || emptyHeadings.length"
+          v-if="hasMetadata || emptyHeadings.length || unknownRepeats.length"
           class="notices"
           data-testid="lyrics-paste-notices"
         >
@@ -259,6 +278,12 @@ onMounted(() => textarea.value?.focus());
           <ul v-if="emptyHeadings.length">
             <li v-for="notice in emptyHeadings" :key="notice.text">
               {{ notice.text }} has no lyrics, so it is left out.
+            </li>
+          </ul>
+          <ul v-if="unknownRepeats.length">
+            <li v-for="notice in unknownRepeats" :key="notice.text">
+              “{{ notice.text }}” names no section of this song, so it is left
+              out.
             </li>
           </ul>
         </div>

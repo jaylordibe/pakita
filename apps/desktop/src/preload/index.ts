@@ -29,6 +29,8 @@ const pakita: PakitaApi = {
     openUpdate: () => invoke(IpcChannel.appOpenUpdate),
     copyText: (text) => invoke(IpcChannel.appCopyText, text),
     readClipboard: () => invoke(IpcChannel.appReadClipboard),
+    getLinesPerSlide: () => invoke(IpcChannel.appGetLinesPerSlide),
+    setLinesPerSlide: (size) => invoke(IpcChannel.appSetLinesPerSlide, size),
     onUpdateAvailable: (listener) =>
       subscribe(IpcEvent.updateAvailable, listener),
   },

@@ -57,17 +57,17 @@ const SECTION_KINDS: SectionKind[] = [
 
 const props = defineProps<{
   song: Song | null;
-  /** A new song's sections and order, read from pasted lyrics. */
-  draft?: Pick<LyricsImport, 'sections' | 'sequence'> | null;
+  /** A new song read from pasted lyrics: sections, order, title, notices. */
+  draft?: LyricsImport | null;
 }>();
-const emit = defineEmits<{ saved: [song: Song]; cancel: [] }>();
+const emit = defineEmits<{ saved: [song: Song]; cancel: []; review: [] }>();
 
 let newKeyCount = 0;
 const nextKey = () => `new-${(newKeyCount += 1)}`;
 
 // Existing sections keep their server ids as keys, so versions that refer to
 // them survive the edit.
-const title = ref(props.song?.title ?? '');
+const title = ref(props.song?.title ?? props.draft?.title ?? '');
 const artist = ref(props.song?.artist ?? '');
 const sections = reactive<EditableSection[]>(
   props.song?.sections.map((section) => ({
@@ -105,6 +105,33 @@ const defaultIndex = ref(
   ),
 );
 const activeIndex = ref(defaultIndex.value);
+
+// What a pasted song was read as, shown until it is saved; Review goes back to
+// the paste preview, asking first when the song has been changed since.
+const imported = props.draft
+  ? {
+      sections: props.draft.sections.length,
+      slides: props.draft.sequence.reduce(
+        (total, key) =>
+          total +
+          splitIntoSlides(
+            props.draft!.sections.find((section) => section.key === key)
+              ?.lyrics ?? '',
+          ).length,
+        0,
+      ),
+      title: props.draft.title,
+      setAside: props.draft.notices.map((notice) => notice.text),
+    }
+  : null;
+const snapshot = () =>
+  JSON.stringify([title.value, artist.value, sections, versions]);
+const asImported = snapshot();
+const isConfirmingReview = ref(false);
+function review(): void {
+  if (snapshot() === asImported) emit('review');
+  else isConfirmingReview.value = true;
+}
 const active = computed(() => versions[activeIndex.value]!);
 const errorMessage = ref<string | null>(null);
 const isSaving = ref(false);
@@ -406,6 +433,57 @@ async function save(): Promise<void> {
     <div class="page-head">
       <div class="titles">
         <h2>{{ song ? 'Edit song' : 'New song' }}</h2>
+      </div>
+    </div>
+
+    <div v-if="imported" class="import-note" data-testid="song-import-note">
+      <p class="grow">
+        <AppIcon name="copy" />
+        <span>
+          Read from the pasted lyrics:
+          {{ imported.sections }}
+          {{ imported.sections === 1 ? 'section' : 'sections' }} ·
+          {{ imported.slides }}
+          {{ imported.slides === 1 ? 'slide' : 'slides' }} live<template
+            v-if="imported.title"
+          >
+            · title from its first line</template
+          >.
+        </span>
+      </p>
+      <button
+        type="button"
+        class="sm"
+        data-testid="song-import-review"
+        @click="review"
+      >
+        Review
+      </button>
+      <details v-if="imported.setAside.length" class="set-aside">
+        <summary data-testid="song-import-set-aside">
+          {{ imported.setAside.length }}
+          {{ imported.setAside.length === 1 ? 'line' : 'lines' }} not imported
+          as lyrics
+        </summary>
+        <ul>
+          <li v-for="line in imported.setAside" :key="line">{{ line }}</li>
+        </ul>
+      </details>
+      <div v-if="isConfirmingReview" class="confirm" role="alert">
+        <span class="grow">
+          Going back to the preview loses your changes to this song.
+        </span>
+        <button type="button" class="sm" @click="isConfirmingReview = false">
+          Keep editing
+        </button>
+        <button
+          type="button"
+          class="sm danger"
+          data-testid="song-import-review-confirm"
+          @click="emit('review')"
+        >
+          Go back
+        </button>
       </div>
     </div>
 
@@ -990,6 +1068,43 @@ textarea {
 
 .warning-note,
 .linked-note,
+.import-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 0.85rem;
+}
+
+.import-note > p {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.import-note .set-aside,
+.import-note .confirm {
+  flex-basis: 100%;
+}
+
+.set-aside summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.set-aside ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--text-faint);
+}
+
 .confirm {
   display: flex;
   align-items: center;

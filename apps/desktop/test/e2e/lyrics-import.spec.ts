@@ -11,8 +11,8 @@ import { join } from 'node:path';
 import { launchApp } from './support/launch';
 import { startTestApi, type TestApi } from './support/test-api';
 
-// A new song from pasted lyrics: paste → preview → editor → saved to the
-// church's server, the way an operator does it.
+// A new song from pasted lyrics, the way an operator makes one: Paste song
+// straight into the editor, Review back to the preview, saved to the church.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -72,24 +72,30 @@ test('signs in', async () => {
   );
 });
 
-test('pastes lyrics with the keyboard and with the button', async () => {
-  await operator.getByTestId('new-song').click();
-  const text = operator.getByTestId('lyrics-paste-text');
-  await expect(text).toBeFocused();
-
+test('makes a song from the clipboard in one click', async () => {
   await putOnClipboard(LYRICS);
-  await operator.keyboard.press('ControlOrMeta+V');
-  await expect(text).toHaveValue(LYRICS.replaceAll('\r\n', '\n'));
-
-  await text.fill('');
-  await expect(operator.getByTestId('lyrics-paste-continue')).toBeDisabled();
-  await operator.getByTestId('lyrics-paste-clipboard').click();
-  await expect(text).toHaveValue(LYRICS.replaceAll('\r\n', '\n'));
+  await operator.getByTestId('paste-song').click();
+  // Straight into the editor, the song already read.
+  await expect(operator.getByTestId('song-import-note')).toContainText(
+    'Read from the pasted lyrics: 3 sections · 5 slides live',
+  );
+  for (const position of [0, 1, 2, 3]) {
+    await expect(
+      operator.getByTestId(`section-card-${position}`),
+    ).toBeVisible();
+  }
+  // The licence line is listed, never lost.
+  await expect(operator.getByTestId('song-import-set-aside')).toHaveText(
+    /1 line not imported as lyrics/,
+  );
 });
 
-test('previews sections and slides, and recounts them by slide size', async () => {
+test('goes back to the preview with the same lyrics, and recounts them', async () => {
+  await operator.getByTestId('song-import-review').click();
+  const text = operator.getByTestId('lyrics-paste-text');
+  await expect(text).toHaveValue(LYRICS.replaceAll('\r\n', '\n'));
   const summary = operator.getByTestId('lyrics-paste-summary');
-  // Verse 1 takes two slides; the chorus is sung twice from one section.
+  // Verse 1's six lines share two slides evenly; the chorus is sung twice.
   await expect(summary).toHaveText('3 sections · 5 slides live');
   await expect(operator.getByTestId('lyrics-paste-entry-3')).toContainText(
     'Chorussung again',
@@ -104,6 +110,16 @@ test('previews sections and slides, and recounts them by slide size', async () =
   await expect(summary).toHaveText('3 sections · 6 slides live');
   await operator.getByTestId('lines-per-slide-4').check();
   await expect(summary).toHaveText('3 sections · 5 slides live');
+
+  // The keyboard and the button paste into the box too.
+  await text.fill('');
+  await expect(operator.getByTestId('lyrics-paste-continue')).toBeDisabled();
+  await text.focus();
+  await operator.keyboard.press('ControlOrMeta+V');
+  await expect(text).toHaveValue(LYRICS.replaceAll('\r\n', '\n'));
+  await text.fill('');
+  await operator.getByTestId('lyrics-paste-clipboard').click();
+  await expect(text).toHaveValue(LYRICS.replaceAll('\r\n', '\n'));
 });
 
 test('opens the editor with what was read, and saves to this church', async () => {
@@ -118,6 +134,12 @@ test('opens the editor with what was read, and saves to this church', async () =
 
   await operator.getByTestId('song-title').fill('Pasted Song');
   await operator.getByTestId('section-label-0').fill('Opening verse');
+  // Changed since it was read: going back asks first.
+  await operator.getByTestId('song-import-review').click();
+  await expect(
+    operator.getByTestId('song-import-review-confirm'),
+  ).toBeVisible();
+  await operator.getByRole('button', { name: 'Keep editing' }).click();
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('library-song-Pasted Song')).toBeVisible();
 
@@ -135,7 +157,7 @@ test('opens the editor with what was read, and saves to this church', async () =
     {
       label: 'Opening verse',
       lyrics:
-        'Line one\nLine two\nLine three\nLine four\n\nLine five\nLine six',
+        'Line one\nLine two\nLine three\n\nLine four\nLine five\nLine six',
     },
     { label: 'Chorus', lyrics: 'Sing the chorus\nSing it again' },
     { label: 'Verse 2', lyrics: 'Second verse' },
@@ -149,11 +171,37 @@ test('opens the editor with what was read, and saves to this church', async () =
   ).toEqual(['Opening verse', 'Chorus', 'Verse 2', 'Chorus']);
 });
 
-test('still starts a blank song', async () => {
+test('remembers the slide size on this laptop for the next paste', async () => {
+  await putOnClipboard(LYRICS);
+  await operator.getByTestId('paste-song').click();
+  await operator.getByTestId('song-import-review').click();
+  await operator.getByTestId('lines-per-slide-2').check();
+  await operator.getByRole('button', { name: 'Cancel' }).click();
+
+  await operator.getByTestId('paste-song').click();
+  await expect(operator.getByTestId('song-import-note')).toContainText(
+    '3 sections · 6 slides live',
+  );
+  await operator.getByTestId('song-import-review').click();
+  await operator.getByTestId('lines-per-slide-4').check();
+  await operator.getByRole('button', { name: 'Cancel' }).click();
+});
+
+test('says so when the clipboard has no text, and opens nothing', async () => {
+  await putOnClipboard('');
+  await operator.getByTestId('paste-song').click();
+  await expect(operator.getByRole('alert')).toContainText(
+    'The clipboard has no text. Copy the lyrics first.',
+  );
+  await expect(operator.getByTestId('song-title')).toHaveCount(0);
+});
+
+test('starts a blank song in one click', async () => {
   await operator.getByTestId('new-song').click();
-  await operator.getByTestId('song-start-blank').click();
   await expect(operator.getByTestId('section-lyrics-0')).toHaveValue('');
   await expect(operator.getByTestId('song-title')).toHaveValue('');
+  await expect(operator.getByTestId('song-import-note')).toHaveCount(0);
+  await operator.getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('keeps the stanza breaks a web page shows but its text copy loses', async () => {
@@ -182,9 +230,16 @@ test('keeps the stanza breaks a web page shows but its text copy loses', async (
   );
   const expected = stanzas.map((lines) => lines.join('\n')).join('\n\n');
 
-  await operator.getByTestId('new-song').click();
+  // Paste song reads the breaks back from the HTML copy.
+  await operator.getByTestId('paste-song').click();
+  await expect(operator.getByTestId('song-import-note')).toContainText(
+    '3 sections · 4 slides live',
+  );
+  await operator.getByTestId('song-import-review').click();
   const text = operator.getByTestId('lyrics-paste-text');
-  await expect(text).toBeFocused();
+  await expect(text).toHaveValue(expected);
+  await text.fill('');
+  await text.focus();
   await operator.keyboard.press('ControlOrMeta+V');
   await expect(text).toHaveValue(expected);
   await expect(operator.getByTestId('lyrics-paste-summary')).toHaveText(

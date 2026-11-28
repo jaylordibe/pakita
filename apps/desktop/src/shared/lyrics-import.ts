@@ -39,7 +39,12 @@ export interface ImportedSection {
 
 /** Text that was not imported as lyrics, always shown to the operator. */
 export interface ImportNotice {
-  readonly reason: 'metadata' | 'no-lyrics';
+  /**
+   * `metadata`: a credit, licence or suggestions line. `no-lyrics`: a heading
+   * with nothing under it to sing. `no-section`: an instruction to repeat a
+   * section the paste does not have.
+   */
+  readonly reason: 'metadata' | 'no-lyrics' | 'no-section';
   readonly text: string;
 }
 
@@ -48,6 +53,8 @@ export interface LyricsImport {
   /** Section keys in sung order; a section sung again appears again. */
   readonly sequence: readonly string[];
   readonly notices: readonly ImportNotice[];
+  /** The song's title, when the paste starts with one; never a lyric. */
+  readonly title: string | null;
 }
 
 export interface ImportOptions {
@@ -121,8 +128,12 @@ export function parseHeader(line: string): Header | null {
   const match = bracketed ?? withColon ?? alone;
   if (!match) return null;
   const word = match[1]!.toLowerCase().replace(/[- ]/gu, '');
-  const named = SECTION_WORDS[word] ?? (alone ? undefined : SHORT_WORDS[word]);
-  // A bare short form ("C", "B 2") is too likely to be a lyric.
+  // A bare short form ("C", "B 2") is too likely to be a lyric, unless it
+  // says how often it is sung ("C x2").
+  const isCounted = match[3] !== undefined || match[4] !== undefined;
+  const named =
+    SECTION_WORDS[word] ??
+    (alone && !isCounted ? undefined : SHORT_WORDS[word]);
   if (!named) return null;
   const number = match[2];
   const times = Number(match[3] ?? match[4] ?? 1);
@@ -136,8 +147,52 @@ export function parseHeader(line: string): Header | null {
   };
 }
 
+// "Repeat", "Repeat chorus", "Repeat the bridge x2", "Chorus again",
+// "(Repeat)", "[Repeat Chorus 2x]": an instruction to sing a section again,
+// never a lyric. Alone on its line, like a heading.
+const REPEAT = new RegExp(
+  String.raw`^[[({]?\s*(?:repeat(?:\s+(?:the\s+)?${WORD}${NUMBER})?|${WORD}${NUMBER}\s+again)${TIMES}\s*:?\s*[\])}]?$`,
+  'iu',
+);
+
+interface Repeat {
+  /** The section named ("Chorus", "Verse 2"); null: the one just sung. */
+  readonly label: string | null;
+  readonly baseName: string | null;
+  readonly kind: SectionKind | null;
+  readonly times: number;
+  /** The line as written, for a notice when nothing matches. */
+  readonly text: string;
+}
+
+/** Reads a line that is only an instruction to repeat, or returns null. */
+export function parseRepeat(line: string): Repeat | null {
+  const match = REPEAT.exec(line);
+  if (!match) return null;
+  // The section word: after "repeat" (groups 1–2) or before "again" (3–4).
+  const word = (match[1] ?? match[3])?.toLowerCase().replace(/[- ]/gu, '');
+  const number = match[2] ?? match[4];
+  const times = Math.max(1, Number(match[5] ?? match[6] ?? 1));
+  if (word === undefined) {
+    return { label: null, baseName: null, kind: null, times, text: line };
+  }
+  const named =
+    SECTION_WORDS[word] ?? (match[1] ? SHORT_WORDS[word] : undefined);
+  if (!named) return null;
+  return {
+    label: number ? `${named.name} ${number}` : named.name,
+    baseName: named.name,
+    kind: named.kind,
+    times,
+    text: line,
+  };
+}
+
+// Credit and licence lines, as lyrics sites and CCLI SongSelect copy them.
+// The last alternative is SongSelect's author list ("A | B"), and only ever
+// matches at the very start or end of a paste (takeMetadata).
 const METADATA = new RegExp(
-  String.raw`^(?:©|\(c\)\s|copyright\b|ccli\b|all rights reserved|(?:words|lyrics|music|words\s*(?:and|&)\s*music)\s+by\b|written\s+by\b|composed\s+by\b)`,
+  String.raw`^(?:©|\(c\)\s|copyright\b|ccli\b|all rights reserved|public domain$|for use solely with\b|(?:words|lyrics|music|words\s*(?:and|&)\s*music)\s+by\b|written\s+by\b|composed\s+by\b|\S.*\s\|\s.*\S$)`,
   'iu',
 );
 
@@ -169,20 +224,23 @@ export function normalizeLyrics(text: string): string[] {
 }
 
 /**
- * Cuts lyrics into slides of at most `linesPerSlide` lines. A blank line the
- * lyrics already have stays a break; a line is never split; no slide is empty.
+ * Cuts lyrics into slides of at most `linesPerSlide` lines, and at most
+ * `linesPerSlide` × `LONG_LINE_LENGTH` characters, so long lines get fewer
+ * per slide and stay large on screen. Each stanza takes the fewest slides
+ * that fit, its lines shared evenly (the earlier slides take any extra), so
+ * no slide is left with a stray line. A blank line the lyrics already have
+ * stays a break; a line is never split; no slide is empty.
  */
 export function paginate(
   lines: readonly string[],
   linesPerSlide: number,
 ): string {
   const size = Math.max(1, Math.floor(linesPerSlide));
+  const budget = size * LONG_LINE_LENGTH;
   const slides: string[] = [];
   let block: string[] = [];
   const flush = (): void => {
-    for (let start = 0; start < block.length; start += size) {
-      slides.push(block.slice(start, start + size).join('\n'));
-    }
+    if (block.length > 0) slides.push(...splitEvenly(block, size, budget));
     block = [];
   };
   for (const line of lines) {
@@ -191,6 +249,45 @@ export function paginate(
   }
   flush();
   return slides.join('\n\n');
+}
+
+const lengthOf = (line: string) => [...line].length;
+
+/** A stanza in the fewest even slides within both limits. */
+function splitEvenly(
+  stanza: readonly string[],
+  size: number,
+  budget: number,
+): string[] {
+  for (
+    let count = Math.ceil(stanza.length / size);
+    count < stanza.length;
+    count += 1
+  ) {
+    const slides = evenSlides(stanza, count);
+    const fits = slides.every(
+      (slide) =>
+        slide.length <= size &&
+        (slide.length === 1 ||
+          slide.reduce((total, line) => total + lengthOf(line), 0) <= budget),
+    );
+    if (fits) return slides.map((slide) => slide.join('\n'));
+  }
+  return stanza.map((line) => line);
+}
+
+/** The lines in `count` consecutive slides, the earlier ones a line longer. */
+function evenSlides(stanza: readonly string[], count: number): string[][] {
+  const base = Math.floor(stanza.length / count);
+  const extra = stanza.length % count;
+  const slides: string[][] = [];
+  let start = 0;
+  for (let index = 0; index < count; index += 1) {
+    const length = base + (index < extra ? 1 : 0);
+    slides.push(stanza.slice(start, start + length));
+    start += length;
+  }
+  return slides;
 }
 
 /** The lines of some lyrics that may wrap on the projector. */
@@ -203,6 +300,8 @@ export function longLinesOf(lyrics: string): string[] {
 interface Block {
   readonly header: Header | null;
   readonly lines: string[];
+  /** An instruction to sing a section again: no lyrics of its own. */
+  readonly repeat?: Repeat;
 }
 
 /** Sets aside credit and copyright lines at the very start and end only. */
@@ -274,23 +373,38 @@ function trimBlank(lines: string[]): string[] {
 
 /** Splits the lines into blocks: at headings, or else at blank lines. */
 function toBlocks(lines: readonly string[]): Block[] {
-  const headers = lines.map(parseHeader);
+  const repeats = lines.map(parseRepeat);
+  const headers = lines.map((line, index) =>
+    repeats[index] ? null : parseHeader(line),
+  );
   if (headers.every((header) => header === null)) {
     const blocks: Block[] = [];
     let current: string[] = [];
-    for (const line of [...lines, '']) {
-      if (line !== '') current.push(line);
-      else if (current.length > 0) {
-        blocks.push({ header: null, lines: current });
-        current = [];
-      }
-    }
+    const flush = (): void => {
+      if (current.length > 0) blocks.push({ header: null, lines: current });
+      current = [];
+    };
+    [...lines, ''].forEach((line, index) => {
+      const repeat = repeats[index];
+      if (repeat) {
+        flush();
+        blocks.push({ header: null, lines: [], repeat });
+      } else if (line !== '') current.push(line);
+      else flush();
+    });
     return blocks;
   }
   const blocks: Block[] = [];
   let current: Block = { header: null, lines: [] };
   lines.forEach((line, index) => {
     const header = headers[index];
+    const repeat = repeats[index];
+    if (repeat) {
+      // Lyrics after it, until the next heading, are a section of their own.
+      blocks.push(current, { header: null, lines: [], repeat });
+      current = { header: null, lines: [] };
+      return;
+    }
     if (!header) {
       current.lines.push(line);
       return;
@@ -303,8 +417,11 @@ function toBlocks(lines: readonly string[]): Block[] {
   });
   blocks.push(current);
   return blocks
-    .map((block) => ({ header: block.header, lines: trimBlank(block.lines) }))
-    .filter((block) => block.header !== null || block.lines.length > 0);
+    .map((block) => ({ ...block, lines: trimBlank(block.lines) }))
+    .filter(
+      (block) =>
+        block.header !== null || block.repeat || block.lines.length > 0,
+    );
 }
 
 interface Draft {
@@ -329,9 +446,9 @@ export function importLyrics(
 ): LyricsImport {
   const notices: ImportNotice[] = [];
   const normalized = normalizeLyrics(text);
-  const lines = options.keepsMetadata
-    ? normalized
-    : takeMetadata(takeSuggestions(normalized, notices), notices);
+  const { title, lines } = options.keepsMetadata
+    ? { title: null, lines: normalized }
+    : takeTitle(takeMetadata(takeSuggestions(normalized, notices), notices));
 
   const drafts: Draft[] = [];
   const sequence: string[] = [];
@@ -339,7 +456,22 @@ export function importLyrics(
     for (let count = 0; count < times; count += 1) sequence.push(key);
   };
 
-  for (const { header, lines: blockLines } of toBlocks(lines)) {
+  for (const { header, lines: blockLines, repeat } of toBlocks(lines)) {
+    if (repeat) {
+      const named = repeat.label?.toLowerCase();
+      const target =
+        named === undefined
+          ? drafts.find((draft) => draft.key === sequence.at(-1))
+          : (drafts.find((draft) => draft.label.toLowerCase() === named) ??
+            drafts.findLast(
+              (draft) =>
+                draft.baseName === repeat.baseName ||
+                (repeat.kind !== 'custom' && draft.kind === repeat.kind),
+            ));
+      if (target) sing(target.key, repeat.times);
+      else notices.push({ reason: 'no-section', text: repeat.text });
+      continue;
+    }
     const words = withoutBreaks(blockLines);
     if (header && words.length === 0) {
       // "[Chorus]" with nothing under it: sing that section again.
@@ -389,6 +521,33 @@ export function importLyrics(
     })),
     sequence,
     notices,
+    title,
+  };
+}
+
+// The longest first line read as a title; a longer one is a lyric.
+const MAX_TITLE_LENGTH = 60;
+
+/**
+ * A title on the paste's first line, as SongSelect, lyrics sites and most
+ * documents put it: one line on its own, then a blank line, then either a
+ * heading or a stanza of more than one line. A site's "… Lyrics" suffix is
+ * dropped from it.
+ */
+function takeTitle(lines: string[]): { title: string | null; lines: string[] } {
+  const [first, gap, next, after] = lines;
+  const isTitle =
+    first !== undefined &&
+    gap === '' &&
+    next !== undefined &&
+    lengthOf(first) <= MAX_TITLE_LENGTH &&
+    parseHeader(first) === null &&
+    parseRepeat(first) === null &&
+    (parseHeader(next) !== null || (after !== undefined && after !== ''));
+  if (!isTitle) return { title: null, lines };
+  return {
+    title: first.replace(/\s+lyrics$/iu, '') || first,
+    lines: lines.slice(2),
   };
 }
 

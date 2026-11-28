@@ -59,6 +59,7 @@ import {
   type SyncStatus,
   type WorkspaceSummary,
 } from '../shared/ipc-contract';
+import type { LinesPerSlide } from '../shared/lyrics-import';
 import {
   buildPassageSlides,
   buildSongSlides,
@@ -299,6 +300,15 @@ export class AppController {
 
   getUpdate(): AvailableUpdate | null {
     return this.availableUpdate;
+  }
+
+  /** Lines per slide for pasted lyrics, as last chosen on this laptop. */
+  getLinesPerSlide(): LinesPerSlide {
+    return this.settings.get().linesPerSlide;
+  }
+
+  setLinesPerSlide(size: LinesPerSlide): void {
+    this.settings.update({ linesPerSlide: size });
   }
 
   async openUpdate(): Promise<void> {

@@ -9,7 +9,8 @@ import type {
   SyncStatus,
   WorkspaceSummary,
 } from '../../../shared/ipc-contract';
-import type { LyricsImport } from '../../../shared/lyrics-import';
+import { apiConstraints } from '../../../shared/api/constraints';
+import { importLyrics, type LyricsImport } from '../../../shared/lyrics-import';
 import { buildSongSlides } from '../../../shared/slides';
 import AddToPlaylist from '../components/AddToPlaylist.vue';
 import AppIcon, { type IconName } from '../components/AppIcon.vue';
@@ -21,6 +22,7 @@ import PlaylistsPanel from '../components/PlaylistsPanel.vue';
 import LyricsPaste from '../components/LyricsPaste.vue';
 import SongEditor from '../components/SongEditor.vue';
 import ThemesPanel from '../components/ThemesPanel.vue';
+import { lyricsWithStanzaBreaks } from '../clipboard-lyrics';
 import { messageOf } from '../errors';
 import { vFitSlideText } from '../fit-slide-text';
 
@@ -78,14 +80,49 @@ const search = ref('');
 const songs = ref<SongSummary[]>([]);
 const selectedSong = ref<Song | null>(null);
 const arrangementId = ref<string | null>(null);
-// A new song starts on the paste screen, then opens the editor with what was
-// read from the lyrics (or blank).
+// New song opens a blank editor. Paste song reads the clipboard and opens the
+// editor with the song read from it; Review there goes back to the paste
+// preview with the same lyrics.
 const editing = ref<'paste' | 'new' | 'existing' | null>(null);
 const draft = ref<LyricsImport | null>(null);
+const pastedText = ref('');
 
-function startNewSong(fromPaste: LyricsImport | null): void {
+function startNewSong(fromPaste: LyricsImport | null, text = ''): void {
   draft.value = fromPaste;
+  pastedText.value = text;
   editing.value = 'new';
+}
+
+const MAX_SECTION_LENGTH =
+  apiConstraints.SongSectionInputDto.lyrics.maxLength ?? Infinity;
+
+/** The clipboard's lyrics, straight into the editor; read on this press only. */
+async function pasteSong(): Promise<void> {
+  errorMessage.value = null;
+  try {
+    const copy = await window.pakita.app.readClipboard();
+    if (!copy.text.trim()) {
+      errorMessage.value = 'The clipboard has no text. Copy the lyrics first.';
+      return;
+    }
+    const text = lyricsWithStanzaBreaks(copy.text, copy.html) ?? copy.text;
+    const linesPerSlide = await window.pakita.app.getLinesPerSlide();
+    const read = importLyrics(text, { linesPerSlide });
+    const isUsable =
+      read.sections.length > 0 &&
+      read.sections.every(
+        (section) => section.lyrics.length <= MAX_SECTION_LENGTH,
+      );
+    if (isUsable) {
+      startNewSong(read, text);
+      return;
+    }
+    // Nothing to sing, or a section too long to save: the preview says why.
+    pastedText.value = text;
+    editing.value = 'paste';
+  } catch (error) {
+    errorMessage.value = messageOf(error);
+  }
 }
 const syncStatus = ref<SyncStatus>({
   state: 'idle',
@@ -325,11 +362,21 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
             <h1>Songs</h1>
             <button
               class="sm primary"
+              data-testid="paste-song"
+              title="Make a song from the lyrics on the clipboard"
+              @click="pasteSong"
+            >
+              <AppIcon name="copy" />
+              Paste song
+            </button>
+            <button
+              class="sm icon-only"
               data-testid="new-song"
-              @click="editing = 'paste'"
+              aria-label="New song"
+              title="New song"
+              @click="startNewSong(null)"
             >
               <AppIcon name="plus" />
-              New song
             </button>
           </div>
           <div class="search-field">
@@ -365,6 +412,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
         <main class="panel-content">
           <LyricsPaste
             v-if="editing === 'paste'"
+            :initial-text="pastedText"
             @continue="startNewSong"
             @blank="startNewSong(null)"
             @cancel="editing = null"
@@ -376,6 +424,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
             :draft="editing === 'new' ? draft : null"
             @saved="onSaved"
             @cancel="editing = null"
+            @review="editing = 'paste'"
           />
           <template v-else-if="selectedSong">
             <div class="page-head">

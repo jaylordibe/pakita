@@ -4,6 +4,7 @@
 // boundary.
 
 import type { components } from './api/openapi';
+import type { LinesPerSlide } from './lyrics-import';
 import type { Slide, Song } from './slides';
 import type { ThemeLook } from './theme-look';
 
@@ -23,6 +24,8 @@ export const IpcChannel = {
   appOpenUpdate: 'app:open-update',
   appCopyText: 'app:copy-text',
   appReadClipboard: 'app:read-clipboard',
+  appGetLinesPerSlide: 'app:get-lines-per-slide',
+  appSetLinesPerSlide: 'app:set-lines-per-slide',
   databaseGetHealth: 'database:get-health',
   serverConnect: 'server:connect',
   accountSignIn: 'account:sign-in',
@@ -588,6 +591,9 @@ export interface PakitaApi {
      * than `MAX_PASTE_HTML_LENGTH`.
      */
     readClipboard(): Promise<ClipboardCopy>;
+    /** Lines per slide for pasted lyrics, as last chosen on this laptop. */
+    getLinesPerSlide(): Promise<LinesPerSlide>;
+    setLinesPerSlide(size: LinesPerSlide): Promise<void>;
     onUpdateAvailable(listener: (update: AvailableUpdate) => void): () => void;
   };
   readonly database: {

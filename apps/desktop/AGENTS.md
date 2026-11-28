@@ -79,7 +79,7 @@ test/fixtures/ shared test data (a tiny USFM translation)
   one-time password or invitation code is copied through it), and
   `app:read-clipboard` reads its text (capped at `MAX_PASTE_LENGTH`) and its
   HTML copy (dropped above `MAX_PASTE_HTML_LENGTH`), and is called only when
-  the operator presses "Paste from clipboard" on a new song; a keyboard paste
+  the operator presses "Paste song" or "Paste from clipboard"; a keyboard paste
   into the lyrics box reads the same two copies from the paste event. The
   HTML is parsed into an inert document only to find stanza breaks
   (`clipboard-lyrics.ts`), never rendered. Nothing watches the clipboard.

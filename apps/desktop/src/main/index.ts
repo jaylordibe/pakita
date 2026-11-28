@@ -15,6 +15,7 @@ import {
   type IpcChannelName,
 } from '../shared/ipc-contract';
 import {
+  LINES_PER_SLIDE_CHOICES,
   MAX_PASTE_HTML_LENGTH,
   MAX_PASTE_LENGTH,
 } from '../shared/lyrics-import';
@@ -259,6 +260,14 @@ async function start(): Promise<void> {
   // Write-only, and short: the operator copies a one-time password or code.
   handle(IpcChannel.appCopyText, z.string().min(1).max(500), (text) =>
     clipboard.writeText(text),
+  );
+  handle(IpcChannel.appGetLinesPerSlide, noPayload, () =>
+    controller.getLinesPerSlide(),
+  );
+  handle(
+    IpcChannel.appSetLinesPerSlide,
+    z.union(LINES_PER_SLIDE_CHOICES.map((size) => z.literal(size))),
+    (size) => controller.setLinesPerSlide(size),
   );
   // Read only when the operator asks, to paste a song's lyrics: the text,
   // and the HTML that keeps a web page's stanza breaks.

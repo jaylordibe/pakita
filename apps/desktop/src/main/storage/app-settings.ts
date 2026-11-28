@@ -1,6 +1,10 @@
 import { join } from 'node:path';
 import { z } from 'zod';
 
+import {
+  DEFAULT_LINES_PER_SLIDE,
+  LINES_PER_SLIDE_CHOICES,
+} from '../../shared/lyrics-import';
 import { readJsonFile, writeJsonFile } from './json-file';
 
 const appSettingsSchema = z.object({
@@ -10,6 +14,11 @@ const appSettingsSchema = z.object({
   workspaceId: z.string().nullable().default(null),
   /** The display the operator chose for the projector, by Electron id. */
   projectorDisplayId: z.number().int().nullable().default(null),
+  /** Lines per slide when lyrics are pasted, as last chosen on this laptop. */
+  linesPerSlide: z
+    .union(LINES_PER_SLIDE_CHOICES.map((size) => z.literal(size)))
+    .catch(DEFAULT_LINES_PER_SLIDE)
+    .default(DEFAULT_LINES_PER_SLIDE),
 });
 export type AppSettings = z.infer<typeof appSettingsSchema>;
 
@@ -17,6 +26,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   serverOrigin: null,
   workspaceId: null,
   projectorDisplayId: null,
+  linesPerSlide: DEFAULT_LINES_PER_SLIDE,
 };
 
 /** Non-secret settings, kept in `settings.json` in the app's data folder. */

@@ -8,6 +8,7 @@ import {
   paginate,
   stanzaBreaksFromHtml,
   parseHeader,
+  parseRepeat,
 } from './lyrics-import';
 import { splitIntoSlides } from './slides';
 
@@ -104,10 +105,40 @@ describe('paginate', () => {
   it.each([
     [2, ['1\n2', '3\n4', '5\n6']],
     [3, ['1\n2\n3', '4\n5\n6']],
-    [4, ['1\n2\n3\n4', '5\n6']],
+    // The fewest slides, shared evenly: never four lines and a stray two.
+    [4, ['1\n2\n3', '4\n5\n6']],
     [6, ['1\n2\n3\n4\n5\n6']],
-  ])('cuts six lines into slides of %i', (size, slides) => {
+  ])('cuts six lines into slides of at most %i', (size, slides) => {
     expect(splitIntoSlides(paginate(lines, size))).toEqual(slides);
+  });
+
+  it.each([
+    [5, [3, 2]],
+    [7, [4, 3]],
+    [8, [4, 4]],
+    [9, [3, 3, 3]],
+  ])(
+    'shares %i lines evenly, the earlier slides a line longer',
+    (count, sizes) => {
+      const stanza = Array.from({ length: count }, (_, index) => `${index}`);
+      expect(
+        splitIntoSlides(paginate(stanza, 4)).map(
+          (slide) => slide.split('\n').length,
+        ),
+      ).toEqual(sizes);
+    },
+  );
+
+  it('puts fewer long lines on a slide, so they stay large', () => {
+    const long = 'x'.repeat(45);
+    expect(
+      splitIntoSlides(paginate([long, long, long, long], 4)).map(
+        (slide) => slide.split('\n').length,
+      ),
+    ).toEqual([2, 2]);
+    // A line longer than a whole slide's budget is never split.
+    const huge = 'y'.repeat(300);
+    expect(splitIntoSlides(paginate([huge], 4))).toEqual([huge]);
   });
 
   it('keeps a short section on one slide', () => {
@@ -143,7 +174,7 @@ describe('importLyrics', () => {
       'Praise',
     ].join('\n');
     expect(sung(text)).toEqual([
-      ['Verse 1', ['One\nTwo\nThree\nFour', 'Five\nSix']],
+      ['Verse 1', ['One\nTwo\nThree', 'Four\nFive\nSix']],
       ['Chorus', ['Sing\nPraise']],
     ]);
     expect(importLyrics(text, four).sections).toHaveLength(2);
@@ -212,8 +243,32 @@ describe('importLyrics', () => {
 
   it('keeps lyrics before the first heading', () => {
     expect(
-      sung('Opening line\n\n[Chorus]\nSing').map(([label]) => label),
+      sung('Opening line\nSecond line\n\n[Chorus]\nSing').map(
+        ([label]) => label,
+      ),
     ).toEqual(['Verse', 'Chorus']);
+  });
+
+  it('reads a line on its own at the start as the title, never a slide', () => {
+    for (const [text, title] of [
+      ['Amazing Grace Lyrics\n\n[Verse 1]\nAmazing grace', 'Amazing Grace'],
+      ['It Is Well\n\nWhen peace like a river\nAttendeth my way', 'It Is Well'],
+    ] as const) {
+      const result = importLyrics(text, four);
+      expect(result.title).toBe(title);
+      expect(result.sections.map((section) => section.lyrics)).not.toContain(
+        title,
+      );
+    }
+    // One line, then a one-line stanza: a short song, not a title.
+    expect(importLyrics('Hallelujah\n\nHallelujah', four).title).toBeNull();
+    // A whole sentence is a lyric, however it is laid out.
+    expect(
+      importLyrics(
+        `${'A first line far too long to be any song’s title, surely'} indeed\n\nNext\nLines`,
+        four,
+      ).title,
+    ).toBeNull();
   });
 
   it('sets aside credit lines at the start and end, and says so', () => {
@@ -401,5 +456,96 @@ describe('stanzaBreaksFromHtml', () => {
         'Line one\n\nLine two\n\nLine three\n\nLine four',
       ),
     ).toBeNull();
+  });
+});
+
+describe('repeat instructions', () => {
+  const labelled = [
+    '[Verse 1]',
+    'First verse',
+    '',
+    '[Chorus]',
+    'The chorus',
+    '',
+  ];
+
+  it.each([
+    'Repeat Chorus',
+    'repeat the chorus',
+    'Chorus again',
+    '(Repeat Chorus)',
+    '[Repeat chorus]',
+    'Repeat C',
+  ])('sings the named section again for “%s”, never as a lyric', (line) => {
+    const result = importLyrics([...labelled, line].join('\n'), four);
+    expect(result.sequence).toEqual(['paste-1', 'paste-2', 'paste-2']);
+    expect(result.sections.map((section) => section.lyrics)).toEqual([
+      'First verse',
+      'The chorus',
+    ]);
+    expect(result.notices).toEqual([]);
+  });
+
+  it('repeats the section just sung for a bare “Repeat”, as often as asked', () => {
+    for (const [line, times] of [
+      ['Repeat', 1],
+      ['(Repeat x2)', 2],
+      ['Repeat 3x', 3],
+    ] as const) {
+      const result = importLyrics([...labelled, line].join('\n'), four);
+      expect(result.sequence).toEqual([
+        'paste-1',
+        'paste-2',
+        ...Array<string>(times).fill('paste-2'),
+      ]);
+    }
+  });
+
+  it('finds the chorus of an unlabelled paste once it has been sung twice', () => {
+    const result = importLyrics(
+      ['A verse', '', 'Holy, holy', '', 'Holy, holy', '', 'Repeat chorus'].join(
+        '\n',
+      ),
+      four,
+    );
+    expect(result.sections.map((section) => section.kind)).toEqual([
+      'verse',
+      'chorus',
+    ]);
+    expect(result.sequence).toEqual([
+      'paste-1',
+      'paste-2',
+      'paste-2',
+      'paste-2',
+    ]);
+  });
+
+  it('sets aside an instruction naming a section the paste does not have', () => {
+    const result = importLyrics(
+      [...labelled, 'Repeat the bridge'].join('\n'),
+      four,
+    );
+    expect(result.sequence).toEqual(['paste-1', 'paste-2']);
+    expect(result.notices).toEqual([
+      { reason: 'no-section', text: 'Repeat the bridge' },
+    ]);
+  });
+
+  it('starts a new section with the lyrics after an instruction', () => {
+    const result = importLyrics(
+      ['Verse 1:', 'First', 'Repeat', 'After it'].join('\n'),
+      four,
+    );
+    expect(result.sections.map((section) => section.lyrics)).toEqual([
+      'First',
+      'After it',
+    ]);
+    expect(result.sequence).toEqual(['paste-1', 'paste-1', 'paste-2']);
+  });
+
+  it('leaves a lyric that only mentions repeating alone', () => {
+    expect(parseRepeat('We repeat your name')).toBeNull();
+    expect(parseRepeat('Again and again')).toBeNull();
+    expect(parseRepeat('Repeat after me, Lord')).toBeNull();
   });
 });
