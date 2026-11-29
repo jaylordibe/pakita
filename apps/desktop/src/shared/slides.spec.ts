@@ -176,7 +176,13 @@ describe('buildPassageSlides', () => {
         sectionLabel: 'John 3:16',
         text: '16 For God so loved the world,',
         caption: 'John 3:16 · WEB (public domain)',
-        verse: { translationId: 't1', bookCode: 'JHN', chapter: 3, verse: 16 },
+        verse: {
+          translationId: 't1',
+          bookCode: 'JHN',
+          chapter: 3,
+          verse: 16,
+          lastVerse: 16,
+        },
         isSectionStart: true,
         isItemStart: true,
       },
@@ -197,6 +203,45 @@ describe('buildPassageSlides', () => {
     ).toEqual([
       [true, true],
       [false, false],
+    ]);
+  });
+
+  it('puts several verses on a slide, numbered inline, a chapter starting a slide', () => {
+    const slides = buildPassageSlides(
+      { id: 't1', attribution: 'WEB' },
+      { code: 'JHN', name: 'John' },
+      [
+        { chapter: 3, verse: 34, text: 'For he' },
+        { chapter: 3, verse: 35, text: 'The Father' },
+        { chapter: 3, verse: 36, text: 'One who' },
+        { chapter: 4, verse: 1, text: 'Therefore' },
+        { chapter: 4, verse: 2, text: 'although' },
+      ],
+      2,
+    );
+    expect(
+      slides.map((slide) => [slide.text, slide.caption, slide.verse]),
+    ).toEqual([
+      [
+        '34 For he 35 The Father',
+        'John 3:34–35 · WEB',
+        expect.objectContaining({ chapter: 3, verse: 34, lastVerse: 35 }),
+      ],
+      [
+        '36 One who',
+        'John 3:36 · WEB',
+        expect.objectContaining({ chapter: 3, verse: 36, lastVerse: 36 }),
+      ],
+      [
+        '1 Therefore 2 although',
+        'John 4:1–2 · WEB',
+        expect.objectContaining({ chapter: 4, verse: 1, lastVerse: 2 }),
+      ],
+    ]);
+    expect(slides.map((slide) => slide.isSectionStart)).toEqual([
+      true,
+      false,
+      false,
     ]);
   });
 });

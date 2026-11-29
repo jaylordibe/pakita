@@ -322,6 +322,11 @@ onMounted(async () => {
   width: 100%;
 }
 
+/* A section's heading and description, then its form: room between. */
+section .invite {
+  margin-top: 0.75rem;
+}
+
 .pending {
   display: grid;
   gap: 0.4rem;

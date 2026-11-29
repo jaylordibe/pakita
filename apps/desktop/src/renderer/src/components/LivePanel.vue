@@ -391,7 +391,18 @@ onUnmounted(() => {
 .monitor {
   flex: none;
   display: grid;
+  /* One column the panel's width: a long display name never widens it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.45rem;
+}
+
+.setting {
+  display: flex;
+}
+
+.setting select {
+  width: 100%;
+  background-color: var(--surface);
 }
 
 .now {

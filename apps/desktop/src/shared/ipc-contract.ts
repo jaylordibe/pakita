@@ -5,7 +5,7 @@
 
 import type { components } from './api/openapi';
 import type { LinesPerSlide } from './lyrics-import';
-import type { Slide, SlideStyle, Song } from './slides';
+import type { Slide, SlideStyle, Song, VersesPerSlide } from './slides';
 import type { BackgroundLook, ThemeLook } from './theme-look';
 
 export type { Slide, Song };
@@ -26,6 +26,8 @@ export const IpcChannel = {
   appReadClipboard: 'app:read-clipboard',
   appGetLinesPerSlide: 'app:get-lines-per-slide',
   appSetLinesPerSlide: 'app:set-lines-per-slide',
+  appGetVersesPerSlide: 'app:get-verses-per-slide',
+  appSetVersesPerSlide: 'app:set-verses-per-slide',
   databaseGetHealth: 'database:get-health',
   serverConnect: 'server:connect',
   accountSignIn: 'account:sign-in',
@@ -537,12 +539,6 @@ export interface PlaylistView {
   readonly serviceDate: string | null;
   readonly syncVersion: number;
   readonly entries: readonly PlaylistEntry[];
-  /**
-   * Set while a default style this service shows has a background video
-   * this laptop does not hold yet: it presents with the background's
-   * until the video arrives. Null otherwise.
-   */
-  readonly backgroundNote: string | null;
 }
 
 /** A newer published release of Pakita. */
@@ -599,9 +595,8 @@ export interface LiveState {
    */
   readonly look: ThemeLook;
   /**
-   * The layer under the text: the current slide's background (its own, else
-   * its default style's), or one the operator chose live, until changed or
-   * stopped.
+   * The layer under the text: the background the operator chose live (black
+   * until one is), kept across slides, presentations and Stop until changed.
    */
   readonly background: BackgroundLook;
   /** The saved background shown; null for black. */
@@ -638,6 +633,9 @@ export interface PakitaApi {
     /** Lines per slide for pasted lyrics, as last chosen on this laptop. */
     getLinesPerSlide(): Promise<LinesPerSlide>;
     setLinesPerSlide(size: LinesPerSlide): Promise<void>;
+    /** Verses on each Bible slide, as last chosen on this laptop. */
+    getVersesPerSlide(): Promise<VersesPerSlide>;
+    setVersesPerSlide(size: VersesPerSlide): Promise<void>;
     onUpdateAvailable(listener: (update: AvailableUpdate) => void): () => void;
   };
   readonly database: {

@@ -27,7 +27,7 @@ const slides = [
 describe('LiveSession', () => {
   it('starts on the first slide, not blacked out', () => {
     const session = new LiveSession();
-    session.start(SOURCE, 'Song', slides, look, BLACK);
+    session.start(SOURCE, 'Song', slides, look);
     expect(session.snapshot('showing')).toMatchObject({
       isLive: true,
       source: SOURCE,
@@ -42,7 +42,7 @@ describe('LiveSession', () => {
 
   it('clamps navigation at both ends', () => {
     const session = new LiveSession();
-    session.start(SOURCE, 'Song', slides, look, BLACK);
+    session.start(SOURCE, 'Song', slides, look);
     session.previous();
     expect(session.snapshot('showing').index).toBe(0);
     session.next();
@@ -58,7 +58,7 @@ describe('LiveSession', () => {
   it('keeps its own copy of the deck', () => {
     const session = new LiveSession();
     const mutableSlides = slides.map((slide) => ({ ...slide }));
-    session.start(SOURCE, 'Song', mutableSlides, look, BLACK);
+    session.start(SOURCE, 'Song', mutableSlides, look);
     mutableSlides[0]!.text = 'Changed after start';
     mutableSlides.push(slide('X', 'Added', true));
 
@@ -73,7 +73,7 @@ describe('LiveSession', () => {
     session.toggleBlackout();
     expect(session.snapshot('off').isBlackout).toBe(false);
 
-    session.start(SOURCE, 'Song', slides, look, BLACK);
+    session.start(SOURCE, 'Song', slides, look);
     session.toggleBlackout();
     expect(session.snapshot('showing').isBlackout).toBe(true);
     session.stop();
@@ -97,7 +97,7 @@ describe('LiveSession', () => {
     session.toggleTextHidden();
     expect(session.snapshot('off').isTextHidden).toBe(false);
 
-    session.start(SOURCE, 'Song', slides, look, BLACK);
+    session.start(SOURCE, 'Song', slides, look);
     session.toggleTextHidden();
     session.toggleBlackout();
     expect(session.snapshot('showing')).toMatchObject({
@@ -111,13 +111,13 @@ describe('LiveSession', () => {
 
     session.toggleTextHidden();
     session.stop();
-    session.start(SOURCE, 'Song', slides, look, BLACK);
+    session.start(SOURCE, 'Song', slides, look);
     expect(session.snapshot('showing').isTextHidden).toBe(false);
   });
 
   it('shows the text again on another slide, not at either end', () => {
     const session = new LiveSession();
-    session.start(SOURCE, 'Song', slides, look, BLACK);
+    session.start(SOURCE, 'Song', slides, look);
     session.toggleTextHidden();
     session.previous();
     expect(session.snapshot('showing').isTextHidden).toBe(true);
@@ -136,27 +136,20 @@ describe('LiveSession', () => {
     expect(session.snapshot('showing').isTextHidden).toBe(false);
   });
 
-  it('shows the default background until one is chosen live', () => {
+  it('shows black until a background is chosen live, which stays through Stop', () => {
     const session = new LiveSession();
-    const dusk = {
-      look: {
-        ...BLACK_BACKGROUND,
-        kind: 'gradient' as const,
-        gradient: 'dusk' as const,
-      },
-      backgroundId: 'dusk',
-    };
     const navy = {
       look: { ...BLACK_BACKGROUND, color: '#102030' },
       backgroundId: 'navy',
     };
+    // Nothing is chosen while nothing is live.
     session.setBackground(navy);
     expect(session.snapshot('off').backgroundId).toBeNull();
 
-    session.start(SOURCE, 'Song', slides, look, dusk);
+    session.start(SOURCE, 'Song', slides, look);
     expect(session.snapshot('showing')).toMatchObject({
-      background: dusk.look,
-      backgroundId: 'dusk',
+      background: BLACK_BACKGROUND,
+      backgroundId: null,
     });
 
     // Chosen live: the text and the slide stay, only the layer changes.
@@ -167,20 +160,23 @@ describe('LiveSession', () => {
       look,
       backgroundId: 'navy',
     });
-    // It stays across slides, and across another song started live.
+    // It stays across slides, another song started live, and Stop.
     session.next();
-    session.start(SOURCE, 'Next song', slides, look, dusk);
+    session.start(SOURCE, 'Next song', slides, look);
+    expect(session.snapshot('showing').backgroundId).toBe('navy');
+    session.stop();
+    expect(session.snapshot('off').backgroundId).toBe('navy');
+    session.start(SOURCE, 'Song', slides, look);
     expect(session.snapshot('showing').backgroundId).toBe('navy');
 
-    // Cleared to black, still chosen; Stop ends it.
+    // Cleared to black, it stays black.
     session.setBackground(BLACK);
+    session.stop();
+    session.start(SOURCE, 'Song', slides, look);
     expect(session.snapshot('showing')).toMatchObject({
       background: BLACK_BACKGROUND,
       backgroundId: null,
     });
-    session.stop();
-    session.start(SOURCE, 'Song', slides, look, dusk);
-    expect(session.snapshot('showing').backgroundId).toBe('dusk');
   });
 
   it('draws a slide with its own style over the look it carries', () => {
@@ -206,7 +202,7 @@ describe('LiveSession', () => {
           ? { ...slide, style: { textColor: '#ffcc00' } }
           : slide,
     );
-    session.start(SOURCE, 'Song', styled, look, BLACK);
+    session.start(SOURCE, 'Song', styled, look);
     const state = session.snapshot('showing');
     // The look it carries (its kind's default style), its own style over it.
     expect(lookOfSlide(state, state.slides[1])).toEqual({
@@ -219,34 +215,5 @@ describe('LiveSession', () => {
       textColor: '#ffcc00',
     });
     expect(lookOfSlide(state, state.slides[0])).toEqual(look);
-  });
-
-  it('shows a slide’s own background while it is on screen, until one is chosen live', () => {
-    const session = new LiveSession();
-    const dusk = {
-      look: { ...BLACK_BACKGROUND, kind: 'gradient' as const },
-      backgroundId: 'dusk',
-    };
-    const navy = {
-      look: { ...BLACK_BACKGROUND, color: '#102030' },
-      backgroundId: 'navy',
-    };
-    const own = slides.map((slide, index) =>
-      index === 1 ? { ...slide, background: BLACK } : slide,
-    );
-    session.start(SOURCE, 'Song', own, look, dusk);
-    expect(session.snapshot('showing').backgroundId).toBe('dusk');
-    session.goTo(1);
-    expect(session.snapshot('showing')).toMatchObject({
-      background: BLACK_BACKGROUND,
-      backgroundId: null,
-    });
-    session.next();
-    expect(session.snapshot('showing').backgroundId).toBe('dusk');
-
-    // The operator's choice wins over the slide's own, until Stop.
-    session.setBackground(navy);
-    session.goTo(1);
-    expect(session.snapshot('showing').backgroundId).toBe('navy');
   });
 });

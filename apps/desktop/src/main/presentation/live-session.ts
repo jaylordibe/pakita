@@ -13,15 +13,15 @@ type ProjectorStatus = LiveState['projector'];
  * starts, the current slide, blackout, whether the text is hidden, and the
  * background layer under the text.
  *
- * The deck — each slide with its look and background resolved from its
- * default style and its own style — is a copy taken from the local database
- * once, at `start`. Nothing else — synchronisation included — can replace
- * it: changed content reaches the screen only when the operator starts that
- * song again. The one change made while live is the operator's own:
- * `setBackground`, a background chosen (or cleared) in the live column,
- * stays under the text until it is changed or the presentation stops, across
- * slides and across another `start`, over every slide's own. Until one is
- * chosen, each slide shows the background it carries.
+ * The deck — each slide with its look resolved from its default style and
+ * its own style — is a copy taken from the local database once, at `start`.
+ * Nothing else — synchronisation included — can replace it: changed content
+ * reaches the screen only when the operator starts that song again.
+ *
+ * The background is the operator's alone: `setBackground`, chosen (or
+ * cleared to black) in the live column, stays under the text across slides,
+ * across another `start` and across `stop`, until it is changed or the app
+ * closes. It is saved nowhere, and black until one is chosen.
  *
  * Navigation is clamped, so a key held down at either end of the deck is
  * harmless.
@@ -38,12 +38,10 @@ export class LiveSession {
     look: BLACK_BACKGROUND,
     backgroundId: null,
   };
-  private isBackgroundChosenLive = false;
 
   /**
-   * `look` and `defaultBackground`: what a slide that carries none is drawn
-   * with (a deck's slides carry their own; see `AppController`), unless the
-   * operator has chosen a background live.
+   * `look`: what a slide that carries none is drawn with (a deck's slides
+   * carry their own; see `AppController`).
    * `source`: what it was started from, for the operator's views.
    */
   start(
@@ -51,7 +49,6 @@ export class LiveSession {
     title: string,
     slides: readonly Slide[],
     look: ThemeLook,
-    defaultBackground: ChosenBackground,
   ): void {
     this.title = title;
     this.source = Object.freeze({ ...source });
@@ -62,9 +59,6 @@ export class LiveSession {
     this.index = 0;
     this.isBlackout = false;
     this.isTextHidden = false;
-    if (!this.isBackgroundChosenLive) {
-      this.background = Object.freeze({ ...defaultBackground });
-    }
   }
 
   /**
@@ -109,12 +103,11 @@ export class LiveSession {
 
   /**
    * Draws another background under the text (black for a null id), the text
-   * untouched. Only while presenting; it stays until changed or stopped.
+   * untouched. Only while presenting; it stays, Stop included, until changed.
    */
   setBackground(background: ChosenBackground): void {
     if (this.title === null) return;
     this.background = Object.freeze({ ...background });
-    this.isBackgroundChosenLive = true;
   }
 
   toggleBlackout(): void {
@@ -130,8 +123,6 @@ export class LiveSession {
     this.isBlackout = false;
     this.isTextHidden = false;
     this.look = DEFAULT_THEME_LOOK;
-    this.background = { look: BLACK_BACKGROUND, backgroundId: null };
-    this.isBackgroundChosenLive = false;
   }
 
   get isLive(): boolean {
@@ -139,9 +130,6 @@ export class LiveSession {
   }
 
   snapshot(projector: ProjectorStatus): LiveState {
-    const background =
-      (!this.isBackgroundChosenLive && this.slides[this.index]?.background) ||
-      this.background;
     return {
       isLive: this.isLive,
       source: this.source,
@@ -151,8 +139,8 @@ export class LiveSession {
       isBlackout: this.isBlackout,
       isTextHidden: this.isTextHidden,
       look: this.look,
-      background: background.look,
-      backgroundId: background.backgroundId,
+      background: this.background.look,
+      backgroundId: this.background.backgroundId,
       projector: this.isLive ? projector : 'off',
     };
   }

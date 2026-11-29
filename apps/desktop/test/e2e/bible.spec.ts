@@ -151,7 +151,6 @@ test("arrives on a church's laptop with the next synchronisation", async () => {
       textScale: 90,
       textAlign: 'left',
       textBox: { left: 5, top: 5, width: 90, height: 90, verticalAlign: 'top' },
-      backgroundId: null,
     },
   );
   await operator.getByTestId('account-menu').click();
@@ -197,6 +196,39 @@ test('finds a passage and presents it with its reference', async () => {
     'John 3:17 · World English Bible (Public Domain)',
   );
   await operator.getByTestId('live-stop').click();
+});
+
+test('puts several verses on a slide when chosen, and remembers the choice', async () => {
+  await operator.getByTestId('bible-search').fill('so lov');
+  await operator.getByTestId('bible-result-JHN-3-16').click();
+  await operator.getByTestId('bible-verse-17').click({ modifiers: ['Shift'] });
+  await operator.getByTestId('verses-per-slide-2').check();
+  await operator.getByTestId('bible-go-live').click();
+
+  const projector = await findProjector(application);
+  await expect(projector.locator('#slide')).toHaveText(
+    '16 For God so loved the world, that he gave his one and only Son, 17 For God didn’t send his Son into the world to judge the world,',
+  );
+  await expect(projector.locator('#caption')).toHaveText(
+    'John 3:16–17 · World English Bible (Public Domain)',
+  );
+  // Both verses on screen are marked live here.
+  for (const verse of [16, 17]) {
+    await expect(operator.getByTestId(`bible-verse-${verse}`)).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  }
+  await operator.getByTestId('live-stop').click();
+
+  // Remembered on this laptop; one verse a slide again for the tests after.
+  expect(
+    await operator.evaluate(() => window.pakita.app.getVersesPerSlide()),
+  ).toBe(2);
+  await operator.getByTestId('verses-per-slide-1').check();
+  await expect
+    .poll(() => operator.evaluate(() => window.pakita.app.getVersesPerSlide()))
+    .toBe(1);
 });
 
 test('goes to a typed reference and selects its verses', async () => {

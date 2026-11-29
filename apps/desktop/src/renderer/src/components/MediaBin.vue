@@ -12,8 +12,10 @@ import AppIcon from './AppIcon.vue';
 
 // The church's saved backgrounds, in the live column while Show is open. A
 // click puts one under what is live — only the layer under the text
-// changes, until another is chosen or the presentation stops (saved
-// nowhere). They are managed in the Backgrounds mode.
+// changes — and it stays, through Stop and the next Go Live, until another
+// is chosen or the app closes (saved nowhere). The chosen one is marked even
+// while nothing is live, so the next Go Live is never a surprise. They are
+// managed in the Backgrounds mode.
 const props = defineProps<{ live: LiveState }>();
 
 const backgrounds = ref<BackgroundItem[]>([]);
@@ -62,7 +64,7 @@ onUnmounted(() => unsubscribe?.());
       <li>
         <button
           class="tile"
-          :aria-pressed="live.isLive && live.backgroundId === null"
+          :aria-pressed="live.backgroundId === null"
           :disabled="!live.isLive"
           data-testid="live-background-clear"
           @click="choose(null)"
@@ -74,7 +76,7 @@ onUnmounted(() => unsubscribe?.());
       <li v-for="background in backgrounds" :key="background.id">
         <button
           class="tile"
-          :aria-pressed="live.isLive && background.id === live.backgroundId"
+          :aria-pressed="background.id === live.backgroundId"
           :disabled="!live.isLive"
           :data-testid="`live-background-${background.name}`"
           @click="choose(background.id)"
@@ -199,6 +201,12 @@ onUnmounted(() => unsubscribe?.());
 .tile[aria-pressed='true'] {
   color: var(--text);
   font-weight: 600;
+}
+
+/* Chosen, but nothing is live: the next Go Live shows it. Selection violet,
+   as On-Air Red is only for what is on screen. */
+.tile:disabled[aria-pressed='true'] .swatch {
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .kind {

@@ -22,7 +22,7 @@ import {
   MAX_PASTE_LENGTH,
 } from '../shared/lyrics-import';
 import { slideStyleSchema, textBoxSchema } from './api/api-schemas';
-import { SHORTCUT_KEY } from '../shared/slides';
+import { SHORTCUT_KEY, VERSES_PER_SLIDE_CHOICES } from '../shared/slides';
 import { AppController } from './app-controller';
 import { showDevelopmentDockIcon, windowIcon } from './app-icon';
 import { bibleTranslationInputSchema } from './bible/bible-translation-input';
@@ -185,7 +185,6 @@ const defaultStyleInputSchema = z
     textScale: z.number().int().min(50).max(200),
     textAlign: z.enum(themeTextAlignValues),
     textBox: textBoxSchema,
-    backgroundId: uuid.nullable(),
   })
   .strict();
 const backgroundInputSchema = z
@@ -291,6 +290,14 @@ async function start(): Promise<void> {
     IpcChannel.appSetLinesPerSlide,
     z.union(LINES_PER_SLIDE_CHOICES.map((size) => z.literal(size))),
     (size) => controller.setLinesPerSlide(size),
+  );
+  handle(IpcChannel.appGetVersesPerSlide, noPayload, () =>
+    controller.getVersesPerSlide(),
+  );
+  handle(
+    IpcChannel.appSetVersesPerSlide,
+    z.union(VERSES_PER_SLIDE_CHOICES.map((size) => z.literal(size))),
+    (size) => controller.setVersesPerSlide(size),
   );
   // Read only when the operator asks, to paste a song's lyrics: the text,
   // and the HTML that keeps a web page's stanza breaks.

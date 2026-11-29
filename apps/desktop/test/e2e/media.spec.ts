@@ -71,21 +71,7 @@ test.afterAll(async () => {
   }
 });
 
-/** The church's song style, showing a saved background. */
-async function showUnderSongs(
-  operator: Page,
-  background: string,
-): Promise<void> {
-  await operator.getByTestId('tab-styles').click();
-  await operator.getByTestId('style-song').click();
-  await operator
-    .getByTestId('style-background')
-    .selectOption({ label: background });
-  await operator.getByTestId('style-save').click();
-  await expect(operator.getByTestId('style-saved')).toBeVisible();
-}
-
-test('uploads a video from one laptop and makes it the default background', async () => {
+test('uploads a video from one laptop as a saved background', async () => {
   const { application, operator } = await openLaptop();
   // The file dialog is the operating system's; answer it with the fixture.
   await application.evaluate(({ dialog }, file) => {
@@ -112,7 +98,6 @@ test('uploads a video from one laptop and makes it the default background', asyn
   await expect(operator.getByTestId('background-Moving')).toContainText(
     'Video',
   );
-  await showUnderSongs(operator, 'Moving');
 
   const media = await api.request<{
     data: Array<{ id: string; sha256: string; contentType: string }>;
@@ -139,6 +124,9 @@ test('a second laptop downloads it and the projector plays it across slides', as
   await operator.getByTestId('go-live').click();
   const projector = await findProjector(application);
   await expect(projector.locator('#slide')).toHaveText('Amazing grace');
+  // Black until the operator chooses a background live.
+  await expect(projector.locator('.background-video.is-shown')).toHaveCount(0);
+  await operator.getByTestId('live-background-Moving').click();
 
   const playing = projector.locator('.background-video.is-shown');
   await expect(playing).toHaveCount(1, { timeout: 15_000 });
@@ -287,7 +275,6 @@ test('shows a still image as the background, uploaded through the API', async ()
   ).toBeVisible();
   await operator.getByTestId('background-save').click();
   await expect(operator.getByTestId('background-saved')).toBeVisible();
-  await showUnderSongs(operator, 'Still');
   await operator.getByTestId('live-stop').click();
 
   // The other laptop is still presenting from the test above: it waits, and
@@ -308,12 +295,14 @@ test('shows a still image as the background, uploaded through the API', async ()
   await presenter.getByTestId('library-song-Amazing Grace').click();
   await presenter.getByTestId('go-live').click();
   const projector = await findProjector(second!);
+  // The background chosen live before Stop is still the one shown.
+  await expect(projector.locator('.background-video.is-shown')).toHaveCount(1);
+  await presenter.getByTestId('live-background-Still').click();
   const image = projector.locator('#background-image');
   await expect(image).toHaveClass(/is-shown/);
   await expect(image).toHaveAttribute(
     'src',
     /^pakita-media:\/\/files\/[0-9a-f]{64}\.png$/,
   );
-  await expect(projector.locator('.background-video.is-shown')).toHaveCount(1);
   await presenter.getByTestId('live-stop').click();
 });

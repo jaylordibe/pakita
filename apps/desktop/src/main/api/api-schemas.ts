@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { BLACK_SLIDE_BACKGROUND, SHORTCUT_KEY } from '../../shared/slides';
+import { SHORTCUT_KEY } from '../../shared/slides';
 import { apiConstraints } from '../../shared/api/constraints';
 import {
   bibleBookCodeValues,
@@ -322,11 +322,10 @@ export const slideStyleSchema: z.ZodType<Schemas['SlideStyleDto']> = z
     textColor: z.string().regex(HEX_COLOUR).optional(),
     textAlign: z.enum(themeTextAlignValues).optional(),
     textBox: textBoxSchema.optional(),
-    backgroundId: z
-      .union([z.uuid(), z.literal(BLACK_SLIDE_BACKGROUND)])
-      .optional(),
   })
-  .strict();
+  // A setting this build does not know (an older one's background) is left
+  // out, so the rest of the slide's style still applies.
+  .strip();
 
 /** A default style: how a kind of slide looks where it sets nothing. */
 export const defaultStyleSchema: z.ZodType<Schemas['DefaultStyleResponseDto']> =
@@ -338,7 +337,6 @@ export const defaultStyleSchema: z.ZodType<Schemas['DefaultStyleResponseDto']> =
     textScale: z.number().int().min(50).max(200).catch(100),
     textAlign: z.enum(themeTextAlignValues).catch('center'),
     textBox: textBoxSchema.catch({ ...FULL_SCREEN_TEXT_BOX }),
-    backgroundId: z.uuid().nullable().catch(null),
     syncVersion: z.number().int().nonnegative(),
   });
 

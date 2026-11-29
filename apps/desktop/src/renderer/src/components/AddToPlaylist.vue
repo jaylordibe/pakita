@@ -77,3 +77,12 @@ onMounted(async () => {
     </span>
   </span>
 </template>
+
+<style scoped>
+/* A native picker is as wide as its longest playlist name: capped, so a long
+   name never pushes the actions beside it onto another line (the chosen
+   name ends in an ellipsis). */
+.picker select {
+  max-width: 13rem;
+}
+</style>

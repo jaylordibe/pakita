@@ -2,11 +2,7 @@
 import { computed } from 'vue';
 
 import { themeFontValues } from '../../../shared/api/enums';
-import type { BackgroundItem } from '../../../shared/ipc-contract';
-import {
-  BLACK_SLIDE_BACKGROUND,
-  type SlideStyle,
-} from '../../../shared/slides';
+import type { SlideStyle } from '../../../shared/slides';
 import {
   FONT_LABELS,
   type ThemeLook,
@@ -15,10 +11,10 @@ import {
 import AppIcon from './AppIcon.vue';
 import { vTooltip } from '../tooltip';
 
-// The format of a slide, or of a default style, grouped as a presentation
-// app's ribbon groups it: the words (font, size, colour, alignment, place in
-// the box), then the slide (its background). One bar for both, so a slide
-// and a default style are styled with the same controls.
+// The format of a slide's words, or of a default style's: font, size, color,
+// alignment and place in the box. One bar for both, so a slide and a default
+// style are styled with the same controls. What is drawn under the words is
+// chosen live, never here.
 //
 // A slide sets only what it changes; the rest follows its default style
 // (`base`), which every picker names first ("Default · …") and each choice
@@ -30,8 +26,7 @@ const props = defineProps<{
   /** What is set here: any setting for a slide, all for a default style. */
   chosen: SlideStyle;
   /** What an unset setting follows; null when everything is set here. */
-  base: { readonly look: ThemeLook; readonly backgroundName: string } | null;
-  backgrounds: readonly BackgroundItem[];
+  base: { readonly look: ThemeLook } | null;
   /** Prefixes each control's test id, e.g. "slide". */
   testId: string;
 }>();
@@ -63,16 +58,6 @@ const VERTICAL_ALIGNS: ReadonlyArray<{
   { value: 'bottom', label: 'Bottom' },
 ];
 
-/** The background named here, which this laptop no longer holds. */
-const isBackgroundGone = computed(() => {
-  const backgroundId = props.chosen.backgroundId;
-  return (
-    !!backgroundId &&
-    backgroundId !== BLACK_SLIDE_BACKGROUND &&
-    !props.backgrounds.some((background) => background.id === backgroundId)
-  );
-});
-
 /** A select's value: empty means the default's. */
 function picked(event: Event): string | undefined {
   return (event.target as HTMLSelectElement).value || undefined;
@@ -87,7 +72,7 @@ function pickTextScale(event: Event): void {
 
 <template>
   <div class="style-bar" role="toolbar" aria-label="Format">
-    <div class="style-row" role="group" aria-label="Words">
+    <div class="style-row">
       <slot name="lead" />
       <select
         v-tooltip="'Font'"
@@ -185,32 +170,6 @@ function pickTextScale(event: Event): void {
           {{ align.label }}
         </label>
       </div>
-    </div>
-    <div class="style-row" role="group" aria-label="Background">
-      <label class="with-icon size-sm">
-        <AppIcon name="image" />
-        <span class="visually-hidden">Background</span>
-        <select
-          :value="chosen.backgroundId ?? ''"
-          :data-testid="`${testId}-background`"
-          @change="emit('change', { backgroundId: picked($event) })"
-        >
-          <option v-if="base" value="">
-            Default · {{ base.backgroundName }}
-          </option>
-          <option :value="BLACK_SLIDE_BACKGROUND">Black</option>
-          <option v-if="isBackgroundGone" :value="chosen.backgroundId">
-            A deleted background (black)
-          </option>
-          <option
-            v-for="background in backgrounds"
-            :key="background.id"
-            :value="background.id"
-          >
-            {{ background.name }}
-          </option>
-        </select>
-      </label>
       <span class="grow"></span>
       <slot name="trail" />
     </div>

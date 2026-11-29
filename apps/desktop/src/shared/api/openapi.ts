@@ -2011,13 +2011,6 @@ export interface components {
     SlideStyleDto: {
       font?: components['schemas']['ThemeFont'];
       textAlign?: components['schemas']['ThemeTextAlign'];
-      /**
-       * @description What is drawn under the slide's text while it is on screen: a saved
-       *     background of this workspace, or `black`. The operator's live choice
-       *     still wins.
-       * @example black
-       */
-      backgroundId?: string;
       /** @description Text size as a percentage of the standard size. */
       textScale?: number;
       /** @description `#rrggbb`. */
@@ -2082,11 +2075,6 @@ export interface components {
       font: components['schemas']['ThemeFont'];
       textAlign: components['schemas']['ThemeTextAlign'];
       textBox: components['schemas']['TextBoxDto'];
-      /**
-       * Format: uuid
-       * @description A saved background drawn under the text; null: black.
-       */
-      backgroundId: string | null;
       workspaceId: string;
       textColor: string;
       textScale: number;
@@ -2291,10 +2279,7 @@ export interface components {
       hasMore: boolean;
       songs: components['schemas']['SyncedSongDto'][];
       defaultStyles: components['schemas']['SyncedDefaultStyleDto'][];
-      /**
-       * @description Saved backgrounds. A default style names one by `backgroundId`, a slide
-       *     by its style's `backgroundId`.
-       */
+      /** @description Saved backgrounds, which the operator chooses from while live. */
       backgrounds: components['schemas']['SyncedBackgroundDto'][];
       /**
        * @description Background images and videos. A background names one by `mediaId`; the
@@ -2364,12 +2349,6 @@ export interface components {
     UpdateDefaultStyleDto: {
       font: components['schemas']['ThemeFont'];
       textAlign: components['schemas']['ThemeTextAlign'];
-      /**
-       * Format: uuid
-       * @description A saved background of this workspace, drawn under the text (the operator
-       *     can choose another live); `null`: black.
-       */
-      backgroundId: string | null;
       /** @description `#rrggbb`. */
       textColor: string;
       /** @description Text size as a percentage of the standard size. */

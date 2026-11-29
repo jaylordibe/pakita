@@ -11,7 +11,12 @@ import type {
   SyncStatus,
 } from '../../../shared/ipc-contract';
 import { readReference } from '../../../shared/bible-reference';
-import { formatReference } from '../../../shared/slides';
+import {
+  DEFAULT_VERSES_PER_SLIDE,
+  formatReference,
+  VERSES_PER_SLIDE_CHOICES,
+  type VersesPerSlide,
+} from '../../../shared/slides';
 import { messageOf } from '../errors';
 import AddToPlaylist from './AddToPlaylist.vue';
 import AppIcon from './AppIcon.vue';
@@ -36,16 +41,31 @@ const referenceText = ref('');
 const referenceProblem = ref<string | null>(null);
 const liveState = ref<LiveState | null>(null);
 
-/** The verse on the projector, when it is in the chapter open here. */
-const liveVerse = computed(() => {
+/** The verses on the projector, when they are in the chapter open here. */
+const liveVerses = computed(() => {
   const state = liveState.value;
   const verse = state?.isLive ? state.slides[state.index]?.verse : undefined;
   return verse &&
     verse.translationId === translationId.value &&
     verse.bookCode === bookCode.value &&
     verse.chapter === chapter.value
-    ? verse.verse
+    ? { first: verse.verse, last: verse.lastVerse }
     : null;
+});
+const isLiveVerse = (number: number) =>
+  !!liveVerses.value &&
+  liveVerses.value.first <= number &&
+  number <= liveVerses.value.last;
+
+/** Verses on each slide, as last chosen on this laptop. */
+const versesPerSlide = ref<VersesPerSlide>(DEFAULT_VERSES_PER_SLIDE);
+let isVersesPerSlideLoaded = false;
+void window.pakita.app.getVersesPerSlide().then((size) => {
+  versesPerSlide.value = size;
+  isVersesPerSlideLoaded = true;
+});
+watch(versesPerSlide, (size) => {
+  if (isVersesPerSlideLoaded) void window.pakita.app.setVersesPerSlide(size);
 });
 
 const book = computed(
@@ -251,11 +271,11 @@ watch(bookCode, () => {
 
 // Follows the projector: as Next and Previous move through the reading, the
 // verse on screen stays in view here.
-watch(liveVerse, async (verse) => {
-  if (verse === null) return;
+watch(liveVerses, async (verses) => {
+  if (verses === null) return;
   await nextTick();
   document
-    .querySelector(`[data-testid="bible-verse-${verse}"]`)
+    .querySelector(`[data-testid="bible-verse-${verses.first}"]`)
     ?.scrollIntoView({ block: 'nearest' });
 });
 
@@ -283,102 +303,106 @@ onUnmounted(() => {
       <div class="panel-head">
         <h1>Bible</h1>
       </div>
-      <select
-        v-model="translationId"
-        aria-label="Translation"
-        data-testid="bible-translation"
-        :disabled="translations.length === 0"
-      >
-        <option
-          v-for="translation in translations"
-          :key="translation.id"
-          :value="translation.id"
+      <!-- Nothing to pick or search until a translation is on this laptop:
+           the page says so. -->
+      <template v-if="translations.length > 0">
+        <select
+          v-model="translationId"
+          aria-label="Translation"
+          data-testid="bible-translation"
+          :disabled="translations.length === 0"
         >
-          {{ translation.code }} — {{ translation.name }}
-        </option>
-      </select>
-      <form class="go-to" @submit.prevent="goToReference">
-        <div class="search-field">
-          <AppIcon name="bible" />
+          <option
+            v-for="translation in translations"
+            :key="translation.id"
+            :value="translation.id"
+          >
+            {{ translation.code }} — {{ translation.name }}
+          </option>
+        </select>
+        <form class="go-to" @submit.prevent="goToReference">
+          <div class="search-field">
+            <AppIcon name="bible" />
+            <input
+              v-model="referenceText"
+              placeholder="Go to, e.g. jn 3:16-18"
+              aria-label="Go to a reference"
+              spellcheck="false"
+              autocomplete="off"
+              data-testid="bible-reference"
+              :disabled="books.length === 0"
+              @input="referenceProblem = null"
+            />
+          </div>
+          <p
+            v-if="referenceProblem"
+            class="reference-note problem"
+            role="alert"
+            data-testid="bible-reference-problem"
+          >
+            {{ referenceProblem }}
+          </p>
+          <p
+            v-else-if="referencePreview"
+            class="reference-note"
+            data-testid="bible-reference-preview"
+          >
+            Enter opens {{ referencePreview }}
+          </p>
+        </form>
+        <div class="reference">
+          <BookPicker
+            v-model="bookCode"
+            :books="books"
+            :is-disabled="books.length === 0"
+          />
           <input
-            v-model="referenceText"
-            placeholder="Go to, e.g. jn 3:16-18"
-            aria-label="Go to a reference"
-            spellcheck="false"
-            autocomplete="off"
-            data-testid="bible-reference"
+            v-tooltip="
+              book ? `${book.name} has ${book.chapterCount} chapters` : ''
+            "
+            :value="chapter"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            :max="book?.chapterCount"
+            aria-label="Chapter"
+            data-testid="bible-chapter"
             :disabled="books.length === 0"
-            @input="referenceProblem = null"
+            @change="setChapter"
+            @keydown.enter.prevent="setChapter"
           />
         </div>
-        <p
-          v-if="referenceProblem"
-          class="reference-note problem"
-          role="alert"
-          data-testid="bible-reference-problem"
-        >
-          {{ referenceProblem }}
-        </p>
-        <p
-          v-else-if="referencePreview"
-          class="reference-note"
-          data-testid="bible-reference-preview"
-        >
-          Enter opens {{ referencePreview }}
-        </p>
-      </form>
-      <div class="reference">
-        <BookPicker
-          v-model="bookCode"
-          :books="books"
-          :is-disabled="books.length === 0"
-        />
-        <input
-          v-tooltip="
-            book ? `${book.name} has ${book.chapterCount} chapters` : ''
-          "
-          :value="chapter"
-          type="number"
-          inputmode="numeric"
-          min="1"
-          :max="book?.chapterCount"
-          aria-label="Chapter"
-          data-testid="bible-chapter"
-          :disabled="books.length === 0"
-          @change="setChapter"
-          @keydown.enter.prevent="setChapter"
-        />
-      </div>
-      <div class="search-field">
-        <AppIcon name="search" />
-        <input
-          v-model="search"
-          type="search"
-          placeholder="Search this translation"
-          aria-label="Search this translation"
-          data-testid="bible-search"
-          :disabled="translations.length === 0"
-        />
-      </div>
-      <ul class="list">
-        <li
-          v-for="result in results"
-          :key="`${result.bookCode}-${result.chapter}-${result.verse}`"
-        >
-          <button
-            class="list-item result"
-            :data-testid="`bible-result-${result.bookCode}-${result.chapter}-${result.verse}`"
-            @click="openResult(result)"
+        <div class="search-field">
+          <AppIcon name="search" />
+          <input
+            v-model="search"
+            type="search"
+            placeholder="Search this translation"
+            aria-label="Search this translation"
+            data-testid="bible-search"
+            :disabled="translations.length === 0"
+          />
+        </div>
+        <ul class="list">
+          <li
+            v-for="result in results"
+            :key="`${result.bookCode}-${result.chapter}-${result.verse}`"
           >
-            <span class="item-title"
-              >{{ result.bookName }} {{ result.chapter }}:{{
-                result.verse
-              }}</span
+            <button
+              class="list-item result"
+              :data-testid="`bible-result-${result.bookCode}-${result.chapter}-${result.verse}`"
+              @click="openResult(result)"
             >
-            <span class="item-sub">{{ result.text }}</span>
-          </button>
-        </li>
-      </ul>
+              <span class="item-title"
+                >{{ result.bookName }} {{ result.chapter }}:{{
+                  result.verse
+                }}</span
+              >
+              <span class="item-sub">{{ result.text }}</span>
+            </button>
+          </li>
+        </ul>
+      </template>
     </aside>
 
     <main class="panel-content">
@@ -393,16 +417,43 @@ onUnmounted(() => {
               a verse live.
             </p>
           </div>
-          <AddToPlaylist :entry="passageEntry" />
-          <button
-            class="go-live"
-            data-testid="bible-go-live"
-            :disabled="selection.length === 0"
-            @click="goLive"
-          >
-            <AppIcon name="play" />
-            Go live
-          </button>
+          <!-- The passage's actions stay together, wrapping as one. -->
+          <div class="passage-actions">
+            <AddToPlaylist :entry="passageEntry" />
+            <!-- How many verses each slide holds; the text shrinks to fit. -->
+            <div
+              v-tooltip="'Verses on each slide: their text shrinks to fit'"
+              class="segmented size-sm per-slide"
+              role="radiogroup"
+              aria-label="Verses per slide"
+            >
+              <span class="per-slide-label" aria-hidden="true">Per slide</span>
+              <label
+                v-for="size in VERSES_PER_SLIDE_CHOICES"
+                :key="size"
+                :class="{ chosen: versesPerSlide === size }"
+              >
+                <input
+                  v-model="versesPerSlide"
+                  type="radio"
+                  name="verses-per-slide"
+                  :value="size"
+                  :aria-label="`${size} ${size === 1 ? 'verse' : 'verses'} per slide`"
+                  :data-testid="`verses-per-slide-${size}`"
+                />
+                {{ size }}
+              </label>
+            </div>
+            <button
+              class="go-live"
+              data-testid="bible-go-live"
+              :disabled="selection.length === 0"
+              @click="goLive"
+            >
+              <AppIcon name="play" />
+              Go live
+            </button>
+          </div>
         </div>
         <p v-if="errorMessage" class="error" role="alert">
           <AppIcon name="alert" />
@@ -412,9 +463,9 @@ onUnmounted(() => {
           <li v-for="verse in verses" :key="verse.verse">
             <button
               class="verse"
-              :class="{ 'is-live': verse.verse === liveVerse }"
+              :class="{ 'is-live': isLiveVerse(verse.verse) }"
               :aria-pressed="selection.includes(verse)"
-              :aria-current="verse.verse === liveVerse ? 'true' : undefined"
+              :aria-current="isLiveVerse(verse.verse) ? 'true' : undefined"
               :data-testid="`bible-verse-${verse.verse}`"
               @click="chooseVerse(verse.verse, $event.shiftKey)"
               @dblclick="goLiveWith(verse.verse)"
@@ -445,6 +496,25 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.passage-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* "Per slide", then the counts: one control, read as a phrase. */
+.per-slide {
+  align-items: center;
+}
+
+.per-slide-label {
+  padding: 0 0.45rem 0 0.35rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  cursor: default;
+}
+
 .reference {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 4.75rem;

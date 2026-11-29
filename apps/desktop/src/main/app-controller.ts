@@ -66,10 +66,10 @@ import {
 } from '../shared/ipc-contract';
 import type { LinesPerSlide } from '../shared/lyrics-import';
 import {
-  BLACK_SLIDE_BACKGROUND,
   buildPassageSlides,
   buildSongSlides,
   formatReference,
+  type VersesPerSlide,
 } from '../shared/slides';
 import {
   BLACK_BACKGROUND,
@@ -319,6 +319,14 @@ export class AppController {
 
   setLinesPerSlide(size: LinesPerSlide): void {
     this.settings.update({ linesPerSlide: size });
+  }
+
+  getVersesPerSlide(): VersesPerSlide {
+    return this.settings.get().versesPerSlide;
+  }
+
+  setVersesPerSlide(size: VersesPerSlide): void {
+    this.settings.update({ versesPerSlide: size });
   }
 
   async openUpdate(): Promise<void> {
@@ -1373,39 +1381,7 @@ export class AppController {
         slides: entry.slides,
         input: entry.input,
       })),
-      backgroundNote: await this.backgroundNote(),
     };
-  }
-
-  /**
-   * Why a service would show a default style's background without its file:
-   * the first such style, songs before Bible.
-   */
-  private async backgroundNote(): Promise<string | null> {
-    const styles = await this.getDefaultStyles();
-    const backgrounds = await this.loadBackgrounds();
-    for (const style of [styles.song, styles.bible]) {
-      const mediaId = backgrounds.find(
-        (background) => background.id === style.backgroundId,
-      )?.mediaId;
-      if (!mediaId || (await this.localMediaOf(mediaId))) continue;
-      const state = this.mediaSync
-        ?.getStates()
-        .find((candidate) => candidate.mediaId === mediaId);
-      if (state?.state === 'failed' && state.message) return state.message;
-      const percent =
-        state?.state === 'downloading' && state.sizeBytes > 0
-          ? ` (${Math.floor((state.receivedBytes / state.sizeBytes) * 100)}%)`
-          : '';
-      const kind =
-        (await this.loadMedia()).find((media) => media.id === mediaId)?.kind ===
-        'image'
-          ? 'image'
-          : 'video';
-      const owner = style.kind === 'song' ? 'songs’' : 'Bible’s';
-      return `The ${owner} background ${kind} is still downloading${percent}. Until it arrives, the background’s color shows instead.`;
-    }
-    return null;
   }
 
   async createPlaylist(input: PlaylistInput): Promise<PlaylistView | null> {
@@ -1492,9 +1468,8 @@ export class AppController {
     this.live.start(
       { kind: 'song', songId: song.id, arrangementId: arrangement.id },
       song.title,
-      await this.withSlideLooks(slides, styles),
-      styles.song.look,
-      styles.song.background,
+      this.withSlideLooks(slides, styles),
+      styles.song,
     );
     // Straight to the chosen slide: the first is never shown on the way.
     this.live.goTo(slideIndex);
@@ -1528,16 +1503,18 @@ export class AppController {
     this.live.start(
       { kind: 'passage' },
       `${loaded.reference} (${loaded.translationCode})`,
-      await this.withSlideLooks(loaded.slides, styles),
-      styles.bible.look,
-      styles.bible.background,
+      this.withSlideLooks(loaded.slides, styles),
+      styles.bible,
     );
     if (isSingleVerse) {
       this.live.goTo(
         Math.max(
           0,
           loaded.slides.findIndex(
-            (slide) => slide.verse?.verse === passage.start.verse,
+            (slide) =>
+              slide.verse !== undefined &&
+              slide.verse.verse <= passage.start.verse &&
+              passage.start.verse <= slide.verse.lastVerse,
           ),
         ),
       );
@@ -1573,9 +1550,8 @@ export class AppController {
     this.live.start(
       { kind: 'playlist', playlistId, entryStarts: deck.startIndexes },
       playlist.name,
-      await this.withSlideLooks(deck.slides, styles),
-      styles.song.look,
-      styles.song.background,
+      this.withSlideLooks(deck.slides, styles),
+      styles.song,
     );
     // Straight to the chosen slide of that entry, never past its end.
     this.live.goTo(
@@ -1811,61 +1787,29 @@ export class AppController {
       kind,
       ...DEFAULT_THEME_LOOK,
       textBox: { ...DEFAULT_THEME_LOOK.textBox },
-      backgroundId: null,
       syncVersion: 0,
     };
   }
 
-  /** Each default style as the deck is drawn with it: its look, its background. */
-  private async resolveStyles(): Promise<
-    Record<DefaultStyleKind, { look: ThemeLook; background: ChosenBackground }>
-  > {
+  /** Each default style as the deck is drawn with it. */
+  private async resolveStyles(): Promise<Record<DefaultStyleKind, ThemeLook>> {
     const styles = await this.getDefaultStyles();
-    const resolve = async (style: DefaultStyle) => ({
-      look: lookOf(style),
-      background: await this.resolveBackground(style.backgroundId),
-    });
-    return {
-      song: await resolve(styles.song),
-      bible: await resolve(styles.bible),
-    };
+    return { song: lookOf(styles.song), bible: lookOf(styles.bible) };
   }
 
   /**
-   * Each slide with its look and background, from the laptop's copy, so the
-   * deck carries them for the whole presentation: its kind's default style
-   * (Bible for a verse, songs otherwise), and its own background over it. A
-   * background the laptop no longer holds is drawn black.
+   * Each slide with its kind's default style (Bible for a verse, songs
+   * otherwise), from the laptop's copy, so the deck carries it for the whole
+   * presentation; the slide's own style is drawn over it (`lookOfSlide`).
    */
-  private async withSlideLooks(
+  private withSlideLooks(
     slides: readonly Slide[],
-    styles: Record<
-      DefaultStyleKind,
-      { look: ThemeLook; background: ChosenBackground }
-    >,
-  ): Promise<Slide[]> {
-    const backgrounds = new Map<string, ChosenBackground>();
-    for (const backgroundId of new Set(
-      slides.flatMap((slide) =>
-        slide.style?.backgroundId ? [slide.style.backgroundId] : [],
-      ),
-    )) {
-      backgrounds.set(
-        backgroundId,
-        await this.resolveBackground(
-          backgroundId === BLACK_SLIDE_BACKGROUND ? null : backgroundId,
-        ),
-      );
-    }
-    return slides.map((slide) => {
-      const style = slide.verse ? styles.bible : styles.song;
-      const own = slide.style?.backgroundId;
-      return {
-        ...slide,
-        look: style.look,
-        background: (own && backgrounds.get(own)) || style.background,
-      };
-    });
+    styles: Record<DefaultStyleKind, ThemeLook>,
+  ): Slide[] {
+    return slides.map((slide) => ({
+      ...slide,
+      look: slide.verse ? styles.bible : styles.song,
+    }));
   }
 
   /**
@@ -1945,7 +1889,12 @@ export class AppController {
     return {
       reference: formatReference(book.name, verses),
       translationCode: translation.code,
-      slides: buildPassageSlides(translation, book, verses),
+      slides: buildPassageSlides(
+        translation,
+        book,
+        verses,
+        this.settings.get().versesPerSlide,
+      ),
     };
   }
 

@@ -2,17 +2,13 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
 import type {
-  BackgroundItem,
   DefaultStyle,
   DefaultStyleInput,
   DefaultStyleKind,
   DefaultStyles,
   SyncStatus,
 } from '../../../shared/ipc-contract';
-import {
-  BLACK_SLIDE_BACKGROUND,
-  type SlideStyle,
-} from '../../../shared/slides';
+import type { SlideStyle } from '../../../shared/slides';
 import { BLACK_BACKGROUND, lookOf } from '../../../shared/theme-look';
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
@@ -22,7 +18,8 @@ import ThemePreview from './ThemePreview.vue';
 
 // The church's two default styles: how song slides and Bible passages look
 // wherever a slide sets nothing of its own. Each is edited as a slide is, on
-// a large sample slide with the same format bar the song editor uses.
+// a large sample slide (on black, as every presentation starts: the
+// background is chosen live) with the same format bar the song editor uses.
 
 const KINDS: ReadonlyArray<{
   kind: DefaultStyleKind;
@@ -48,7 +45,6 @@ const KINDS: ReadonlyArray<{
 ];
 
 const styles = ref<DefaultStyles | null>(null);
-const backgrounds = ref<BackgroundItem[]>([]);
 const kind = ref<DefaultStyleKind>('song');
 const shown = computed(
   () => KINDS.find((entry) => entry.kind === kind.value) ?? KINDS[0]!,
@@ -61,7 +57,6 @@ const form = reactive<DefaultStyleInput>({
   textScale: 100,
   textAlign: 'center',
   textBox: { left: 5, top: 5, width: 90, height: 90, verticalAlign: 'middle' },
-  backgroundId: null,
 });
 const isDirty = ref(false);
 const isSaving = ref(false);
@@ -77,16 +72,12 @@ function fill(style: DefaultStyle): void {
     textScale: style.textScale,
     textAlign: style.textAlign,
     textBox: { ...style.textBox },
-    backgroundId: style.backgroundId,
   });
   isDirty.value = false;
 }
 
 async function load(): Promise<void> {
-  [styles.value, backgrounds.value] = await Promise.all([
-    window.pakita.defaultStyles.get(),
-    window.pakita.backgrounds.list(),
-  ]);
+  styles.value = await window.pakita.defaultStyles.get();
   // A change synchronised from elsewhere never replaces unsaved edits.
   if (!isDirty.value) fill(styles.value[kind.value]);
 }
@@ -102,31 +93,18 @@ function choose(next: DefaultStyleKind): void {
 const look = computed(() =>
   lookOf({ ...form, workspaceId: '', kind: kind.value, syncVersion: 0 }),
 );
-const previewBackground = computed(
-  () =>
-    backgrounds.value.find((background) => background.id === form.backgroundId)
-      ?.look ?? BLACK_BACKGROUND,
-);
-/** The format bar's view of the form: black is a choice, like a slide's. */
+/** The format bar's view of the form: every setting set. */
 const chosen = computed<SlideStyle>(() => ({
   font: form.font,
   textScale: form.textScale,
   textColor: form.textColor,
   textAlign: form.textAlign,
   textBox: form.textBox,
-  backgroundId: form.backgroundId ?? BLACK_SLIDE_BACKGROUND,
 }));
 
 function change(fields: Partial<Record<keyof SlideStyle, unknown>>): void {
   for (const [field, value] of Object.entries(fields)) {
-    if (field === 'backgroundId') {
-      form.backgroundId =
-        value === BLACK_SLIDE_BACKGROUND || value === undefined
-          ? null
-          : (value as string);
-    } else if (value !== undefined) {
-      Object.assign(form, { [field]: value });
-    }
+    if (value !== undefined) Object.assign(form, { [field]: value });
   }
 }
 const textBox = computed({
@@ -242,7 +220,6 @@ onUnmounted(() => unsubscribe?.());
           :look="look"
           :chosen="chosen"
           :base="null"
-          :backgrounds="backgrounds"
           test-id="style"
           @change="change"
         />
@@ -251,7 +228,7 @@ onUnmounted(() => unsubscribe?.());
           <div class="preview-edit">
             <ThemePreview
               :look="look"
-              :background="previewBackground"
+              :background="BLACK_BACKGROUND"
               :text="shown.sample"
               :caption="shown.caption"
             />

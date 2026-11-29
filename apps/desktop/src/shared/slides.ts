@@ -1,13 +1,12 @@
 import { apiConstraints } from './api/constraints';
 import type { components } from './api/openapi';
-import type { ChosenBackground, ThemeLook } from './theme-look';
+import type { ThemeLook } from './theme-look';
 
 export type Song = components['schemas']['SongResponseDto'];
 export type SongSectionKind = Song['sections'][number]['kind'];
 /**
  * How a slide looks where it differs from its default style: any of a
- * style's settings, and a background (`backgroundId`: a saved one, or
- * "black").
+ * style's settings. What is drawn under it is chosen live.
  */
 export type SlideStyle = components['schemas']['SlideStyleDto'];
 
@@ -33,17 +32,9 @@ export interface Slide {
   readonly look?: ThemeLook;
   /** How the slide looks where it differs from its default style. */
   readonly style?: SlideStyle;
-  /**
-   * The background it shows, resolved when the presentation starts: its own
-   * (`style.backgroundId`), else its default style's.
-   */
-  readonly background?: ChosenBackground;
   /** The key that shows this slide while its song is live; absent: none. */
   readonly shortcutKey?: string;
 }
-
-/** A slide style's `backgroundId` for black, whatever its default's. */
-export const BLACK_SLIDE_BACKGROUND = 'black';
 
 /**
  * The keys a slide can be given — 1–9, 0 and the letters but B and T, which
@@ -84,7 +75,10 @@ export interface SlideVerse {
   readonly translationId: string;
   readonly bookCode: string;
   readonly chapter: number;
+  /** The first verse on the slide. */
   readonly verse: number;
+  /** The last verse on the slide, in the same chapter (`verse` when one). */
+  readonly lastVerse: number;
 }
 
 /**
@@ -162,29 +156,53 @@ export function formatReference(
     : `${start}–${last.chapter}:${last.verse}`;
 }
 
+/** How many verses a passage's slide may hold, as the operator chooses. */
+export const VERSES_PER_SLIDE_CHOICES = [1, 2, 3, 4] as const;
+export type VersesPerSlide = (typeof VERSES_PER_SLIDE_CHOICES)[number];
+export const DEFAULT_VERSES_PER_SLIDE: VersesPerSlide = 1;
+
 /**
- * One slide per verse, numbered, each captioned with its reference and the
- * translation's attribution (which its licence may require on screen).
+ * A passage's slides: `versesPerSlide` verses each (a chapter always starts a
+ * slide), each verse numbered inline, each slide captioned with its reference
+ * and the translation's attribution (which its licence may require on
+ * screen). However many verses a slide holds, its text shrinks to fit the
+ * Bible style's box, as every slide's does.
  */
 export function buildPassageSlides(
   translation: { readonly id: string; readonly attribution: string },
   book: { readonly code: string; readonly name: string },
   verses: readonly PassageVerse[],
+  versesPerSlide: VersesPerSlide = DEFAULT_VERSES_PER_SLIDE,
 ): Slide[] {
-  return verses.map((verse, position) => {
-    const reference = formatReference(book.name, [verse]);
-    // A passage is one section: its first verse.
+  const groups: PassageVerse[][] = [];
+  for (const verse of verses) {
+    const group = groups.at(-1);
+    if (
+      group &&
+      group.length < versesPerSlide &&
+      group[0]!.chapter === verse.chapter
+    ) {
+      group.push(verse);
+    } else {
+      groups.push([verse]);
+    }
+  }
+  return groups.map((group, position) => {
+    const first = group[0]!;
+    const reference = formatReference(book.name, group);
+    // A passage is one section: its first slide.
     return {
       isSectionStart: position === 0,
       isItemStart: position === 0,
       sectionLabel: reference,
-      text: `${verse.verse} ${verse.text}`,
+      text: group.map((verse) => `${verse.verse} ${verse.text}`).join(' '),
       caption: `${reference} · ${translation.attribution}`,
       verse: {
         translationId: translation.id,
         bookCode: book.code,
-        chapter: verse.chapter,
-        verse: verse.verse,
+        chapter: first.chapter,
+        verse: first.verse,
+        lastVerse: group.at(-1)!.verse,
       },
     };
   });

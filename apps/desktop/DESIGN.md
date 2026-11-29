@@ -282,23 +282,27 @@ Gently rounded and consistent: 6px for small controls and thumbnails, 9px for bu
 
 - Not live: "Not presenting", a black monitor reading "Nothing on screen", the projector choice, and one line on how to start.
 - Live: a LIVE pill, the title and Stop; the monitor — the current slide as the projector draws it, with an On-Air Red ring — with the projector note and the projector choice under it; Previous and Next (`md`, Next primary), Blackout (B) and Hide text (T). The live theme choice sits at the very bottom of the column, away from the controls used every slide: a one-off override for when the planned look fails in the room.
-- **Its lower part:** in Show, where the grid shows the slides, the saved backgrounds as 16:9 tiles two to a row (Black first; a click sets the live background layer, ringed in red; disabled while nothing is live). In every other mode, every slide of the deck as a list, the current one in a red tint and in view, each section's number key shown.
+- **Its lower part:** in Show, where the grid shows the slides, the saved backgrounds as 16:9 tiles two to a row (Black first; a click sets the live background layer, ringed in red. It stays through Stop until changed or the app closes; while nothing is live the tiles are disabled and the kept one is ringed in Stage Violet, the next Go Live's background). A background is chosen here only, never by a style. In every other mode, every slide of the deck as a list, the current one in a red tint and in view, each section's number key shown.
 
 ### Song editor
 
 Laid out as a slide editor's normal view: the song's slides in a column down the side, the open slide large beside it. Each slide stands on its own.
 
 - **Header (pinned):** the song's title and artist edited in place (`.editable`), then Versions, Cancel and Save. What stops a save is said under it.
-- **The slide list (11rem, scrolled on its own):** numbered thumbnails in the order the song is sung, each drawn as its slide is (its background, its words' font, color and alignment) over its part's band (part name, "Own style" when it has one, its shortcut key as a key cap); the open one ringed in Stage Violet. Click one, or ↑ ↓, to open it; drag it, or its step buttons, to move it; the round "+" in the gap below a slide adds one after it; "Add slide" at the end starts a new part.
-- **The open slide (always one):** drawn as the projector draws it, with its text box dragged and resized (`TextBoxEditor`, keyboard too). Above, the format bar (`StyleBar`, shared with Styles) in two rows, as a presentation app's ribbon groups them: **words** (Edit text, font, size, color, alignment, place in the box), then **background** (a saved one or Black) and Reset to default. What the slide does not set follows the song style: the font, size and background pickers start with "Default · …" naming what that is, and an own color has a × to go back to the default. **The On-Slide Rule:** a slide's words are typed where they are drawn, in its own font, color, size and alignment; a blank line starts another slide; ⌘ Enter or Done keeps them, Escape leaves them as they were. Below: its **part** (name and kind — changing either changes every slide of the part), its **shortcut key**, Add slide after, Duplicate and Delete.
+- **The slide list (11rem, scrolled on its own):** numbered thumbnails in the order the song is sung, each its words drawn as the slide's are (font, color and alignment) on black over its part's band (part name, "Own style" when it has one, its shortcut key as a key cap); the open one ringed in Stage Violet. Click one, or ↑ ↓, to open it; drag it, or its step buttons, to move it; the round "+" in the gap below a slide adds one after it; "Add slide" at the end starts a new part.
+- **The open slide (always one):** drawn as the projector draws it, with its text box dragged and resized (`TextBoxEditor`, keyboard too). Above, the format bar (`StyleBar`, shared with Styles): Edit text, font, size, color, alignment, place in the box, and Reset to default. What the slide does not set follows the song style: the font and size pickers start with "Default · …" naming what that is, and an own color has a × to go back to the default. Drawn on black, as every presentation starts. **The On-Slide Rule:** a slide's words are typed where they are drawn, in its own font, color, size and alignment; a blank line starts another slide; ⌘ Enter or Done keeps them, Escape leaves them as they were. Below: its **part** (name and kind — changing either changes every slide of the part), its **shortcut key**, Add slide after, Duplicate and Delete.
 - **Repeats are copies:** a slide whose words or look change while other slides have the same words offers "Change them too"; Duplicate copies the look. On save, neighbouring slides of a part are stored together, and a part sung again unchanged is stored once (`song-slides.ts`).
 - **Shortcut keys:** any slide can have one (1–9, 0, or a letter but B and T); a key is on one slide (its repeats aside) — given again, it moves. Live, a song with keys of its own answers them; a song without keeps 1–0 for its parts in order.
 - **Versions:** opened from the header; each is its own list of slides, a new one a copy of the version shown.
 - **Narrow (editor under 36rem):** the list becomes a strip above the open slide, and the editor scrolls as one.
 
+### Bible
+
+The side column picks the translation, goes to a typed reference, picks a book and chapter, and searches; with no translation on this laptop it is empty and the page says why. The chapter reads as numbered verses: click one, shift-click a range, double-click to put one live (with its chapter, so Next and Previous read on). Beside Go live, **Per slide** (1–4, remembered on this laptop, like Lines per slide for pasted lyrics) sets how many verses each slide holds — numbered inline, captioned with their range, their text shrinking to fit the Bible style's box. While live, every verse on the slide on screen is marked.
+
 ### Styles
 
-The church's two default styles, **Songs** and **Bible**: how every slide of that kind looks unless it sets its own. The list column names the two; the detail area edits the chosen one as a slide is edited — the same format bar (`StyleBar`, every setting set, so no "Default ·" choices) over a large sample slide with its text box dragged and resized. Save is enabled only with a change, "Undo changes" puts back the saved style, and "Saved" shows until the next change. A style synchronised from elsewhere never replaces unsaved edits.
+The church's two default styles, **Songs** and **Bible**: how every slide of that kind looks unless it sets its own. The list column names the two; the detail area edits the chosen one as a slide is edited — the same format bar (`StyleBar`, every setting set, so no "Default ·" choices) over a large sample slide on black with its text box dragged and resized. Save is enabled only with a change, "Undo changes" puts back the saved style, and "Saved" shows until the next change. A style synchronised from elsewhere never replaces unsaved edits.
 
 ### Tooltips
 
@@ -315,7 +319,7 @@ The church's two default styles, **Songs** and **Bible**: how every slide of tha
 - **Do** take every colour, radius and easing from the `:root` tokens in `style.css`.
 - **Do** draw icons with `AppIcon` (24-unit grid, 1.75 stroke, round caps).
 - **Do** give every icon-only button an accessible name.
-- **Do** keep slide previews 16:9 and draw them with `ThemePreview`, which shares the projector's drawing; draw a background swatch or thumbnail with `swatchStyle`, which covers it with the image or still frame.
+- **Do** keep slide previews 16:9 and draw them with `ThemePreview`, which shares the projector's drawing; draw a background swatch with `swatchStyle`, which covers it with the image or still frame.
 
 ### Don't:
 

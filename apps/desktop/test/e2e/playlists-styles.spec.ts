@@ -82,9 +82,8 @@ test('sets the church’s song style, previewed as it will look', async () => {
     'true',
   );
   await expect(operator.getByTestId('style-save')).toBeDisabled();
-  await operator
-    .getByTestId('style-background')
-    .selectOption({ label: 'Ocean' });
+  // Words only: a background is chosen live.
+  await expect(operator.getByTestId('style-background')).toHaveCount(0);
   await operator.getByTestId('style-font').selectOption('serif');
   await expect(operator.getByTestId('theme-preview')).toHaveCSS(
     'font-family',
@@ -102,7 +101,6 @@ test('sets the church’s song style, previewed as it will look', async () => {
   // The Bible style is its own, untouched.
   await operator.getByTestId('style-bible').click();
   await expect(operator.getByTestId('style-font')).toHaveValue('sans');
-  await expect(operator.getByTestId('style-background')).toHaveValue('black');
 });
 
 test('plans a playlist from the library and shows what is ready', async () => {
@@ -302,9 +300,10 @@ test('presents the playlist with the song style', async () => {
   await operator.getByTestId('playlist-present').click();
   const projector = await findProjector(application);
   await expect(projector.locator('#slide')).toHaveText('Amazing grace');
+  // On black, until the operator chooses a background live.
   await expect(projector.locator('#stage')).toHaveCSS(
-    'background-image',
-    /linear-gradient/,
+    'background-color',
+    'rgb(0, 0, 0)',
   );
   await expect(projector.locator('#stage')).toHaveCSS(
     'font-family',
@@ -342,7 +341,7 @@ async function textBoxShare(projector: Page) {
   });
 }
 
-test('changes the background live, on the same slide, until Stop', async () => {
+test('changes the background live, on the same slide, and keeps it through Stop', async () => {
   await api.request('POST', `/api/workspaces/${api.workspace.id}/backgrounds`, {
     name: 'Navy',
     kind: 'solid',
@@ -383,16 +382,27 @@ test('changes the background live, on the same slide, until Stop', async () => {
   await operator.keyboard.press('b');
   await expect(projector.locator('#stage')).not.toHaveClass(/is-dark/);
 
-  // Until Stop: presenting again shows the song style's background.
+  // Stopped, it stays chosen, and shows again at the next Go Live.
   await operator.getByTestId('live-stop').click();
+  await expect(operator.getByTestId('live-background-Navy')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await operator.getByTestId('tab-playlists').click();
   await operator.getByTestId('playlist-Sunday service').click();
   await operator.getByTestId('playlist-present').click();
   // Stop closed the projector window; going live opens a new one.
   const reopened = await findProjector(application);
   await expect(reopened.locator('#stage')).toHaveCSS(
-    'background-image',
-    /linear-gradient/,
+    'background-color',
+    'rgb(16, 32, 48)',
+  );
+  // Back to black, which stays too.
+  await operator.getByTestId('tab-show').click();
+  await operator.getByTestId('live-background-clear').click();
+  await expect(reopened.locator('#stage')).toHaveCSS(
+    'background-color',
+    'rgb(0, 0, 0)',
   );
   await operator.getByTestId('live-stop').click();
 });
@@ -609,7 +619,7 @@ test('numbers each playlist item’s sections from 1', async () => {
   await operator.getByTestId('live-stop').click();
 });
 
-test('gives one slide its own style and background, drawn live', async () => {
+test('gives one slide its own style, drawn live', async () => {
   await api.request('POST', `/api/workspaces/${api.workspace.id}/songs`, {
     title: 'Layouts',
     sections: [
@@ -621,12 +631,6 @@ test('gives one slide its own style and background, drawn live', async () => {
       },
     ],
   });
-  const navyId = (
-    await api.request<{ data: Array<{ id: string; name: string }> }>(
-      'GET',
-      `/api/workspaces/${api.workspace.id}/backgrounds`,
-    )
-  ).data.find((background) => background.name === 'Navy')?.id;
   await operator.getByTestId('sync-now').click();
   await expect(operator.getByTestId('sync-status')).toContainText('Synced');
   await operator.getByTestId('tab-show').click();
@@ -642,17 +646,14 @@ test('gives one slide its own style and background, drawn live', async () => {
     await operator.keyboard.press('Shift+ArrowUp');
   }
   await operator.getByTestId('slide-align-left').check();
-  // Its own font, size, color and background; the color then back to the
-  // default, and again its own.
+  // Its own font, size and color; the color then back to the default, and
+  // again its own.
   await operator.getByTestId('slide-font').selectOption('condensed');
   await operator.getByTestId('slide-size').selectOption('150');
   await operator.getByTestId('slide-color').fill('#ffcc00');
   await operator.getByTestId('slide-color-default').click();
   await expect(operator.getByTestId('slide-color-default')).toHaveCount(0);
   await operator.getByTestId('slide-color').fill('#ffcc00');
-  await operator
-    .getByTestId('slide-background')
-    .selectOption({ label: 'Navy' });
   await expect(operator.getByTestId('editor-slide-1')).toContainText(
     'Own style',
   );
@@ -677,7 +678,6 @@ test('gives one slide its own style and background, drawn live', async () => {
       font: 'condensed',
       textScale: 150,
       textColor: '#ffcc00',
-      backgroundId: navyId,
       // The song style's box (60% down, 31% high), 20% higher.
       textBox: {
         left: 5,
@@ -708,15 +708,11 @@ test('gives one slide its own style and background, drawn live', async () => {
     'color',
     'rgb(255, 204, 0)',
   );
-  await expect(projector.locator('#stage')).toHaveCSS(
-    'background-color',
-    'rgb(16, 32, 48)',
-  );
-  // The next slide has none of its own: the song style's background again.
+  // The first slide has none of its own: the song style again.
   await operator.getByTestId('live-previous').click();
-  await expect(projector.locator('#stage')).not.toHaveCSS(
-    'background-color',
-    'rgb(16, 32, 48)',
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'font-family',
+    /Merriweather/,
   );
 
   // Reset to the default, it follows the song style again.

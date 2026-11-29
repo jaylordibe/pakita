@@ -5,6 +5,10 @@ import {
   DEFAULT_LINES_PER_SLIDE,
   LINES_PER_SLIDE_CHOICES,
 } from '../../shared/lyrics-import';
+import {
+  DEFAULT_VERSES_PER_SLIDE,
+  VERSES_PER_SLIDE_CHOICES,
+} from '../../shared/slides';
 import { readJsonFile, writeJsonFile } from './json-file';
 
 const appSettingsSchema = z.object({
@@ -19,6 +23,11 @@ const appSettingsSchema = z.object({
     .union(LINES_PER_SLIDE_CHOICES.map((size) => z.literal(size)))
     .catch(DEFAULT_LINES_PER_SLIDE)
     .default(DEFAULT_LINES_PER_SLIDE),
+  /** Verses on each slide of a Bible passage, as last chosen on this laptop. */
+  versesPerSlide: z
+    .union(VERSES_PER_SLIDE_CHOICES.map((size) => z.literal(size)))
+    .catch(DEFAULT_VERSES_PER_SLIDE)
+    .default(DEFAULT_VERSES_PER_SLIDE),
 });
 export type AppSettings = z.infer<typeof appSettingsSchema>;
 
@@ -27,6 +36,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   workspaceId: null,
   projectorDisplayId: null,
   linesPerSlide: DEFAULT_LINES_PER_SLIDE,
+  versesPerSlide: DEFAULT_VERSES_PER_SLIDE,
 };
 
 /** Non-secret settings, kept in `settings.json` in the app's data folder. */

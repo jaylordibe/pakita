@@ -2,7 +2,6 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 
 import type {
-  BackgroundItem,
   DefaultStyle,
   Song,
   SongInput,
@@ -16,10 +15,8 @@ import {
 } from '../../../shared/slides';
 import {
   BLACK_BACKGROUND,
-  type BackgroundLook,
   DEFAULT_THEME_LOOK,
   lookOf,
-  swatchStyle,
   textStyle,
   type ThemeLook,
   type ThemeTextBox,
@@ -138,15 +135,12 @@ function review(): void {
 const errorMessage = ref<string | null>(null);
 const isSaving = ref(false);
 
-// The church's song style and saved backgrounds, to draw each slide as it
-// will look: the song style, with the slide's own style over it.
+// The church's song style, to draw each slide's words as they will look: the
+// song style, with the slide's own style over it. Slides are drawn on black,
+// as every presentation starts: the background is chosen live.
 const songStyle = ref<DefaultStyle | null>(null);
-const backgrounds = ref<BackgroundItem[]>([]);
 void (async () => {
-  [songStyle.value, backgrounds.value] = await Promise.all([
-    window.pakita.defaultStyles.get().then((styles) => styles.song),
-    window.pakita.backgrounds.list(),
-  ]);
+  songStyle.value = (await window.pakita.defaultStyles.get()).song;
 })();
 
 // ---------- The slides down the side; the open one beside them ----------
@@ -301,40 +295,18 @@ const songLook = computed(() =>
 function lookOfEditorSlide(slide: EditorSlide | null): ThemeLook {
   return withStyle(songLook.value, slide?.style);
 }
-/** The song style's background, as a slide without its own shows it. */
-const songBackground = computed(() =>
-  backgrounds.value.find(
-    (background) => background.id === songStyle.value?.backgroundId,
-  ),
-);
-/** A slide's background: its own (black when gone), else the song style's. */
-function backgroundOfEditorSlide(slide: EditorSlide | null): BackgroundLook {
-  const backgroundId = slide?.style?.backgroundId;
-  if (!backgroundId) return songBackground.value?.look ?? BLACK_BACKGROUND;
-  return (
-    backgrounds.value.find((background) => background.id === backgroundId)
-      ?.look ?? BLACK_BACKGROUND
-  );
-}
-/** A thumbnail drawn as its slide is: its background, its words' look. */
+/** A thumbnail drawn as its slide's words are. */
 function thumbStyle(slide: EditorSlide): Record<string, string> {
   const text = textStyle(lookOfEditorSlide(slide));
   return {
-    ...swatchStyle(backgroundOfEditorSlide(slide)),
     color: text.color,
     fontFamily: text.fontFamily,
     textAlign: text.textAlign,
   };
 }
 const previewLook = computed(() => lookOfEditorSlide(current.value));
-const previewBackground = computed(() =>
-  backgroundOfEditorSlide(current.value),
-);
 /** What the open slide's unset settings follow, for the format bar. */
-const styleBase = computed(() => ({
-  look: songLook.value,
-  backgroundName: songBackground.value?.name ?? 'Black',
-}));
+const styleBase = computed(() => ({ look: songLook.value }));
 
 /**
  * Sets (or, with undefined, clears) some of the open slide's own style; what
@@ -911,7 +883,6 @@ async function save(): Promise<void> {
           :look="previewLook"
           :chosen="current.style ?? {}"
           :base="styleBase"
-          :backgrounds="backgrounds"
           test-id="slide"
           @change="setStyle"
         >
@@ -949,7 +920,7 @@ async function save(): Promise<void> {
         >
           <ThemePreview
             :look="previewLook"
-            :background="previewBackground"
+            :background="BLACK_BACKGROUND"
             :text="isEditingText ? '' : current.text"
           />
           <TextBoxEditor

@@ -7,7 +7,7 @@
 Pakita is a free, open-source worship presentation app for churches: song
 lyrics (typed, or pasted from a lyrics site), Bible passages, service
 playlists, and slides styled however a church likes, with a color, gradient,
-image or looping video behind the words, presented from a laptop to a projector.
+image or looping video chosen live behind the words, presented from a laptop to a projector.
 
 Content is managed on the church's own server and synchronised to each
 laptop, background videos and images included, so a service can be
@@ -128,13 +128,13 @@ Then walk through a Sunday as the media team would:
 4. **Playlists**: open *Sunday Service*, check every entry is ready on this
    laptop, and **Present playlist** to run the whole service as one deck.
 5. **Styles** (manager and above): change how song slides look (font, size,
-   color, alignment, the text's box, the background) and watch the preview.
+   color, alignment, the text's box) and watch the preview.
    In **Backgrounds**, add a color, a gradient, an image or a video
    (uploading needs object storage, above). A video larger than 1080p, or a
    `.mov`, is converted on the laptop before it is uploaded. In a song, any
    slide can have its own style.
-6. While presenting, choose another background from the live column: the
-   slide stays put, and the slides' own backgrounds return at **Stop**.
+6. While presenting, choose a background from the live column: the slide
+   stays put, and the background stays through **Stop** until you change it.
 7. Stop the API and present again: everything still works offline.
 
 Managers and above also add songs and build playlists; staff see the same
