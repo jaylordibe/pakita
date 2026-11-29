@@ -5,7 +5,7 @@ import {
   type Page,
   test,
 } from '@playwright/test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -47,10 +47,10 @@ test('serves the operator window from the app origin', async () => {
   ).toBeVisible();
 });
 
-test('reports the app version through the preload API', async () => {
-  const expectedVersion = await application.evaluate(({ app }) =>
-    app.getVersion(),
-  );
+test('reports its own version (package.json), never Electron’s', async () => {
+  const { version: expectedVersion } = JSON.parse(
+    readFileSync(join(__dirname, '../../package.json'), 'utf8'),
+  ) as { version: string };
   const version = await operatorPage.evaluate(() =>
     window.pakita.app.getVersion(),
   );

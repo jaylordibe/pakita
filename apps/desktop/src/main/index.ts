@@ -24,6 +24,7 @@ import {
 import { slideStyleSchema, textBoxSchema } from './api/api-schemas';
 import { SHORTCUT_KEY } from '../shared/slides';
 import { AppController } from './app-controller';
+import { APP_VERSION } from './app-version';
 import { showDevelopmentDockIcon, windowIcon } from './app-icon';
 import { bibleTranslationInputSchema } from './bible/bible-translation-input';
 import { registerIpcHandler } from './ipc-registry';
@@ -273,7 +274,7 @@ async function start(): Promise<void> {
     });
   const noPayload = z.undefined();
 
-  handle(IpcChannel.appGetVersion, noPayload, () => app.getVersion());
+  handle(IpcChannel.appGetVersion, noPayload, () => APP_VERSION);
   handle(IpcChannel.appGetState, noPayload, () => controller.getState());
   handle(IpcChannel.appGetUpdate, noPayload, () => controller.getUpdate());
   handle(IpcChannel.appOpenUpdate, noPayload, () => controller.openUpdate());

@@ -125,6 +125,7 @@ import {
   type UsfmFolder,
 } from './bible/bible-import';
 import { readSuggestedDetails } from './bible/ebible-details';
+import { APP_VERSION } from './app-version';
 import { checkCompatibility } from './compatibility';
 import { DatabaseClient } from './database/database-client';
 import {
@@ -290,7 +291,7 @@ export class AppController {
   startUpdateChecks(): void {
     if (!app.isPackaged || this.updateCheckTimer) return;
     const check = async () => {
-      const update = await findUpdate(app.getVersion(), (input, init) =>
+      const update = await findUpdate(APP_VERSION, (input, init) =>
         net.fetch(input, init),
       );
       if (update && update.version !== this.availableUpdate?.version) {
@@ -351,7 +352,7 @@ export class AppController {
       path: '/api/public/server-info',
       schema: serverInfoSchema,
     });
-    const compatibility = checkCompatibility(info, app.getVersion());
+    const compatibility = checkCompatibility(info, APP_VERSION);
     this.settings.update({ serverOrigin: parsed.origin });
     await this.useServer(parsed.origin, account);
     return {
@@ -369,7 +370,7 @@ export class AppController {
       path: '/api/public/server-info',
       schema: serverInfoSchema,
     });
-    const compatibility = checkCompatibility(info, app.getVersion());
+    const compatibility = checkCompatibility(info, APP_VERSION);
     if (compatibility.status !== 'compatible') {
       throw new Error(compatibility.message ?? 'Incompatible server.');
     }

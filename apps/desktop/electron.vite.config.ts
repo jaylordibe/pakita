@@ -1,6 +1,7 @@
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const DEVELOPMENT_STYLE_SOURCE = "style-src 'self' 'unsafe-inline'";
@@ -25,8 +26,20 @@ function productionContentSecurityPolicy(): Plugin {
   };
 }
 
+/**
+ * This app's version, from its package.json: compiled into the main process,
+ * because an unpackaged run (`pnpm dev`, the end-to-end tests) has no
+ * package.json beside its entry and Electron would report its own version.
+ */
+const APP_VERSION = (
+  JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as {
+    version: string;
+  }
+).version;
+
 export default defineConfig({
   main: {
+    define: { __PAKITA_VERSION__: JSON.stringify(APP_VERSION) },
     build: {
       rolldownOptions: {
         // The database runs in its own worker thread, so it is its own entry
