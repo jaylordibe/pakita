@@ -39,7 +39,12 @@ comes from the `himoa` plugin. Where it conflicts with an `AGENTS.md`, the
   rules in `.claude/settings.json` (the only enforcement layer; see
   `apps/api/docs/engineering-conventions.md`) do not apply to a session
   started inside `apps/api` or `apps/desktop`.
-- **Formatting:** one `.prettierrc` at the root serves every app.
+- **Formatting:** one `.prettierrc` at the root serves every app. Format
+  the files a change touches, never a whole folder: `prettier --write` over a
+  directory rewrites unrelated documents and puts noise in the commit.
+- **Committed files name no one.** Rules, docs and comments say "the
+  operator", "an administrator", "an agent", never a person's name or
+  account.
 - **Licence:** AGPL-3.0-or-later (`LICENSE`). `NOTICE` keeps the template's
   MIT notice and its source commit. Every new dependency must have a licence
   compatible with AGPLv3.
@@ -62,12 +67,46 @@ Each app's own commands, and which of them count as evidence, are in its
 - **Live presentation never depends on the network.** The desktop presents
   only content already stored locally. Any change that would make presenting
   wait on a server request is a defect.
+- **A contract change an older desktop cannot follow** (a field or endpoint
+  removed, a shape changed) is done only with all of these:
+  - the API's `API_LEVEL` raised, with a line saying what the level changed
+    (`apps/api/src/modules/public/desktop-compatibility.ts`);
+  - the desktop's `REQUIRED_API_LEVEL` raised to the same level
+    (`apps/desktop/src/main/compatibility.ts`);
+  - `openapi.json` exported and the desktop's types regenerated, in the same
+    commit;
+  - a data migration that reshapes synchronised content rotates every
+    workspace's sync epoch, and a desktop migration (append-only) that
+    re-reads in resync mode, so every laptop rebuilds its copy;
+  - `MINIMUM_DESKTOP_VERSION` raised to the release that carries it, in that
+    release's commit (older desktops are told to update, not left failing).
 - **CI lives at the root** (`.github/workflows/`). GitHub never reads a
-  workflow inside an app folder.
+  workflow inside an app folder. The API and desktop checks run on pull
+  requests, on demand, and inside every release (`publish-image.yml` runs
+  them before it publishes), not on every push.
 - **A release is a version tag** (`v1.2.3`, equal to every `package.json`
   version). `publish-image.yml` publishes the server images;
   `desktop-release.yml` uploads the installers to a draft GitHub release.
   Pushing a branch releases nothing.
+- **Asked for a release, an agent carries it through:**
+  1. A `chore: release X.Y.Z` commit sets the version in the three
+     `package.json` files and the deploy kit (`deploy/.env.example`,
+     `deploy/README.md`, `deploy/shared-server.md`). A release an older
+     desktop cannot work with also raises `MINIMUM_DESKTOP_VERSION`
+     (`apps/api/src/modules/public/desktop-compatibility.ts`).
+  2. Before tagging, run what the release runs: the API's checks and full
+     `pnpm test:e2e`, and the desktop's checks and `pnpm test:e2e`, with the
+     release's versions in place. Then push the commit, then the lightweight
+     tag `vX.Y.Z` on it.
+  3. Watch both tag workflows (`gh run watch`); the API and desktop checks
+     run inside `publish-image.yml` before anything is published.
+  4. Once both succeed, write the release notes and publish the draft
+     release (`gh release edit vX.Y.Z --notes-file … --draft=false`). The
+     notes open with what a church must do: the desktop version it needs,
+     and any step to take before updating its server.
+  If a workflow fails, nothing is published: report it, fix it, and release
+  the next patch version (`X.Y.Z+1`). A pushed version tag is never moved or
+  reused.
 - **A church's server is `deploy/`** (Docker Compose and its install, update,
   backup and restore scripts, `deploy/README.md`). A restore rotates every
   workspace's sync epoch, so laptops resynchronise.

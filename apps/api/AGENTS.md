@@ -216,6 +216,16 @@ test/            e2e specs + setup/ (global DB setup, worker isolation)
   it once and never syncs back — so fold a schema change into the migration
   that owns the table and keep no upgrade path for existing projects.
   A migration's folder is `YYYYMMDDHHMMSS_<what_it_does>`, never a ticket key.
+- **A migration that converts or deletes data is proved before it ships**:
+  on a throwaway database on the test stack (never dev), apply every earlier
+  migration, insert realistic rows (including the awkward cases: deleted
+  rows, missing defaults), record what users see (e.g. each slide's resolved
+  look), apply the new migration, and compare. Then
+  `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma`
+  (with `NODE_ENV=test` and that database's `DATABASE_URL`) must be empty.
+  Drop the database afterwards. Destructive data work also gets a read-only
+  dry run (`prisma/scripts/`, e.g. `default-styles:dry-run`) that a church
+  runs before updating, named in `deploy/README.md`.
 - **Storage adapters are `require`d lazily**; don't convert to static imports.
   No adapter accepts a long-lived cloud credential.
 - **The workspace-root `.claude/settings.json` is the only enforcement layer.** Mirror every

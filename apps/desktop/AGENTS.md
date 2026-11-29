@@ -130,6 +130,10 @@ test/fixtures/ shared test data (a tiny USFM translation)
 - **Compatibility:** `REQUIRED_API_LEVEL` (`src/main/compatibility.ts`)
   against the server's `apiLevel`, and this app's version against the
   server's `minimumDesktopVersion`; the operator is told which side to update.
+- **This app's version is `APP_VERSION`** (`src/main/app-version.ts`,
+  compiled in from `package.json`), never `app.getVersion()`: an unpackaged
+  run (`pnpm dev`, the end-to-end tests) reports Electron's own version, which
+  the server's minimum desktop version would then refuse or wave through.
 
 ## Reliability rules
 
@@ -189,6 +193,12 @@ test/fixtures/ shared test data (a tiny USFM translation)
   primary action and the on-air state). Its tokens and shared controls live
   once, in `src/renderer/src/style.css`; components keep only what is
   particular to them. Icons are drawn with `AppIcon`, never Unicode glyphs.
+- **User-facing copy is US English** ("color", "center", "license",
+  "sync"), in the interface, its messages and DESIGN.md.
+- **A layout change is looked at, not only tested**: every mode at 1024,
+  1286 and 1440 wide, idle and live (the live column is on screen then), with
+  nothing running past its area and nothing cut without an ellipsis.
+  Screenshots come from a temporary Playwright spec, deleted afterwards.
 - **DESIGN.md's colours and radii are checked against `style.css`**
   (`scripts/design-tokens.spec.ts`, part of `pnpm test`). Change the CSS
   first, then DESIGN.md. `.impeccable/design.json` is generated from both by
