@@ -12,38 +12,30 @@ import type {
   SongSection,
 } from '@prisma/client';
 import { SongSectionKind } from '../../../common/enums/song-section-kind.enum';
-import { SlideLayoutDto } from './slide-layout.dto';
+import { SlideStyleDto } from './slide-style.dto';
 
 export type SongWithContent = Song & {
   sections: SongSection[];
   arrangements: Array<SongArrangement & { items: SongArrangementItem[] }>;
 };
 
-@ApiExtraModels(SlideLayoutDto)
+@ApiExtraModels(SlideStyleDto)
 export class SongSectionResponseDto {
   id!: string;
   kind!: SongSectionKind;
   label!: string;
   lyrics!: string;
   /**
-   * The theme each slide of `lyrics` is drawn with, by slide position (a
-   * blank line starts a slide); null, or no entry: the song's theme. A theme
-   * deleted since may still be named: draw that slide with the song's theme.
+   * How each slide of `lyrics` looks where it differs from the workspace's
+   * song style, by slide position (a blank line starts a slide); null, or
+   * no entry: as the song style. A background deleted since may still be
+   * named: draw that slide on black.
    */
   @ApiProperty({
     type: 'array',
-    items: { type: 'string', format: 'uuid', nullable: true },
+    items: { nullable: true, allOf: [{ $ref: getSchemaPath(SlideStyleDto) }] },
   })
-  slideThemeIds!: Array<string | null>;
-  /**
-   * Each slide's own text box and alignment, by slide position; null, or no
-   * entry: the slide follows its theme's.
-   */
-  @ApiProperty({
-    type: 'array',
-    items: { nullable: true, allOf: [{ $ref: getSchemaPath(SlideLayoutDto) }] },
-  })
-  slideLayouts!: Array<SlideLayoutDto | null>;
+  slideStyles!: Array<SlideStyleDto | null>;
   /**
    * Each slide's shortcut key, by slide position (1–9, 0, or a letter other
    * than B and T); null, or no entry: none.
@@ -60,11 +52,8 @@ export class SongSectionResponseDto {
     this.kind = row.kind as SongSectionKind;
     this.label = row.label;
     this.lyrics = row.lyrics;
-    this.slideThemeIds = Array.isArray(row.slideThemeIds)
-      ? (row.slideThemeIds as Array<string | null>)
-      : [];
-    this.slideLayouts = Array.isArray(row.slideLayouts)
-      ? (row.slideLayouts as unknown as Array<SlideLayoutDto | null>)
+    this.slideStyles = Array.isArray(row.slideStyles)
+      ? (row.slideStyles as unknown as Array<SlideStyleDto | null>)
       : [];
     this.slideShortcutKeys = Array.isArray(row.slideShortcutKeys)
       ? (row.slideShortcutKeys as Array<string | null>)

@@ -12,8 +12,7 @@ import {
 } from 'class-validator';
 import { BackgroundKind } from '../../../common/enums/background-kind.enum';
 import { ThemeBackground } from '../../../common/enums/theme.enum';
-
-const HEX_COLOUR = /^#[0-9a-f]{6}$/;
+import { HEX_COLOUR } from '../../../common/constants/colour.constants';
 
 /** The bundled gradients a gradient background may name. */
 export const BACKGROUND_GRADIENTS = Object.values(ThemeBackground).filter(

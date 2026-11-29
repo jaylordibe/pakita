@@ -55,6 +55,7 @@
     "account:reset-password": "ts-node --transpile-only prisma/reset-password.ts",
     "prisma:studio": "prisma studio",
     "rbac:sync": "ts-node --transpile-only prisma/scripts/sync-permission-catalog.ts",
+    "default-styles:dry-run": "ts-node --transpile-only prisma/scripts/default-styles-dry-run.ts",
     "rbac:check": "ts-node --transpile-only prisma/scripts/check-permission-catalog.ts",
     "openapi:export": "nest build && node -r dotenv-expand/config dist/export-openapi.js dotenv_config_path=.env.test dotenv_config_quiet=true"
   },

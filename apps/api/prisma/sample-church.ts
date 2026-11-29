@@ -13,13 +13,15 @@ import {
   ThemeBackground,
   ThemeFont,
   ThemeTextAlign,
+  ThemeTextVerticalAlign,
 } from '../src/common/enums/theme.enum';
+import { DefaultStyleKind } from '../src/common/enums/default-style-kind.enum';
 import type { CreateBibleTranslationDto } from '../src/modules/bible/dto/create-bible-translation.dto';
 import type { PutBibleChapterDto } from '../src/modules/bible/dto/put-bible-chapter.dto';
 import type { CreatePlaylistDto } from '../src/modules/playlists/dto/create-playlist.dto';
 import type { CreateSongDto } from '../src/modules/songs/dto/create-song.dto';
 import type { CreateBackgroundDto } from '../src/modules/backgrounds/dto/create-background.dto';
-import type { CreateThemeDto } from '../src/modules/themes/dto/create-theme.dto';
+import type { UpdateDefaultStyleDto } from '../src/modules/default-styles/dto/update-default-style.dto';
 import { BackgroundKind } from '../src/common/enums/background-kind.enum';
 import type { CreateWorkspaceDto } from '../src/modules/workspaces/dto/create-workspace.dto';
 import { assertAccountPassword, upsertSeedUser } from './account-seeder';
@@ -333,26 +335,39 @@ const BACKGROUNDS: readonly CreateBackgroundDto[] = [
   { name: 'Black', kind: BackgroundKind.SOLID, color: '#000000' },
 ];
 
-/** Each theme's default background, by the background's name. */
-const THEMES: ReadonlyArray<
-  Omit<CreateThemeDto, 'defaultBackgroundId'> & { readonly background: string }
+/** The whole screen less a 5% margin, the text in the middle. */
+const FULL_SCREEN_TEXT_BOX = {
+  left: 5,
+  top: 5,
+  width: 90,
+  height: 90,
+  verticalAlign: ThemeTextVerticalAlign.MIDDLE,
+};
+
+/** The church's default styles; each background by its name. */
+const DEFAULT_STYLES: ReadonlyArray<
+  Omit<UpdateDefaultStyleDto, 'backgroundId'> & {
+    readonly kind: DefaultStyleKind;
+    readonly background: string;
+  }
 > = [
   {
-    name: 'Evening',
+    kind: DefaultStyleKind.SONG,
     background: 'Dusk',
     textColor: '#ffffff',
     font: ThemeFont.SERIF,
     textScale: 100,
     textAlign: ThemeTextAlign.CENTER,
-    isDefault: true,
+    textBox: FULL_SCREEN_TEXT_BOX,
   },
   {
-    name: 'Clean',
+    kind: DefaultStyleKind.BIBLE,
     background: 'Black',
     textColor: '#ffffff',
     font: ThemeFont.SANS,
-    textScale: 110,
-    textAlign: ThemeTextAlign.CENTER,
+    textScale: 90,
+    textAlign: ThemeTextAlign.LEFT,
+    textBox: FULL_SCREEN_TEXT_BOX,
   },
 ];
 
@@ -550,30 +565,16 @@ async function ensureBackgrounds(
   return ids;
 }
 
-async function ensureThemes(
-  api: Api,
-  churchId: string,
-): Promise<Map<string, string>> {
+async function ensureDefaultStyles(api: Api, churchId: string): Promise<void> {
   const backgrounds = await ensureBackgrounds(api, churchId);
-  const path = `/api/workspaces/${churchId}/themes`;
-  const ids = new Map(
-    (await api.list<Named>(path)).map((theme) => [theme.name, theme.id]),
-  );
-  let created = 0;
-  for (const theme of THEMES) {
-    if (ids.has(theme.name)) continue;
-    const { background, ...fields } = theme;
-    const saved = await api.send<Named>('POST', path, {
-      ...fields,
-      defaultBackgroundId: backgrounds.get(background) ?? null,
-    });
-    ids.set(theme.name, saved.id);
-    created += 1;
+  for (const { kind, background, ...look } of DEFAULT_STYLES) {
+    await api.send(
+      'PUT',
+      `/api/workspaces/${churchId}/default-styles/${kind}`,
+      { ...look, backgroundId: backgrounds.get(background) ?? null },
+    );
   }
-  console.log(
-    `[sample] themes: ${created} created, ${THEMES.length - created} already there`,
-  );
-  return ids;
+  console.log(`[sample] default styles: songs and Bible set`);
 }
 
 async function ensureTranslation(api: Api): Promise<string> {
@@ -614,7 +615,6 @@ async function ensurePlaylist(
   api: Api,
   churchId: string,
   songs: Map<string, string>,
-  themes: Map<string, string>,
   translationId: string,
 ): Promise<void> {
   const path = `/api/workspaces/${churchId}/playlists`;
@@ -645,7 +645,6 @@ async function ensurePlaylist(
   const playlist: CreatePlaylistDto = {
     name: PLAYLIST_NAME,
     serviceDate: nextSunday(),
-    themeId: themes.get('Evening') ?? null,
     items: [
       song('Holy, Holy, Holy'),
       passage('PSA', 23, 1, 6),
@@ -688,9 +687,9 @@ async function main(): Promise<void> {
   console.log(`[sample] signed in as ${OWNER.email}`);
   await ensureMembers(owner, churchId);
   const songs = await ensureSongs(owner, churchId);
-  const themes = await ensureThemes(owner, churchId);
+  await ensureDefaultStyles(owner, churchId);
 
-  await ensurePlaylist(owner, churchId, songs, themes, translationId);
+  await ensurePlaylist(owner, churchId, songs, translationId);
   console.log('[sample] done');
 }
 

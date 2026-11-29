@@ -91,7 +91,7 @@ export const AUTHORIZATION_SUBJECTS = [
   'AuditLog',
   'QueueJob',
   'Song',
-  'Theme',
+  'DefaultStyle',
   'Background',
   'Media',
   'Playlist',
@@ -447,18 +447,16 @@ const DELETE_SONG = workspace(
   'Song',
   'Delete songs from the library',
 );
-const READ_THEME = workspace(
+const READ_DEFAULT_STYLE = workspace(
   'read',
-  'Theme',
-  "View and synchronise the workspace's themes",
+  'DefaultStyle',
+  "View and synchronise the workspace's default styles",
 );
-const CREATE_THEME = workspace('create', 'Theme', 'Add themes');
-const UPDATE_THEME = workspace(
+const UPDATE_DEFAULT_STYLE = workspace(
   'update',
-  'Theme',
-  "Edit the workspace's themes and choose its default",
+  'DefaultStyle',
+  "Edit the workspace's default styles for songs and Bible passages",
 );
-const DELETE_THEME = workspace('delete', 'Theme', 'Delete themes');
 const READ_BACKGROUND = workspace(
   'read',
   'Background',
@@ -489,7 +487,7 @@ const UPDATE_MEDIA = workspace(
 const DELETE_MEDIA = workspace(
   'delete',
   'Media',
-  'Delete background videos no theme uses',
+  'Delete background videos no background uses',
 );
 const READ_PLAYLIST = workspace(
   'read',
@@ -551,10 +549,8 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   CREATE_SONG,
   UPDATE_SONG,
   DELETE_SONG,
-  READ_THEME,
-  CREATE_THEME,
-  UPDATE_THEME,
-  DELETE_THEME,
+  READ_DEFAULT_STYLE,
+  UPDATE_DEFAULT_STYLE,
   READ_BACKGROUND,
   CREATE_BACKGROUND,
   UPDATE_BACKGROUND,
@@ -627,7 +623,7 @@ export const ROLE_DEFINITION_CATALOG: Readonly<
   [SeededRoleName.PLATFORM_ADMIN]: {
     scope: RoleScope.PLATFORM,
     rank: 100,
-    // Every verb named, and nothing inside a workspace: no songs, themes or
+    // Every verb named, and nothing inside a workspace: no songs, styles or
     // playlists, and no roster or invitation writes. A platform account never
     // belongs to a church; its owner and admins run it. What the admin keeps
     // over a workspace is its record — create it naming an owner, rename it,
@@ -770,10 +766,8 @@ export const ROLE_DEFINITION_CATALOG: Readonly<
       CREATE_SONG,
       UPDATE_SONG,
       DELETE_SONG,
-      READ_THEME,
-      CREATE_THEME,
-      UPDATE_THEME,
-      DELETE_THEME,
+      READ_DEFAULT_STYLE,
+      UPDATE_DEFAULT_STYLE,
       READ_BACKGROUND,
       CREATE_BACKGROUND,
       UPDATE_BACKGROUND,
@@ -812,10 +806,8 @@ export const ROLE_DEFINITION_CATALOG: Readonly<
       CREATE_SONG,
       UPDATE_SONG,
       DELETE_SONG,
-      READ_THEME,
-      CREATE_THEME,
-      UPDATE_THEME,
-      DELETE_THEME,
+      READ_DEFAULT_STYLE,
+      UPDATE_DEFAULT_STYLE,
       READ_BACKGROUND,
       CREATE_BACKGROUND,
       UPDATE_BACKGROUND,
@@ -846,10 +838,8 @@ export const ROLE_DEFINITION_CATALOG: Readonly<
       CREATE_SONG,
       UPDATE_SONG,
       DELETE_SONG,
-      READ_THEME,
-      CREATE_THEME,
-      UPDATE_THEME,
-      DELETE_THEME,
+      READ_DEFAULT_STYLE,
+      UPDATE_DEFAULT_STYLE,
       READ_BACKGROUND,
       CREATE_BACKGROUND,
       UPDATE_BACKGROUND,
@@ -867,7 +857,7 @@ export const ROLE_DEFINITION_CATALOG: Readonly<
   [SeededRoleName.WORKSPACE_STAFF]: {
     scope: RoleScope.WORKSPACE,
     rank: 20,
-    // Presents services: reads (and so synchronises) the library, its themes,
+    // Presents services: reads (and so synchronises) the library, its styles,
     // backgrounds, media and playlists, and picks backgrounds live on the
     // laptop; edits nothing.
     description: 'Works here. Reads the workspace, its roster and its library',
@@ -875,7 +865,7 @@ export const ROLE_DEFINITION_CATALOG: Readonly<
       READ_WORKSPACE,
       READ_WORKSPACE_MEMBERSHIP,
       READ_SONG,
-      READ_THEME,
+      READ_DEFAULT_STYLE,
       READ_BACKGROUND,
       READ_MEDIA,
       READ_PLAYLIST,

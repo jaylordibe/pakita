@@ -29,7 +29,6 @@ const SOFT_DELETE_MODELS: ReadonlySet<string> = new Set([
   'User',
   'Workspace',
   'Song',
-  'Theme',
   'Media',
   'Playlist',
 ]);

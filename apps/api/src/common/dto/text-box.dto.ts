@@ -1,14 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEnum, IsInt, Max, Min } from 'class-validator';
-import { SumAtMost } from '../../../common/decorators/sum-at-most.decorator';
-import { ThemeTextVerticalAlign } from '../../../common/enums/theme.enum';
+import { SumAtMost } from '../decorators/sum-at-most.decorator';
+import { ThemeTextVerticalAlign } from '../enums/theme.enum';
 
 /**
- * Where on the screen a theme's text is fitted, in whole percentages of the
+ * Where on the screen a slide's text is fitted, in whole percentages of the
  * screen, and where the text sits inside that box. Always written whole, so
  * the box is checked as one value.
  */
-export class ThemeTextBoxDto {
+export class TextBoxDto {
   /** The box's left edge, from the screen's left. */
   @IsInt()
   @Min(0)

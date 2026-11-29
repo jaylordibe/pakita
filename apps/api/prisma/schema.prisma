@@ -273,14 +273,14 @@ model Workspace {
   description String?
   isActive    Boolean   @default(true) @map("is_active")
 
-  memberships WorkspaceMembership[]
-  invitations WorkspaceInvitation[]
-  syncState   WorkspaceSyncState?
-  songs       Song[]
-  themes      Theme[]
-  backgrounds Background[]
-  media       Media[]
-  playlists   Playlist[]
+  memberships   WorkspaceMembership[]
+  invitations   WorkspaceInvitation[]
+  syncState     WorkspaceSyncState?
+  songs         Song[]
+  defaultStyles DefaultStyle[]
+  backgrounds   Background[]
+  media         Media[]
+  playlists     Playlist[]
 
   @@map("workspaces")
 }
@@ -660,29 +660,26 @@ model Song {
 /// One block of lyrics: a verse, a chorus, a bridge… Its text is split into
 /// slides at blank lines.
 model SongSection {
-  id            String   @id @default(uuid()) @db.Uuid
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
-  songId        String   @map("song_id") @db.Uuid
+  id                String   @id @default(uuid()) @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  songId            String   @map("song_id") @db.Uuid
   /// `SongSectionKind`.
-  kind          String
+  kind              String
   /// What the operator sees, e.g. "Verse 2".
-  label         String
-  lyrics        String
-  /// The theme each slide of the lyrics is drawn with, by slide position (a
-  /// blank line starts a slide): an array of theme ids or nulls; null, or no
-  /// entry, is the song's theme. A theme deleted since stays named and
-  /// laptops fall back. JSON, as a Postgres list cannot hold the nulls.
-  slideThemeIds Json     @default("[]") @map("slide_theme_ids")
-  /// Each slide's own text box and alignment, by slide position: an array of
-  /// `{ textBox, textAlign }` objects or nulls; null, or no entry, follows the
-  /// slide's theme. JSON, like `slideThemeIds`.
-  slideLayouts  Json     @default("[]") @map("slide_layouts")
+  label             String
+  lyrics            String
+  /// How each slide looks where it differs from the workspace's song
+  /// style, by slide position (a blank line starts a slide): objects with
+  /// any of font, textScale, textColor, textAlign, textBox and backgroundId
+  /// (a background or "black"), or nulls; null, or no entry, looks as the
+  /// song style. JSON, as a Postgres list cannot hold the nulls.
+  slideStyles       Json     @default("[]") @map("slide_styles")
   /// Each slide's shortcut key, by slide position: a key (1–9, 0, or a
   /// letter other than B and T) or null for none. A key is on one slide of a
-  /// song at most. JSON, like `slideThemeIds`.
-  slideShortcutKeys Json @default("[]") @map("slide_shortcut_keys")
-  position      Int
+  /// song at most. JSON, like `slideStyles`.
+  slideShortcutKeys Json     @default("[]") @map("slide_shortcut_keys")
+  position          Int
 
   song  Song                  @relation(fields: [songId], references: [id], onDelete: Cascade)
   items SongArrangementItem[]
@@ -832,56 +829,56 @@ model Media {
   @@map("media")
 }
 
-/// How slide text looks on the projector: text colour, font, size, alignment
-/// and the box it is fitted into. What is drawn under it is a Background. A workspace has at most one default theme, used whenever a
-/// presentation names none. The fonts and background gradients are bundled
-/// with the desktop app, so a theme never needs the network.
-model Theme {
-  id                  String    @id @default(uuid()) @db.Uuid
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt @map("updated_at")
-  createdBy           String?   @map("created_by") @db.Uuid
-  updatedBy           String?   @map("updated_by") @db.Uuid
-  deletedAt           DateTime? @map("deleted_at")
-  deletedBy           String?   @map("deleted_by") @db.Uuid
-  workspaceId         String    @map("workspace_id") @db.Uuid
-  name                String
+/// How slides look where they set nothing of their own: one style for songs
+/// and one for Bible passages (`kind`), each a whole look — text colour,
+/// font, size, alignment, the box the text is fitted into, and the
+/// background under it. A workspace with no row of a kind uses the built-in
+/// look (`BUILT_IN_STYLE`). Never deleted; changed in place. The fonts and
+/// gradients are bundled with the desktop app, so a style never needs the
+/// network.
+model DefaultStyle {
+  id                String   @id @default(uuid()) @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdBy         String?  @map("created_by") @db.Uuid
+  updatedBy         String?  @map("updated_by") @db.Uuid
+  workspaceId       String   @map("workspace_id") @db.Uuid
+  /// `DefaultStyleKind`: `song` or `bible`.
+  kind              String
   /// `#rrggbb`.
-  textColor           String    @map("text_color")
+  textColor         String   @map("text_color")
   /// `ThemeFont`.
-  font                String
+  font              String
   /// Text size as a percentage of the standard size (50–200).
-  textScale           Int       @map("text_scale")
+  textScale         Int      @map("text_scale")
   /// `ThemeTextAlign`.
-  textAlign           String    @map("text_align")
+  textAlign         String   @map("text_align")
   /// The box the text is fitted into, in whole percentages of the screen.
-  /// The default is the whole screen less a 5% margin.
-  textBoxLeft         Int       @default(5) @map("text_box_left")
-  textBoxTop          Int       @default(5) @map("text_box_top")
-  textBoxWidth        Int       @default(90) @map("text_box_width")
-  textBoxHeight       Int       @default(90) @map("text_box_height")
+  textBoxLeft       Int      @map("text_box_left")
+  textBoxTop        Int      @map("text_box_top")
+  textBoxWidth      Int      @map("text_box_width")
+  textBoxHeight     Int      @map("text_box_height")
   /// `ThemeTextVerticalAlign`: where the text sits inside the box.
-  textVerticalAlign   String    @default("middle") @map("text_vertical_align")
-  isDefault           Boolean   @default(false) @map("is_default")
-  /// What is drawn under the text when the theme is presented, until the
-  /// operator chooses another background live; null: black.
-  defaultBackgroundId String?   @map("default_background_id") @db.Uuid
+  textVerticalAlign String   @map("text_vertical_align")
+  /// A saved background drawn under the text, until the operator chooses
+  /// another live; null: black.
+  backgroundId      String?  @map("background_id") @db.Uuid
   /// See Song.syncVersion.
-  syncVersion         Int       @map("sync_version")
+  syncVersion       Int      @map("sync_version")
 
-  workspace         Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  defaultBackground Background? @relation(fields: [defaultBackgroundId], references: [id], onDelete: SetNull)
-  playlists         Playlist[]
+  workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  background Background? @relation(fields: [backgroundId], references: [id], onDelete: SetNull)
 
-  @@index([defaultBackgroundId])
+  @@unique([workspaceId, kind])
+  @@index([backgroundId])
   @@index([workspaceId, syncVersion])
-  @@map("themes")
+  @@map("default_styles")
 }
 
 /// Something drawn under the slide text: a solid colour, a bundled gradient,
 /// or a still image or looping video from the workspace's media. Saved once
-/// and chosen anywhere: as a theme's default, or by the operator live.
-/// Synchronised like themes; soft-deleted so the deletion reaches laptops.
+/// and chosen anywhere: by a default style, by a slide, or by the operator
+/// live. Soft-deleted so the deletion reaches laptops.
 model Background {
   id          String    @id @default(uuid()) @db.Uuid
   createdAt   DateTime  @default(now()) @map("created_at")
@@ -904,9 +901,9 @@ model Background {
   /// See Song.syncVersion.
   syncVersion Int       @map("sync_version")
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  media     Media?    @relation(fields: [mediaId], references: [id], onDelete: Restrict)
-  themes    Theme[]
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  media         Media?         @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  defaultStyles DefaultStyle[]
 
   @@index([mediaId])
   @@index([workspaceId, syncVersion])
@@ -926,13 +923,10 @@ model Playlist {
   workspaceId String    @map("workspace_id") @db.Uuid
   name        String
   serviceDate DateTime? @map("service_date") @db.Date
-  /// The theme the playlist is presented with; the workspace default if null.
-  themeId     String?   @map("theme_id") @db.Uuid
   /// See Song.syncVersion.
   syncVersion Int       @map("sync_version")
 
   workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  theme     Theme?         @relation(fields: [themeId], references: [id], onDelete: SetNull)
   items     PlaylistItem[]
 
   @@index([workspaceId, syncVersion])

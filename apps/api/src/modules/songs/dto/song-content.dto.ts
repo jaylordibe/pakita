@@ -17,17 +17,16 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { IsUuidOrNullArray } from '../../../common/decorators/is-uuid-or-null-array.decorator';
 import { SongSectionKind } from '../../../common/enums/song-section-kind.enum';
 import { IsShortcutKeyOrNullArray, normaliseShortcutKey } from './shortcut-key';
-import { IsSlideLayoutOrNullArray, SlideLayoutDto } from './slide-layout.dto';
+import { IsSlideStyleOrNullArray, SlideStyleDto } from './slide-style.dto';
 
 export const MAX_SONG_SECTIONS = 100;
 export const MAX_SONG_ARRANGEMENTS = 20;
 export const MAX_ARRANGEMENT_ITEMS = 200;
 export const MAX_LYRICS_LENGTH = 10_000;
-/** The most slides a section's slide themes can name. */
-export const MAX_SLIDE_THEMES = 200;
+/** The most slides a section's per-slide lists (styles, keys) can name. */
+export const MAX_SECTION_SLIDES = 200;
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -37,7 +36,7 @@ const trim = ({ value }: { value: unknown }): unknown =>
 const normaliseLyrics = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : value;
 
-@ApiExtraModels(SlideLayoutDto)
+@ApiExtraModels(SlideStyleDto)
 export class SongSectionInputDto {
   /**
    * A client-chosen name for this section, unique within the request, that
@@ -67,40 +66,26 @@ export class SongSectionInputDto {
   lyrics!: string;
 
   /**
-   * The theme each slide is drawn with, by slide position: a theme of this
-   * workspace, or null for the song's theme. Omitted: every slide uses the
-   * song's theme. Entries past the last slide are ignored.
+   * How each slide looks where it differs from the workspace's song style,
+   * by slide position: any of a style's settings, or null to look as the
+   * song style. Entries past the last slide are ignored. Omitted on an update:
+   * the section whose id is this section's `key` keeps the styles it has (so
+   * a client that does not know this field never erases them); an empty
+   * array clears them.
    */
   @ApiPropertyOptional({
     type: 'array',
-    items: { type: 'string', format: 'uuid', nullable: true },
-    maxItems: MAX_SLIDE_THEMES,
+    items: { nullable: true, allOf: [{ $ref: getSchemaPath(SlideStyleDto) }] },
+    maxItems: MAX_SECTION_SLIDES,
   })
-  @IsOptional()
-  @ArrayMaxSize(MAX_SLIDE_THEMES)
-  @IsUuidOrNullArray()
-  slideThemeIds?: Array<string | null>;
-
-  /**
-   * Each slide's own text box and alignment, by slide position, or null to
-   * follow its theme. Entries past the last slide are ignored. Omitted on an
-   * update: the section whose id is this section's `key` keeps the layouts
-   * it has (so a client that does not know this field never erases them);
-   * an empty array clears them.
-   */
-  @ApiPropertyOptional({
-    type: 'array',
-    items: { nullable: true, allOf: [{ $ref: getSchemaPath(SlideLayoutDto) }] },
-    maxItems: MAX_SLIDE_THEMES,
-  })
-  // Plain objects: implicit conversion would otherwise turn each layout
-  // into an array (the property is one); the decorator below checks every
-  // entry itself.
+  // Plain objects: implicit conversion would otherwise turn each style into
+  // an array (the property is one); the decorator below checks every entry
+  // itself.
   @Type(() => Object)
   @IsOptional()
-  @ArrayMaxSize(MAX_SLIDE_THEMES)
-  @IsSlideLayoutOrNullArray()
-  slideLayouts?: Array<SlideLayoutDto | null>;
+  @ArrayMaxSize(MAX_SECTION_SLIDES)
+  @IsSlideStyleOrNullArray()
+  slideStyles?: Array<SlideStyleDto | null>;
 
   /**
    * Each slide's shortcut key, by slide position, or null for none: 1–9, 0,
@@ -112,13 +97,13 @@ export class SongSectionInputDto {
   @ApiPropertyOptional({
     type: 'array',
     items: { type: 'string', nullable: true, pattern: '^[0-9AC-SU-Z]$' },
-    maxItems: MAX_SLIDE_THEMES,
+    maxItems: MAX_SECTION_SLIDES,
   })
   @Transform(({ value }: { value: unknown }) =>
     Array.isArray(value) ? value.map(normaliseShortcutKey) : value,
   )
   @IsOptional()
-  @ArrayMaxSize(MAX_SLIDE_THEMES)
+  @ArrayMaxSize(MAX_SECTION_SLIDES)
   @IsShortcutKeyOrNullArray()
   slideShortcutKeys?: Array<string | null>;
 }

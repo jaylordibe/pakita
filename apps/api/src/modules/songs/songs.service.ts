@@ -17,7 +17,11 @@ import {
   SongArrangementInputDto,
   SongSectionInputDto,
 } from './dto/song-content.dto';
-import type { SlideLayoutDto } from './dto/slide-layout.dto';
+import {
+  BLACK_SLIDE_BACKGROUND,
+  type SlideStyleDto,
+  storedSlideStyle,
+} from './dto/slide-style.dto';
 import { SongListQueryDto } from './dto/song-list-query.dto';
 import type { SongWithContent } from './dto/song-response.dto';
 import { UpdateSongDto } from './dto/update-song.dto';
@@ -53,7 +57,7 @@ export class SongsService {
   ): Promise<SongWithContent> {
     const arrangements = resolveArrangements(dto.sections, dto.arrangements);
     assertShortcutKeysUnique(dto.sections, []);
-    await this.assertSlideThemesValid(workspaceId, dto.sections);
+    await this.assertSlideBackgroundsValid(workspaceId, dto.sections);
     const songId = await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
@@ -156,7 +160,7 @@ export class SongsService {
       : undefined;
     if (dto.sections) {
       assertShortcutKeysUnique(dto.sections, existing.sections);
-      await this.assertSlideThemesValid(
+      await this.assertSlideBackgroundsValid(
         workspaceId,
         dto.sections,
         existing.sections,
@@ -233,9 +237,10 @@ export class SongsService {
         kind: section.kind as SongSectionKind,
         label: section.label,
         lyrics: section.lyrics,
-        // A layout and a shortcut key belong to the slide, not the church:
-        // they go along. Themes are this church's own, so slide themes do not.
-        slideLayouts: storedSlideLayouts(section),
+        // A style and a shortcut key belong to the slide, not the church:
+        // they go along. Backgrounds are this church's own, so a slide's
+        // background does not.
+        slideStyles: storedSlideStyles(section).map(withoutBackground),
         slideShortcutKeys: storedShortcutKeys(section),
       }));
     const arrangements = [...source.arrangements]
@@ -298,48 +303,48 @@ export class SongsService {
     });
   }
 
-  // Every slide theme is a theme of this workspace, never another's. A theme
-  // the song already names may have been deleted since: it stays (laptops
-  // fall back to the song's theme), as a playlist keeps a deleted song.
-  private async assertSlideThemesValid(
+  // Every slide background is a background of this workspace (or black),
+  // never another's. One the song already names may have been deleted since:
+  // it stays (laptops draw that slide on black).
+  private async assertSlideBackgroundsValid(
     workspaceId: string,
     sections: readonly SongSectionInputDto[],
     heldSections: readonly SongSection[] = [],
   ): Promise<void> {
+    const backgroundsOf = (styles: ReadonlyArray<SlideStyleDto | null>) =>
+      styles.flatMap((style) =>
+        style?.backgroundId &&
+        style.backgroundId.toLowerCase() !== BLACK_SLIDE_BACKGROUND
+          ? [style.backgroundId.toLowerCase()]
+          : [],
+      );
     const held = new Set(
       heldSections.flatMap((section) =>
-        Array.isArray(section.slideThemeIds)
-          ? (section.slideThemeIds as Array<string | null>)
-          : [],
+        backgroundsOf(storedSlideStyles(section)),
       ),
     );
     const named = [
       ...new Set(
-        sections.flatMap((section) =>
-          (section.slideThemeIds ?? []).filter(
-            (themeId): themeId is string => themeId !== null,
-          ),
-        ),
+        sections.flatMap((section) => backgroundsOf(section.slideStyles ?? [])),
       ),
-    ];
+    ].filter((backgroundId) => !held.has(backgroundId));
     if (named.length === 0) return;
     const live = new Set(
       (
-        await this.prisma.scoped.theme.findMany({
+        await this.prisma.scoped.background.findMany({
           where: { workspaceId, id: { in: named } },
           select: { id: true },
         })
-      ).map((theme) => theme.id),
+      ).map((background) => background.id),
     );
     const problems = sections.flatMap((section, index) =>
-      (section.slideThemeIds ?? []).some(
-        (themeId) =>
-          themeId !== null && !live.has(themeId) && !held.has(themeId),
+      backgroundsOf(section.slideStyles ?? []).some(
+        (backgroundId) => !live.has(backgroundId) && !held.has(backgroundId),
       )
         ? [
             {
-              field: `sections[${index}].slideThemeIds`,
-              constraints: ['no such theme in this workspace'],
+              field: `sections[${index}].slideStyles`,
+              constraints: ['no such background in this workspace'],
             },
           ]
         : [],
@@ -437,7 +442,7 @@ export function resolveArrangements(
 
 /**
  * Writes a song's sections and arrangements. `heldSections` are the ones
- * being replaced: a section that omits `slideLayouts` or `slideShortcutKeys`
+ * being replaced: a section that omits `slideStyles` or `slideShortcutKeys`
  * keeps those of the held section whose id is its key, so a client that does
  * not know the field never erases them.
  */
@@ -459,11 +464,10 @@ async function writeContent(
       kind: section.kind,
       label: section.label,
       lyrics: section.lyrics,
-      slideThemeIds: withoutTrailingGaps(section.slideThemeIds ?? []),
-      slideLayouts: (section.slideLayouts === undefined
-        ? storedSlideLayouts(heldById.get(section.key))
+      slideStyles: (section.slideStyles === undefined
+        ? storedSlideStyles(heldById.get(section.key))
         : withoutTrailingGaps(
-            section.slideLayouts.map(slideLayoutOrNull),
+            section.slideStyles.map(storedSlideStyle),
           )) as unknown as Prisma.InputJsonValue,
       slideShortcutKeys: withoutTrailingGaps(shortcutKeysOf(section, heldById)),
       position,
@@ -509,31 +513,21 @@ function withoutTrailingGaps<T>(
   return kept;
 }
 
-/** A validated layout, stored with exactly its own fields. */
-function slideLayoutOrNull(
-  layout: SlideLayoutDto | null,
-): SlideLayoutDto | null {
-  if (layout === null) return null;
-  const { textBox, textAlign } = layout;
-  return {
-    textBox: {
-      left: textBox.left,
-      top: textBox.top,
-      width: textBox.width,
-      height: textBox.height,
-      verticalAlign: textBox.verticalAlign,
-    },
-    textAlign,
-  };
+/** A stored section's styles; none for a section that is not there. */
+function storedSlideStyles(
+  section: SongSection | undefined,
+): Array<SlideStyleDto | null> {
+  return section && Array.isArray(section.slideStyles)
+    ? (section.slideStyles as unknown as Array<SlideStyleDto | null>)
+    : [];
 }
 
-/** A stored section's layouts; none for a section that is not there. */
-function storedSlideLayouts(
-  section: SongSection | undefined,
-): Array<SlideLayoutDto | null> {
-  return section && Array.isArray(section.slideLayouts)
-    ? (section.slideLayouts as unknown as Array<SlideLayoutDto | null>)
-    : [];
+/** A style without its background (another church's), or null if empty. */
+function withoutBackground(style: SlideStyleDto | null): SlideStyleDto | null {
+  if (!style) return null;
+  const rest = { ...style };
+  delete rest.backgroundId;
+  return Object.keys(rest).length > 0 ? rest : null;
 }
 
 /** A stored section's shortcut keys; none for a section that is not there. */

@@ -4,7 +4,7 @@ import type { Media } from '@prisma/client';
 import { MediaKind } from '../../../common/enums/media-kind.enum';
 
 /**
- * A theme background: a looping video or a still image. Carries no URL: a laptop asks for one
+ * A background's media: a looping video or a still image. Carries no URL: a laptop asks for one
  * (`GET …/media/:id/download`) when it downloads the bytes.
  */
 export class MediaResponseDto {

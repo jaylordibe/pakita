@@ -20,7 +20,7 @@ import { RecordingStorageAdapter } from './setup/recording-storage';
 import { createTestApp } from './setup/test-app';
 
 // Background videos: an upload straight to storage, checked and added, then
-// synchronised to laptops and shown by themes. `.env.test` sets the
+// synchronised to laptops and shown by backgrounds. `.env.test` sets the
 // workspace quota to 4096 bytes.
 
 interface ErrorBody {

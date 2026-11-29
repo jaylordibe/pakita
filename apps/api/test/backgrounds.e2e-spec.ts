@@ -13,8 +13,9 @@ import {
 } from './setup/rbac';
 import { createTestApp } from './setup/test-app';
 
-// Saved backgrounds (a colour, a gradient, an image or a video), a theme's
-// default background, and a song section's slide themes.
+// Saved backgrounds (a colour, a gradient, an image or a video), and a song
+// section's slide styles and shortcut keys. A default style's background is
+// covered with default styles.
 
 interface ErrorBody {
   errorCode: string;
@@ -29,26 +30,6 @@ interface BackgroundBody {
   mediaId: string | null;
   syncVersion: number;
 }
-interface ThemeBody {
-  id: string;
-  defaultBackgroundId: string | null;
-  background: string;
-  backgroundColor: string;
-  backgroundMediaId: string | null;
-  syncVersion: number;
-}
-interface SongBody {
-  id: string;
-  sections: Array<{ id: string; slideThemeIds: Array<string | null> }>;
-}
-
-const THEME = {
-  name: 'Sunday',
-  textColor: '#ffffff',
-  font: 'serif',
-  textScale: 100,
-  textAlign: 'center',
-};
 const DUSK = {
   name: 'Dusk',
   kind: 'gradient',
@@ -57,13 +38,12 @@ const DUSK = {
 };
 const NAVY = { name: 'Navy', kind: 'solid', color: '#102030' };
 
-describe('Backgrounds and slide themes (e2e)', () => {
+describe('Backgrounds and slide styles (e2e)', () => {
   let app: INestApplication<App>;
   let owner: SeededUser;
   let staff: SeededUser;
   let stranger: SeededUser;
   let workspace: SeededWorkspace;
-  let otherWorkspace: SeededWorkspace;
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -76,11 +56,8 @@ describe('Backgrounds and slide themes (e2e)', () => {
     staff = await createRegularUser(app, 'staff@example.com');
     stranger = await createRegularUser(app, 'stranger@example.com');
     workspace = await createWorkspaceWithOwner(app, owner.id, 'main-branch');
-    otherWorkspace = await createWorkspaceWithOwner(
-      app,
-      stranger.id,
-      'other-branch',
-    );
+    // A church of their own: what a stranger to this one usually has.
+    await createWorkspaceWithOwner(app, stranger.id, 'other-branch');
     await addMembership(
       app,
       workspace.id,
@@ -193,206 +170,12 @@ describe('Backgrounds and slide themes (e2e)', () => {
         .get(url(`backgrounds/${navy.id}`))
         .expect(404);
       await as(stranger).get(url('backgrounds')).expect(404);
-      // Creating is refused outright (403), as for themes.
+      // Creating is refused outright (403).
       await as(stranger).post(url('backgrounds'), NAVY).expect(403);
     });
   });
 
-  describe('a theme’s default background', () => {
-    it('shows it, and still tells older laptops the background it means', async () => {
-      const dusk = await createBackground(DUSK);
-      const theme = (
-        await as(owner)
-          .post(url('themes'), { ...THEME, defaultBackgroundId: dusk.id })
-          .expect(201)
-      ).body as ThemeBody;
-      expect(theme).toMatchObject({
-        defaultBackgroundId: dusk.id,
-        background: 'dusk',
-        backgroundColor: '#000000',
-        backgroundMediaId: null,
-      });
-
-      const navy = await createBackground(NAVY);
-      const moved = (
-        await as(owner)
-          .patch(url(`themes/${theme.id}`), { defaultBackgroundId: navy.id })
-          .expect(200)
-      ).body as ThemeBody;
-      expect(moved).toMatchObject({
-        background: 'solid',
-        backgroundColor: '#102030',
-      });
-
-      const black = (
-        await as(owner)
-          .patch(url(`themes/${theme.id}`), { defaultBackgroundId: null })
-          .expect(200)
-      ).body as ThemeBody;
-      expect(black).toMatchObject({
-        defaultBackgroundId: null,
-        background: 'solid',
-        backgroundColor: '#000000',
-      });
-    });
-
-    it('refuses another workspace’s background, and the old background fields', async () => {
-      const theirs = await createBackground(NAVY, stranger, otherWorkspace.id);
-      const refused = await as(owner)
-        .post(url('themes'), { ...THEME, defaultBackgroundId: theirs.id })
-        .expect(404);
-      expect((refused.body as ErrorBody).errorCode).toBe('RESOURCE_NOT_FOUND');
-      await as(owner)
-        .post(url('themes'), {
-          ...THEME,
-          background: 'dusk',
-          backgroundColor: '#000000',
-        })
-        .expect(400);
-    });
-
-    it('falls back to black when its background is deleted, and tells laptops', async () => {
-      const dusk = await createBackground(DUSK);
-      const theme = (
-        await as(owner)
-          .post(url('themes'), { ...THEME, defaultBackgroundId: dusk.id })
-          .expect(201)
-      ).body as ThemeBody;
-      await as(owner)
-        .delete(url(`backgrounds/${dusk.id}`))
-        .expect(204);
-      const reloaded = (
-        await as(owner)
-          .get(url(`themes/${theme.id}`))
-          .expect(200)
-      ).body as ThemeBody;
-      expect(reloaded.defaultBackgroundId).toBeNull();
-      expect(reloaded.syncVersion).toBeGreaterThan(theme.syncVersion);
-
-      const sync = (
-        await as(staff).get(url('sync/changes?cursor=0')).expect(200)
-      ).body as {
-        backgrounds: Array<{ id: string; isDeleted: boolean }>;
-        themes: Array<{ id: string; theme: ThemeBody | null }>;
-      };
-      expect(sync.backgrounds).toEqual([
-        expect.objectContaining({ id: dusk.id, isDeleted: true }),
-      ]);
-      expect(sync.themes).toEqual([
-        expect.objectContaining({
-          id: theme.id,
-          theme: expect.objectContaining({
-            defaultBackgroundId: null,
-          }) as unknown,
-        }),
-      ]);
-    });
-  });
-
-  describe('slide themes', () => {
-    async function createTheme(name = 'Lower third'): Promise<string> {
-      return (
-        (
-          await as(owner)
-            .post(url('themes'), { ...THEME, name })
-            .expect(201)
-        ).body as { id: string }
-      ).id;
-    }
-    const song = (slideThemeIds?: Array<string | null>) => ({
-      title: 'Morning',
-      sections: [
-        {
-          key: 'v1',
-          kind: 'verse',
-          label: 'Verse 1',
-          lyrics: 'One\n\nTwo\n\nThree',
-          ...(slideThemeIds && { slideThemeIds }),
-        },
-      ],
-    });
-
-    it('names a theme per slide, by position, dropping trailing gaps', async () => {
-      const lower = await createTheme();
-      const saved = (
-        await as(owner)
-          .post(url('songs'), song([null, lower, null]))
-          .expect(201)
-      ).body as SongBody;
-      expect(saved.sections[0]?.slideThemeIds).toEqual([null, lower]);
-
-      const plain = (await as(owner).post(url('songs'), song()).expect(201))
-        .body as SongBody;
-      expect(plain.sections[0]?.slideThemeIds).toEqual([]);
-    });
-
-    it('refuses another workspace’s theme and anything not a theme id', async () => {
-      const theirs = (
-        (
-          await as(stranger)
-            .post(url('themes', otherWorkspace.id), THEME)
-            .expect(201)
-        ).body as { id: string }
-      ).id;
-      for (const slideThemeIds of [[theirs], ['not-a-uuid'], [1]]) {
-        const response = await as(owner)
-          .post(url('songs'), song(slideThemeIds as Array<string | null>))
-          .expect(400);
-        expect((response.body as ErrorBody).errorCode).toBe(
-          'VALIDATION_FAILED',
-        );
-      }
-    });
-
-    it('keeps a slide theme deleted since, so the song can still be saved', async () => {
-      const lower = await createTheme();
-      const saved = (
-        await as(owner)
-          .post(url('songs'), song([lower]))
-          .expect(201)
-      ).body as SongBody;
-      await as(owner)
-        .delete(url(`themes/${lower}`))
-        .expect(204);
-      const updated = (
-        await as(owner)
-          .patch(url(`songs/${saved.id}`), {
-            ...song([lower]),
-            title: 'Morning, edited',
-          })
-          .expect(200)
-      ).body as SongBody;
-      expect(updated.sections[0]?.slideThemeIds).toEqual([lower]);
-      // A deleted theme is never newly named.
-      await as(owner)
-        .post(url('songs'), song([lower]))
-        .expect(400);
-    });
-
-    it('leaves the slide themes behind when a song is copied to another church', async () => {
-      // Before the owner's first request: their grants are cached then.
-      const second = await createWorkspaceWithOwner(
-        app,
-        owner.id,
-        'second-branch',
-      );
-      const lower = await createTheme();
-      const saved = (
-        await as(owner)
-          .post(url('songs'), song([lower]))
-          .expect(201)
-      ).body as SongBody;
-      const copy = (
-        await as(owner)
-          .post(url(`songs/${saved.id}/copy`), {
-            targetWorkspaceId: second.id,
-          })
-          .expect(201)
-      ).body as SongBody;
-      expect(copy.sections[0]?.slideThemeIds).toEqual([]);
-    });
-  });
-  describe('slide layouts', () => {
+  describe('slide styles', () => {
     const LOWER_THIRD = {
       textBox: {
         left: 5,
@@ -403,11 +186,11 @@ describe('Backgrounds and slide themes (e2e)', () => {
       },
       textAlign: 'left',
     };
-    interface LayoutSongBody {
+    interface StyleSongBody {
       id: string;
-      sections: Array<{ id: string; slideLayouts: unknown[] }>;
+      sections: Array<{ id: string; slideStyles: unknown[] }>;
     }
-    const song = (slideLayouts?: unknown[], key = 'v1') => ({
+    const song = (slideStyles?: unknown[], key = 'v1') => ({
       title: 'Evening',
       sections: [
         {
@@ -415,37 +198,85 @@ describe('Backgrounds and slide themes (e2e)', () => {
           kind: 'verse',
           label: 'Verse 1',
           lyrics: 'One\n\nTwo\n\nThree',
-          ...(slideLayouts && { slideLayouts }),
+          ...(slideStyles && { slideStyles }),
         },
       ],
     });
+    const createBackground = async () =>
+      (
+        (await as(owner).post(url('backgrounds'), NAVY).expect(201)).body as {
+          id: string;
+        }
+      ).id;
 
-    it('sets a slide its own text box and alignment, by position', async () => {
+    it('styles a slide where it differs from the song style, by position', async () => {
+      const navy = await createBackground();
       const saved = (
         await as(owner)
-          .post(url('songs'), song([null, LOWER_THIRD, null]))
+          .post(
+            url('songs'),
+            song([
+              null,
+              LOWER_THIRD,
+              {
+                font: 'serif',
+                textScale: 150,
+                textColor: '#FFCC00',
+                backgroundId: navy,
+              },
+            ]),
+          )
           .expect(201)
-      ).body as LayoutSongBody;
-      expect(saved.sections[0]?.slideLayouts).toEqual([null, LOWER_THIRD]);
-
+      ).body as StyleSongBody;
+      expect(saved.sections[0]?.slideStyles).toEqual([
+        null,
+        LOWER_THIRD,
+        {
+          font: 'serif',
+          textScale: 150,
+          textColor: '#ffcc00',
+          backgroundId: navy,
+        },
+      ]);
       const plain = (await as(owner).post(url('songs'), song()).expect(201))
-        .body as LayoutSongBody;
-      expect(plain.sections[0]?.slideLayouts).toEqual([]);
+        .body as StyleSongBody;
+      expect(plain.sections[0]?.slideStyles).toEqual([]);
+      // Black, whatever the song style's; and a style that sets nothing is none.
+      const black = (
+        await as(owner)
+          .post(url('songs'), song([{ backgroundId: 'black' }, {}]))
+          .expect(201)
+      ).body as StyleSongBody;
+      expect(black.sections[0]?.slideStyles).toEqual([
+        { backgroundId: 'black' },
+      ]);
     });
 
-    it('refuses a layout a theme’s text box would not allow', async () => {
+    it('refuses a style a default style would not allow, or another church’s background', async () => {
       const box = LOWER_THIRD.textBox;
-      for (const layout of [
-        { ...LOWER_THIRD, textBox: { ...box, left: 95 } },
-        { ...LOWER_THIRD, textBox: { ...box, left: 50, width: 60 } },
-        { ...LOWER_THIRD, textBox: { ...box, verticalAlign: 'sideways' } },
-        { ...LOWER_THIRD, textAlign: 'justify' },
-        { ...LOWER_THIRD, textColor: '#ff0000' },
-        { textAlign: 'left' },
+      const theirs = await createWorkspaceWithOwner(app, owner.id, 'theirs');
+      const foreign = (
+        (
+          await as(owner)
+            .post(`/api/workspaces/${theirs.id}/backgrounds`, NAVY)
+            .expect(201)
+        ).body as { id: string }
+      ).id;
+      for (const style of [
+        { textBox: { ...box, left: 95 } },
+        { textBox: { ...box, left: 50, width: 60 } },
+        { textAlign: 'justify' },
+        { font: 'comic' },
+        { textScale: 300 },
+        { textScale: 1.5 },
+        { textColor: 'red' },
+        { backgroundId: 'navy' },
+        { backgroundId: foreign },
+        { opacity: 1 },
         'lower third',
       ]) {
         const response = await as(owner)
-          .post(url('songs'), song([layout]))
+          .post(url('songs'), song([style]))
           .expect(400);
         expect((response.body as ErrorBody).errorCode).toBe(
           'VALIDATION_FAILED',
@@ -453,50 +284,58 @@ describe('Backgrounds and slide themes (e2e)', () => {
       }
     });
 
-    it('keeps the layouts when an update leaves them out, and clears them on request', async () => {
+    it('keeps the styles when an update leaves them out, and clears them on request', async () => {
       const saved = (
         await as(owner)
           .post(url('songs'), song([LOWER_THIRD]))
           .expect(201)
-      ).body as LayoutSongBody;
+      ).body as StyleSongBody;
       const sectionId = saved.sections[0]!.id;
       // A client that does not know the field sends the section without it.
       const kept = (
         await as(owner)
           .patch(url(`songs/${saved.id}`), song(undefined, sectionId))
           .expect(200)
-      ).body as LayoutSongBody;
-      expect(kept.sections[0]?.slideLayouts).toEqual([LOWER_THIRD]);
+      ).body as StyleSongBody;
+      expect(kept.sections[0]?.slideStyles).toEqual([LOWER_THIRD]);
 
       const cleared = (
         await as(owner)
           .patch(url(`songs/${saved.id}`), song([], kept.sections[0]!.id))
           .expect(200)
-      ).body as LayoutSongBody;
-      expect(cleared.sections[0]?.slideLayouts).toEqual([]);
+      ).body as StyleSongBody;
+      expect(cleared.sections[0]?.slideStyles).toEqual([]);
     });
 
-    it('takes the layouts along when a song is copied to another church', async () => {
+    it('takes the styles along when a song is copied, but not this church’s backgrounds', async () => {
       const second = await createWorkspaceWithOwner(
         app,
         owner.id,
         'third-branch',
       );
+      const navy = await createBackground();
       const saved = (
         await as(owner)
-          .post(url('songs'), song([LOWER_THIRD]))
+          .post(
+            url('songs'),
+            song([
+              { ...LOWER_THIRD, backgroundId: navy },
+              { backgroundId: navy },
+            ]),
+          )
           .expect(201)
-      ).body as LayoutSongBody;
+      ).body as StyleSongBody;
       const copy = (
         await as(owner)
           .post(url(`songs/${saved.id}/copy`), {
             targetWorkspaceId: second.id,
           })
           .expect(201)
-      ).body as LayoutSongBody;
-      expect(copy.sections[0]?.slideLayouts).toEqual([LOWER_THIRD]);
+      ).body as StyleSongBody;
+      expect(copy.sections[0]?.slideStyles).toEqual([LOWER_THIRD]);
     });
   });
+
   describe('slide shortcut keys', () => {
     interface KeySongBody {
       id: string;

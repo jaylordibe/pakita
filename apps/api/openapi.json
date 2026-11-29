@@ -4942,12 +4942,70 @@
         ]
       }
     },
-    "/api/workspaces/{workspaceId}/themes": {
-      "post": {
-        "operationId": "ThemesController_create",
+    "/api/workspaces/{workspaceId}/default-styles/{kind}": {
+      "get": {
+        "operationId": "DefaultStylesController_findByKind",
         "parameters": [
           {
             "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultStyleResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `read` on `DefaultStyle`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Default styles"
+        ]
+      },
+      "put": {
+        "operationId": "DefaultStylesController_update",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
             "required": true,
             "in": "path",
             "schema": {
@@ -4960,227 +5018,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateThemeDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThemeResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, invalid, expired, or revoked access token"
-          },
-          "403": {
-            "description": "Authenticated, but no permission grants `create` on `Theme`"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Themes"
-        ]
-      },
-      "get": {
-        "operationId": "ThemesController_findPaginated",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "perPage",
-            "required": false,
-            "in": "query",
-            "description": "Values above 100 are clamped to 100.",
-            "schema": {
-              "minimum": 1,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "maxLength": 100,
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "maxLength": 64,
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/ThemeResponseDto"
-                      }
-                    },
-                    "meta": {
-                      "$ref": "#/components/schemas/PaginationMeta"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "meta"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, invalid, expired, or revoked access token"
-          },
-          "403": {
-            "description": "Authenticated, but no permission grants `read` on `Theme`"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Themes"
-        ]
-      }
-    },
-    "/api/workspaces/{workspaceId}/themes/{themeId}": {
-      "get": {
-        "operationId": "ThemesController_findById",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "themeId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThemeResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, invalid, expired, or revoked access token"
-          },
-          "403": {
-            "description": "Authenticated, but no permission grants `read` on `Theme`"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Themes"
-        ]
-      },
-      "patch": {
-        "operationId": "ThemesController_update",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "themeId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateThemeDto"
+                "$ref": "#/components/schemas/UpdateDefaultStyleDto"
               }
             }
           }
@@ -5191,7 +5029,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ThemeResponseDto"
+                  "$ref": "#/components/schemas/DefaultStyleResponseDto"
                 }
               }
             }
@@ -5200,7 +5038,7 @@
             "description": "Missing, invalid, expired, or revoked access token"
           },
           "403": {
-            "description": "Authenticated, but no permission grants `update` on `Theme`"
+            "description": "Authenticated, but no permission grants `update` on `DefaultStyle`"
           }
         },
         "security": [
@@ -5211,51 +5049,9 @@
             "bearer": []
           }
         ],
+        "summary": "Replaces the style whole (the first write stores the built-in's).",
         "tags": [
-          "Themes"
-        ]
-      },
-      "delete": {
-        "operationId": "ThemesController_remove",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "themeId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "401": {
-            "description": "Missing, invalid, expired, or revoked access token"
-          },
-          "403": {
-            "description": "Authenticated, but no permission grants `delete` on `Theme`"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Themes"
+          "Default styles"
         ]
       }
     },
@@ -8638,6 +8434,15 @@
           "minimumDesktopVersion"
         ]
       },
+      "ThemeFont": {
+        "type": "string",
+        "enum": [
+          "sans",
+          "serif",
+          "rounded",
+          "condensed"
+        ]
+      },
       "ThemeTextAlign": {
         "type": "string",
         "enum": [
@@ -8653,7 +8458,7 @@
           "bottom"
         ]
       },
-      "ThemeTextBoxDto": {
+      "TextBoxDto": {
         "type": "object",
         "properties": {
           "verticalAlign": {
@@ -8696,9 +8501,16 @@
           "height"
         ]
       },
-      "SlideLayoutDto": {
+      "SlideStyleDto": {
         "type": "object",
         "properties": {
+          "font": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeFont"
+              }
+            ]
+          },
           "textAlign": {
             "allOf": [
               {
@@ -8706,35 +8518,42 @@
               }
             ]
           },
+          "backgroundId": {
+            "type": "string",
+            "description": "What is drawn under the slide's text while it is on screen: a saved\nbackground of this workspace, or `black`. The operator's live choice\nstill wins.",
+            "example": "black"
+          },
+          "textScale": {
+            "type": "number",
+            "description": "Text size as a percentage of the standard size.",
+            "minimum": 50,
+            "maximum": 200
+          },
+          "textColor": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
           "textBox": {
-            "$ref": "#/components/schemas/ThemeTextBoxDto"
+            "description": "Where the text is fitted, and where it sits in that box.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TextBoxDto"
+              }
+            ]
           }
-        },
-        "required": [
-          "textAlign",
-          "textBox"
-        ]
+        }
       },
       "SongSectionResponseDto": {
         "type": "object",
         "properties": {
-          "slideThemeIds": {
+          "slideStyles": {
             "type": "array",
-            "description": "The theme each slide of `lyrics` is drawn with, by slide position (a\nblank line starts a slide); null, or no entry: the song's theme. A theme\ndeleted since may still be named: draw that slide with the song's theme.",
-            "items": {
-              "type": "string",
-              "format": "uuid",
-              "nullable": true
-            }
-          },
-          "slideLayouts": {
-            "type": "array",
-            "description": "Each slide's own text box and alignment, by slide position; null, or no\nentry: the slide follows its theme's.",
+            "description": "How each slide of `lyrics` looks where it differs from the workspace's\nsong style, by slide position (a blank line starts a slide); null, or\nno entry: as the song style. A background deleted since may still be\nnamed: draw that slide on black.",
             "items": {
               "nullable": true,
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/SlideLayoutDto"
+                  "$ref": "#/components/schemas/SlideStyleDto"
                 }
               ]
             }
@@ -8772,8 +8591,7 @@
           }
         },
         "required": [
-          "slideThemeIds",
-          "slideLayouts",
+          "slideStyles",
           "slideShortcutKeys",
           "id",
           "kind",
@@ -8900,56 +8718,22 @@
           "song"
         ]
       },
-      "ThemeBackground": {
+      "DefaultStyleKind": {
         "type": "string",
         "enum": [
-          "solid",
-          "dusk",
-          "dawn",
-          "ocean",
-          "forest",
-          "slate"
-        ],
-        "description": "Deprecated (API level 12): the default background as desktops before\n0.3.0 read it. Computed from `defaultBackgroundId`, never stored."
-      },
-      "ThemeFont": {
-        "type": "string",
-        "enum": [
-          "sans",
-          "serif",
-          "rounded",
-          "condensed"
+          "song",
+          "bible"
         ]
       },
-      "ThemeResponseDto": {
+      "DefaultStyleResponseDto": {
         "type": "object",
         "properties": {
-          "defaultBackgroundId": {
-            "type": "string",
-            "nullable": true,
-            "description": "A saved background drawn under the text when the theme is presented,\nuntil the operator chooses another live; null: black.",
-            "format": "uuid"
-          },
-          "background": {
-            "description": "Deprecated (API level 12): the default background as desktops before\n0.3.0 read it. Computed from `defaultBackgroundId`, never stored.",
-            "deprecated": true,
+          "kind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ThemeBackground"
+                "$ref": "#/components/schemas/DefaultStyleKind"
               }
             ]
-          },
-          "backgroundColor": {
-            "type": "string",
-            "description": "Deprecated (API level 12): see `background`.",
-            "deprecated": true
-          },
-          "backgroundMediaId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Deprecated (API level 12): see `background`.",
-            "format": "uuid",
-            "deprecated": true
           },
           "font": {
             "allOf": [
@@ -8965,13 +8749,16 @@
               }
             ]
           },
-          "id": {
-            "type": "string"
+          "textBox": {
+            "$ref": "#/components/schemas/TextBoxDto"
+          },
+          "backgroundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "A saved background drawn under the text; null: black.",
+            "format": "uuid"
           },
           "workspaceId": {
-            "type": "string"
-          },
-          "name": {
             "type": "string"
           },
           "textColor": {
@@ -8980,72 +8767,36 @@
           "textScale": {
             "type": "number"
           },
-          "textBox": {
-            "$ref": "#/components/schemas/ThemeTextBoxDto"
-          },
-          "isDefault": {
-            "type": "boolean"
-          },
           "syncVersion": {
             "type": "number",
-            "description": "The workspace sync version of the theme's latest change."
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string"
+            "description": "The workspace sync version of the style's latest change; 0 for the\nbuilt-in look, which the workspace has never changed."
           }
         },
         "required": [
-          "defaultBackgroundId",
-          "background",
-          "backgroundColor",
-          "backgroundMediaId",
+          "kind",
           "font",
           "textAlign",
-          "id",
+          "textBox",
+          "backgroundId",
           "workspaceId",
-          "name",
           "textColor",
           "textScale",
-          "textBox",
-          "isDefault",
-          "syncVersion",
-          "createdAt",
-          "updatedAt"
+          "syncVersion"
         ]
       },
-      "SyncedThemeDto": {
+      "SyncedDefaultStyleDto": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
-          },
           "syncVersion": {
             "type": "number"
           },
-          "isDeleted": {
-            "type": "boolean",
-            "description": "A deletion: remove the theme locally. `theme` is then null."
-          },
-          "theme": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeResponseDto"
-              }
-            ]
+          "defaultStyle": {
+            "$ref": "#/components/schemas/DefaultStyleResponseDto"
           }
         },
         "required": [
-          "id",
           "syncVersion",
-          "isDeleted",
-          "theme"
+          "defaultStyle"
         ]
       },
       "BackgroundKind": {
@@ -9055,6 +8806,17 @@
           "gradient",
           "image",
           "video"
+        ]
+      },
+      "ThemeBackground": {
+        "type": "string",
+        "enum": [
+          "solid",
+          "dusk",
+          "dawn",
+          "ocean",
+          "forest",
+          "slate"
         ]
       },
       "BackgroundResponseDto": {
@@ -9436,10 +9198,6 @@
             "nullable": true,
             "description": "`YYYY-MM-DD`, or null."
           },
-          "themeId": {
-            "type": "string",
-            "nullable": true
-          },
           "syncVersion": {
             "type": "number",
             "description": "The workspace sync version of the playlist's latest change."
@@ -9464,7 +9222,6 @@
           "workspaceId",
           "name",
           "serviceDate",
-          "themeId",
           "syncVersion",
           "createdAt",
           "updatedAt",
@@ -9523,14 +9280,14 @@
               "$ref": "#/components/schemas/SyncedSongDto"
             }
           },
-          "themes": {
+          "defaultStyles": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SyncedThemeDto"
+              "$ref": "#/components/schemas/SyncedDefaultStyleDto"
             }
           },
           "backgrounds": {
-            "description": "Saved backgrounds. A theme names its default by `defaultBackgroundId`.",
+            "description": "Saved backgrounds. A default style names one by `backgroundId`, a slide\nby its style's `backgroundId`.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SyncedBackgroundDto"
@@ -9556,7 +9313,7 @@
           "nextCursor",
           "hasMore",
           "songs",
-          "themes",
+          "defaultStyles",
           "backgrounds",
           "media",
           "playlists"
@@ -9565,24 +9322,14 @@
       "SongSectionInputDto": {
         "type": "object",
         "properties": {
-          "slideThemeIds": {
+          "slideStyles": {
             "type": "array",
-            "description": "The theme each slide is drawn with, by slide position: a theme of this\nworkspace, or null for the song's theme. Omitted: every slide uses the\nsong's theme. Entries past the last slide are ignored.",
-            "items": {
-              "type": "string",
-              "format": "uuid",
-              "nullable": true
-            },
-            "maxItems": 200
-          },
-          "slideLayouts": {
-            "type": "array",
-            "description": "Each slide's own text box and alignment, by slide position, or null to\nfollow its theme. Entries past the last slide are ignored. Omitted on an\nupdate: the section whose id is this section's `key` keeps the layouts\nit has (so a client that does not know this field never erases them);\nan empty array clears them.",
+            "description": "How each slide looks where it differs from the workspace's song style,\nby slide position: any of a style's settings, or null to look as the\nsong style. Entries past the last slide are ignored. Omitted on an update:\nthe section whose id is this section's `key` keeps the styles it has (so\na client that does not know this field never erases them); an empty\narray clears them.",
             "items": {
               "nullable": true,
               "allOf": [
                 {
-                  "$ref": "#/components/schemas/SlideLayoutDto"
+                  "$ref": "#/components/schemas/SlideStyleDto"
                 }
               ]
             },
@@ -9740,7 +9487,7 @@
           "targetWorkspaceId"
         ]
       },
-      "CreateThemeDto": {
+      "UpdateDefaultStyleDto": {
         "type": "object",
         "properties": {
           "font": {
@@ -9757,29 +9504,11 @@
               }
             ]
           },
-          "textBox": {
-            "description": "Where the text is fitted on the screen. Omitted: the whole screen less a\n5% margin, with the text in the middle.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeTextBoxDto"
-              }
-            ]
-          },
-          "defaultBackgroundId": {
+          "backgroundId": {
             "type": "string",
             "nullable": true,
-            "description": "A saved background of this workspace, drawn under the text when the\ntheme is presented (the operator can choose another live). `null` (or\nomitted): black.",
+            "description": "A saved background of this workspace, drawn under the text (the operator\ncan choose another live); `null`: black.",
             "format": "uuid"
-          },
-          "isDefault": {
-            "type": "boolean",
-            "description": "Makes this the workspace's default theme (and the previous one not).",
-            "default": false
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60
           },
           "textColor": {
             "type": "string",
@@ -9790,68 +9519,24 @@
             "description": "Text size as a percentage of the standard size.",
             "minimum": 50,
             "maximum": 200
+          },
+          "textBox": {
+            "description": "Where the text is fitted on the screen, and where it sits in the box.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TextBoxDto"
+              }
+            ]
           }
         },
         "required": [
           "font",
           "textAlign",
-          "name",
+          "backgroundId",
           "textColor",
-          "textScale"
+          "textScale",
+          "textBox"
         ]
-      },
-      "UpdateThemeDto": {
-        "type": "object",
-        "properties": {
-          "font": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeFont"
-              }
-            ]
-          },
-          "textAlign": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeTextAlign"
-              }
-            ]
-          },
-          "textBox": {
-            "description": "Where the text is fitted on the screen. Omitted: the whole screen less a\n5% margin, with the text in the middle.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeTextBoxDto"
-              }
-            ]
-          },
-          "defaultBackgroundId": {
-            "type": "string",
-            "nullable": true,
-            "description": "A saved background of this workspace, drawn under the text when the\ntheme is presented (the operator can choose another live). `null` (or\nomitted): black.",
-            "format": "uuid"
-          },
-          "isDefault": {
-            "type": "boolean",
-            "description": "Makes this the workspace's default theme (and the previous one not).",
-            "default": false
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60
-          },
-          "textColor": {
-            "type": "string",
-            "description": "`#rrggbb`."
-          },
-          "textScale": {
-            "type": "number",
-            "description": "Text size as a percentage of the standard size.",
-            "minimum": 50,
-            "maximum": 200
-          }
-        }
       },
       "CreateBackgroundDto": {
         "type": "object",
@@ -10129,12 +9814,6 @@
             "description": "The service's date, `YYYY-MM-DD`; `null` for none.",
             "maxLength": 10
           },
-          "themeId": {
-            "type": "string",
-            "nullable": true,
-            "description": "The theme to present with; the workspace default when `null`.",
-            "format": "uuid"
-          },
           "items": {
             "description": "In presentation order.",
             "type": "array",
@@ -10161,12 +9840,6 @@
             "nullable": true,
             "description": "The service's date, `YYYY-MM-DD`; `null` for none.",
             "maxLength": 10
-          },
-          "themeId": {
-            "type": "string",
-            "nullable": true,
-            "description": "The theme to present with; the workspace default when `null`.",
-            "format": "uuid"
           },
           "items": {
             "description": "In presentation order.",

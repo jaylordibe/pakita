@@ -37,7 +37,7 @@ const base64ToHex = (base64: string): string =>
  * video is added (`create`), and reach every other laptop through a signed
  * download URL. Every write is one transaction that claims the workspace's
  * next sync version; that counter's row lock also serialises the storage
- * quota and the in-use check against theme writes.
+ * quota and the in-use check against background writes.
  */
 @Injectable()
 export class MediaService {

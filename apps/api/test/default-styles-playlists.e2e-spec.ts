@@ -19,12 +19,15 @@ interface ErrorBody {
   errorCode: string;
   details?: Array<{ field: string }>;
 }
-interface ThemeBody {
-  id: string;
-  name: string;
-  isDefault: boolean;
-  syncVersion: number;
+interface StyleBody {
+  kind: string;
+  textColor: string;
+  font: string;
+  textScale: number;
+  textAlign: string;
   textBox: TextBox;
+  backgroundId: string | null;
+  syncVersion: number;
 }
 interface TextBox {
   left: number;
@@ -37,7 +40,6 @@ interface PlaylistBody {
   id: string;
   name: string;
   serviceDate: string | null;
-  themeId: string | null;
   syncVersion: number;
   items: Array<Record<string, unknown>>;
 }
@@ -45,22 +47,9 @@ interface SyncBody {
   nextCursor: number;
   hasMore: boolean;
   songs: Array<{ id: string; syncVersion: number }>;
-  themes: Array<{
-    id: string;
-    isDeleted: boolean;
-    syncVersion: number;
-    theme: ThemeBody | null;
-  }>;
+  defaultStyles: Array<{ syncVersion: number; defaultStyle: StyleBody }>;
   playlists: Array<{ id: string; isDeleted: boolean; syncVersion: number }>;
 }
-
-const THEME = {
-  name: 'Sunday',
-  textColor: '#FFFFFF',
-  font: 'serif',
-  textScale: 110,
-  textAlign: 'center',
-};
 
 const FULL_SCREEN: TextBox = {
   left: 5,
@@ -77,7 +66,16 @@ const LOWER_THIRD: TextBox = {
   verticalAlign: 'bottom',
 };
 
-describe('Themes and playlists (e2e)', () => {
+const STYLE = {
+  textColor: '#FFCC00',
+  font: 'serif',
+  textScale: 110,
+  textAlign: 'left',
+  textBox: LOWER_THIRD,
+  backgroundId: null,
+};
+
+describe('Default styles and playlists (e2e)', () => {
   let app: INestApplication<App>;
   let owner: SeededUser;
   let staff: SeededUser;
@@ -131,9 +129,32 @@ describe('Themes and playlists (e2e)', () => {
   const url = (resource: string, workspaceId = workspace.id) =>
     `/api/workspaces/${workspaceId}/${resource}`;
 
-  async function createTheme(body: object = THEME): Promise<ThemeBody> {
-    return (await as(owner).post(url('themes'), body).expect(201))
-      .body as ThemeBody;
+  async function putStyle(
+    kind: string,
+    body: object = STYLE,
+  ): Promise<StyleBody> {
+    return (
+      await as(owner)
+        .put(url(`default-styles/${kind}`), body)
+        .expect(200)
+    ).body as StyleBody;
+  }
+
+  async function createBackground(
+    workspaceId = workspace.id,
+    as_ = owner,
+  ): Promise<string> {
+    return (
+      (
+        await as(as_)
+          .post(url('backgrounds', workspaceId), {
+            name: 'Navy',
+            kind: 'solid',
+            color: '#102030',
+          })
+          .expect(201)
+      ).body as { id: string }
+    ).id;
   }
 
   async function createSong(workspaceId = workspace.id, as_ = owner) {
@@ -173,144 +194,136 @@ describe('Themes and playlists (e2e)', () => {
     return draft.id;
   }
 
-  describe('themes', () => {
-    it('stores a theme, normalising its colours', async () => {
-      const theme = await createTheme();
-      expect(theme).toMatchObject({
-        name: 'Sunday',
+  describe('default styles', () => {
+    it('is the built-in look for a kind never set', async () => {
+      const style = (
+        await as(staff).get(url('default-styles/song')).expect(200)
+      ).body as StyleBody;
+      expect(style).toEqual({
+        workspaceId: workspace.id,
+        kind: 'song',
         textColor: '#ffffff',
-        isDefault: false,
+        font: 'sans',
+        textScale: 100,
+        textAlign: 'center',
+        textBox: FULL_SCREEN,
+        backgroundId: null,
+        syncVersion: 0,
       });
-      const listed = (await as(staff).get(url('themes')).expect(200)).body as {
-        data: ThemeBody[];
-      };
-      expect(listed.data.map((row) => row.id)).toEqual([theme.id]);
     });
 
-    it('keeps one default per workspace, re-versioning the previous one', async () => {
-      const first = await createTheme({ ...THEME, isDefault: true });
-      const second = await createTheme({
-        ...THEME,
-        name: 'Evening',
-        isDefault: true,
+    it('stores each kind whole, normalising its colour', async () => {
+      const backgroundId = await createBackground();
+      const song = await putStyle('song', { ...STYLE, backgroundId });
+      expect(song).toEqual({
+        ...STYLE,
+        workspaceId: workspace.id,
+        kind: 'song',
+        textColor: '#ffcc00',
+        backgroundId,
+        syncVersion: expect.any(Number) as unknown,
       });
-      const reloaded = (
-        await as(owner)
-          .get(`${url('themes')}/${first.id}`)
-          .expect(200)
-      ).body as ThemeBody;
-      expect(reloaded.isDefault).toBe(false);
-      expect(reloaded.syncVersion).toBeGreaterThan(second.syncVersion);
-
-      await as(owner)
-        .patch(`${url('themes')}/${first.id}`, { isDefault: true })
-        .expect(200);
-      const themes = (await as(owner).get(url('themes')).expect(200)).body as {
-        data: ThemeBody[];
-      };
-      expect(
-        themes.data.filter((theme) => theme.isDefault).map((theme) => theme.id),
-      ).toEqual([first.id]);
+      const replaced = await putStyle('song', {
+        ...STYLE,
+        textBox: FULL_SCREEN,
+      });
+      expect(replaced).toMatchObject({
+        textBox: FULL_SCREEN,
+        backgroundId: null,
+      });
+      expect(replaced.syncVersion).toBeGreaterThan(song.syncVersion);
+      // The other kind is untouched.
+      const bible = (
+        await as(staff).get(url('default-styles/bible')).expect(200)
+      ).body as StyleBody;
+      expect(bible).toMatchObject({ font: 'sans', syncVersion: 0 });
     });
 
-    it('refuses an unknown font, a bad colour and an out-of-range size', async () => {
-      for (const invalid of [
-        { font: 'comic' },
-        { textColor: 'white' },
-        { textScale: 300 },
-        { background: 'video' },
-      ]) {
+    it('refuses a bad value, a missing field, a bad text box and an unknown kind', async () => {
+      const withoutBox: Partial<typeof STYLE> = { ...STYLE };
+      delete withoutBox.textBox;
+      for (const [body, field] of [
+        [{ ...STYLE, font: 'comic' }, 'font'],
+        [{ ...STYLE, textColor: 'white' }, 'textColor'],
+        [{ ...STYLE, textScale: 300 }, 'textScale'],
+        [{ ...STYLE, textAlign: 'right' }, 'textAlign'],
+        [{ ...STYLE, backgroundId: 'navy' }, 'backgroundId'],
+        [withoutBox, 'textBox'],
+        [
+          { ...STYLE, textBox: { ...LOWER_THIRD, left: 20, width: 90 } },
+          'textBox.width',
+        ],
+        [
+          { ...STYLE, textBox: { ...LOWER_THIRD, top: 80, height: 30 } },
+          'textBox.height',
+        ],
+        [
+          { ...STYLE, textBox: { ...LOWER_THIRD, verticalAlign: 'centre' } },
+          'textBox.verticalAlign',
+        ],
+        [{ ...STYLE, textBox: { left: 5, top: 5 } }, 'textBox.width'],
+        [{ ...STYLE, extra: true }, 'extra'],
+      ] as const) {
         const response = await as(owner)
-          .post(url('themes'), { ...THEME, ...invalid })
+          .put(url('default-styles/song'), body)
           .expect(400);
+        const errorBody = response.body as ErrorBody;
+        expect(errorBody.errorCode).toBe('VALIDATION_FAILED');
+        expect(errorBody.details?.map((detail) => detail.field)).toContain(
+          field,
+        );
+      }
+      await as(owner).put(url('default-styles/hymn'), STYLE).expect(400);
+      await as(owner).get(url('default-styles/hymn')).expect(400);
+    });
+
+    it('refuses another workspace’s background and a deleted one', async () => {
+      const foreign = await createBackground(otherWorkspace.id, stranger);
+      const deleted = await createBackground();
+      await as(owner)
+        .delete(`${url('backgrounds')}/${deleted}`)
+        .expect(204);
+      for (const backgroundId of [foreign, deleted]) {
+        const response = await as(owner)
+          .put(url('default-styles/song'), { ...STYLE, backgroundId })
+          .expect(404);
         expect((response.body as ErrorBody).errorCode).toBe(
-          'VALIDATION_FAILED',
+          'RESOURCE_NOT_FOUND',
         );
       }
     });
 
-    it('fits the text to the whole screen when no text box is sent', async () => {
-      const theme = await createTheme();
-      expect(theme.textBox).toEqual(FULL_SCREEN);
-    });
-
-    it('stores a text box, replaces it whole, and keeps it when not sent', async () => {
-      const theme = await createTheme({ ...THEME, textBox: LOWER_THIRD });
-      expect(theme.textBox).toEqual(LOWER_THIRD);
-
-      const top = {
-        left: 0,
-        top: 0,
-        width: 100,
-        height: 25,
-        verticalAlign: 'top',
-      };
-      const moved = (
-        await as(owner)
-          .patch(`${url('themes')}/${theme.id}`, { textBox: top })
-          .expect(200)
-      ).body as ThemeBody;
-      expect(moved.textBox).toEqual(top);
-
-      const renamed = (
-        await as(owner)
-          .patch(`${url('themes')}/${theme.id}`, { name: 'Renamed' })
-          .expect(200)
-      ).body as ThemeBody;
-      expect(renamed.textBox).toEqual(top);
-    });
-
-    it('refuses a text box that leaves the screen, is too small or is partial', async () => {
-      const theme = await createTheme();
-      for (const [textBox, field] of [
-        [{ ...LOWER_THIRD, left: 20, width: 90 }, 'textBox.width'],
-        [{ ...LOWER_THIRD, top: 80, height: 30 }, 'textBox.height'],
-        [{ ...LOWER_THIRD, width: 5 }, 'textBox.width'],
-        [{ ...LOWER_THIRD, left: -1 }, 'textBox.left'],
-        [{ ...LOWER_THIRD, top: 10.5 }, 'textBox.top'],
-        [{ ...LOWER_THIRD, verticalAlign: 'centre' }, 'textBox.verticalAlign'],
-        [{ left: 5, top: 5 }, 'textBox.width'],
-      ] as const) {
-        for (const send of [
-          () => as(owner).post(url('themes'), { ...THEME, textBox }),
-          () => as(owner).patch(`${url('themes')}/${theme.id}`, { textBox }),
-        ]) {
-          const response = await send().expect(400);
-          const body = response.body as ErrorBody;
-          expect(body.errorCode).toBe('VALIDATION_FAILED');
-          expect(body.details?.map((detail) => detail.field)).toContain(field);
-        }
-      }
-      const response = await as(owner)
-        .patch(`${url('themes')}/${theme.id}`, { textBox: null })
-        .expect(400);
-      expect((response.body as ErrorBody).errorCode).toBe('VALIDATION_FAILED');
+    it('draws black once its background is deleted, as a change laptops receive', async () => {
+      const backgroundId = await createBackground();
+      const before = await putStyle('bible', { ...STYLE, backgroundId });
+      await as(owner)
+        .delete(`${url('backgrounds')}/${backgroundId}`)
+        .expect(204);
+      const after = (
+        await as(owner).get(url('default-styles/bible')).expect(200)
+      ).body as StyleBody;
+      expect(after.backgroundId).toBeNull();
+      expect(after.syncVersion).toBeGreaterThan(before.syncVersion);
     });
 
     it('keeps the text box on the screen in the database itself', async () => {
-      const theme = await createTheme();
+      await putStyle('song');
       const prisma = app.get(PrismaService);
       await expect(
-        prisma.theme.update({
-          where: { id: theme.id },
+        prisma.defaultStyle.update({
+          where: {
+            workspaceId_kind: { workspaceId: workspace.id, kind: 'song' },
+          },
           data: { textBoxLeft: 50, textBoxWidth: 60 },
         }),
-      ).rejects.toThrow(/themes_text_box_on_screen/);
+      ).rejects.toThrow(/default_styles_text_box_on_screen/);
     });
 
-    it('lets staff read but not change themes, and hides them from strangers', async () => {
-      const theme = await createTheme();
-      await as(staff).post(url('themes'), THEME).expect(403);
-      await as(staff)
-        .patch(`${url('themes')}/${theme.id}`, { name: 'x' })
-        .expect(403);
-      await as(staff)
-        .delete(`${url('themes')}/${theme.id}`)
-        .expect(403);
-      await as(stranger)
-        .get(`${url('themes')}/${theme.id}`)
-        .expect(404);
-      await as(stranger).get(url('themes')).expect(404);
+    it('lets staff read but not change them, and hides them from strangers', async () => {
+      await as(staff).put(url('default-styles/song'), STYLE).expect(403);
+      await as(stranger).get(url('default-styles/song')).expect(404);
+      await as(stranger).put(url('default-styles/song'), STYLE).expect(404);
+      await as(owner).get(url('default-styles/song')).expect(200);
     });
   });
 
@@ -390,8 +403,7 @@ describe('Themes and playlists (e2e)', () => {
       }
     });
 
-    it('stores a running order of songs and passages with its theme', async () => {
-      const theme = await createTheme();
+    it('stores a running order of songs and passages', async () => {
       const song = await createSong();
       const translationId = await publishTranslation();
       const playlist = (
@@ -399,7 +411,6 @@ describe('Themes and playlists (e2e)', () => {
           .post(url('playlists'), {
             name: 'Sunday service',
             serviceDate: '2026-11-15',
-            themeId: theme.id,
             items: [
               { kind: 'song', songId: song.id, arrangementName: 'Default' },
               {
@@ -418,8 +429,8 @@ describe('Themes and playlists (e2e)', () => {
       expect(playlist).toMatchObject({
         name: 'Sunday service',
         serviceDate: '2026-11-15',
-        themeId: theme.id,
       });
+      expect(playlist).not.toHaveProperty('themeId');
       expect(playlist.items).toEqual([
         expect.objectContaining({
           position: 0,
@@ -451,17 +462,15 @@ describe('Themes and playlists (e2e)', () => {
       expect(updated.syncVersion).toBeGreaterThan(playlist.syncVersion);
     });
 
-    it('refuses another workspace’s song or theme, a draft translation and mixed fields', async () => {
+    it('refuses another workspace’s song, a theme, a draft translation and mixed fields', async () => {
       const foreignSong = await createSong(otherWorkspace.id, stranger);
-      const foreignTheme = (
-        await as(stranger).post(url('themes', otherWorkspace.id), THEME)
-      ).body as ThemeBody;
       const cases: Array<[object, string]> = [
         [
           { items: [{ kind: 'song', songId: foreignSong.id }] },
           'items[0].songId',
         ],
-        [{ themeId: foreignTheme.id, items: [] }, 'themeId'],
+        // A playlist has no theme of its own any more.
+        [{ themeId: workspace.id, items: [] }, 'themeId'],
         [
           {
             items: [
@@ -572,17 +581,15 @@ describe('Themes and playlists (e2e)', () => {
     });
 
     it('refuses null for a field that must have a value (400, not 500)', async () => {
-      const theme = await createTheme();
       const playlist = (
         await as(owner).post(url('playlists'), { name: 'x', items: [] })
       ).body as PlaylistBody;
       for (const body of [
-        { name: null },
-        { textColor: null },
-        { isDefault: null },
+        { ...STYLE, textColor: null },
+        { ...STYLE, font: null },
       ]) {
         const response = await as(owner)
-          .patch(`${url('themes')}/${theme.id}`, body)
+          .put(url('default-styles/song'), body)
           .expect(400);
         expect((response.body as ErrorBody).errorCode).toBe(
           'VALIDATION_FAILED',
@@ -595,38 +602,39 @@ describe('Themes and playlists (e2e)', () => {
   });
 
   describe('sync feed', () => {
-    it('carries a theme with its text box', async () => {
-      const theme = await createTheme({ ...THEME, textBox: LOWER_THIRD });
+    it('carries a default style with its kind and text box', async () => {
+      await putStyle('bible');
       const page = (
         await as(staff)
           .get(`${url('sync/changes')}?cursor=0`)
           .expect(200)
       ).body as SyncBody;
-      expect(page.themes).toEqual([
+      expect(page).not.toHaveProperty('themes');
+      expect(page.defaultStyles).toEqual([
         expect.objectContaining({
-          id: theme.id,
-          theme: expect.objectContaining({ textBox: LOWER_THIRD }) as unknown,
+          defaultStyle: expect.objectContaining({
+            kind: 'bible',
+            textBox: LOWER_THIRD,
+          }) as unknown,
         }),
       ]);
     });
 
-    it('carries songs, themes and playlists in one version order, with tombstones', async () => {
-      const theme = await createTheme();
+    it('carries songs, default styles and playlists in one version order, with tombstones', async () => {
       const song = await createSong();
+      const style = await putStyle('song');
       const playlist = (
         await as(owner).post(url('playlists'), {
           name: 'x',
-          themeId: theme.id,
           items: [{ kind: 'song', songId: song.id }],
         })
       ).body as PlaylistBody;
       await as(owner)
-        .delete(`${url('themes')}/${theme.id}`)
+        .delete(`${url('playlists')}/${playlist.id}`)
         .expect(204);
 
-      // Each row's latest change: the song (2), the theme's tombstone (4)
-      // and the playlist moved off the deleted theme (5). Two per page, so
-      // the page boundary falls between kinds.
+      // Each row's latest change: the song, the style, then the playlist's
+      // tombstone. Two per page, so the page boundary falls between kinds.
       const first = (
         await as(staff)
           .get(`${url('sync/changes')}?cursor=0&limit=2`)
@@ -634,8 +642,8 @@ describe('Themes and playlists (e2e)', () => {
       ).body as SyncBody;
       expect(first.hasMore).toBe(true);
       expect(first.songs.map((change) => change.id)).toEqual([song.id]);
-      expect(first.themes).toEqual([
-        expect.objectContaining({ id: theme.id, isDeleted: true }),
+      expect(first.defaultStyles).toEqual([
+        { syncVersion: style.syncVersion, defaultStyle: style },
       ]);
       expect(first.playlists).toEqual([]);
 
@@ -645,20 +653,10 @@ describe('Themes and playlists (e2e)', () => {
           .expect(200)
       ).body as SyncBody;
       expect(second.hasMore).toBe(false);
+      expect(second.defaultStyles).toEqual([]);
       expect(second.playlists).toEqual([
-        expect.objectContaining({ id: playlist.id, isDeleted: false }),
+        expect.objectContaining({ id: playlist.id, isDeleted: true }),
       ]);
-
-      // The playlist fell back to the default theme, and stays editable.
-      const reloaded = (
-        await as(owner)
-          .get(`${url('playlists')}/${playlist.id}`)
-          .expect(200)
-      ).body as PlaylistBody;
-      expect(reloaded.themeId).toBeNull();
-      await as(owner)
-        .patch(`${url('playlists')}/${playlist.id}`, { items: [] })
-        .expect(200);
     });
   });
 });

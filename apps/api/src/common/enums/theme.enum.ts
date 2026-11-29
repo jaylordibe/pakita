@@ -1,10 +1,12 @@
-// A theme's choices. The desktop app bundles every font and draws every
-// background itself, so presenting needs no network; a new value here needs
+// How slide text looks (in default styles and slide styles) and the
+// gradients a background can be. The names keep the `Theme` prefix they were
+// published with. The desktop app bundles every font and draws every
+// gradient itself, so presenting needs no network; a new value here needs
 // the desktop to support it (it maps each value exhaustively). No migration:
 // the columns are plain text.
 
 export enum ThemeBackground {
-  /** The theme's `backgroundColor`. */
+  /** A solid colour: the background's `color`. */
   SOLID = 'solid',
   DUSK = 'dusk',
   DAWN = 'dawn',
@@ -25,7 +27,7 @@ export enum ThemeTextAlign {
   LEFT = 'left',
 }
 
-/** Where the text sits inside the theme's text box. */
+/** Where the text sits inside its text box. */
 export enum ThemeTextVerticalAlign {
   TOP = 'top',
   MIDDLE = 'middle',

@@ -123,7 +123,7 @@ export const FILE_PURPOSE_POLICIES: Record<FilePurpose, FilePurposePolicy> = {
     cacheControl: PRIVATE_OBJECT_CACHE_CONTROL,
     accepted: acceptedTypes(JPEG, PNG, WEBP, PDF, DOCX, XLSX, PPTX),
   },
-  // A looping theme background. The container is checked from its first
+  // A looping background. The container is checked from its first
   // bytes; whether its codec plays is checked by the desktop that picks it.
   [FilePurpose.BACKGROUND_VIDEO]: {
     transfer: FileTransfer.DIRECT,
@@ -133,7 +133,7 @@ export const FILE_PURPOSE_POLICIES: Record<FilePurpose, FilePurposePolicy> = {
     cacheControl: PRIVATE_OBJECT_CACHE_CONTROL,
     accepted: acceptedTypes(MP4, WEBM),
   },
-  // A still theme background: decoded and re-encoded like every image, and
+  // A still background: decoded and re-encoded like every image, and
   // scaled to fit 3840 px (a 4K projector), so its metadata is gone and its
   // size bounded before any laptop downloads it.
   [FilePurpose.BACKGROUND_IMAGE]: {

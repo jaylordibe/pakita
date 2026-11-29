@@ -49,7 +49,6 @@ export class PlaylistResponseDto {
   name!: string;
   /** `YYYY-MM-DD`, or null. */
   serviceDate!: string | null;
-  themeId!: string | null;
   /** The workspace sync version of the playlist's latest change. */
   syncVersion!: number;
   createdAt!: Date;

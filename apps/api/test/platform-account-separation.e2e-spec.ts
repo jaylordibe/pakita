@@ -278,7 +278,7 @@ describe('Platform and workspace account separation (e2e)', () => {
   describe("the platform admin governs workspaces, not a church's content or roster", () => {
     it.each([
       ['GET', 'songs', 404],
-      ['GET', 'themes', 404],
+      ['GET', 'default-styles/song', 404],
       ['GET', 'playlists', 404],
       ['GET', 'sync/changes', 404],
       ['POST', 'songs', 403],

@@ -5,7 +5,6 @@ import {
   IsDateString,
   IsOptional,
   IsString,
-  IsUUID,
   MaxLength,
   MinLength,
   ValidateIf,
@@ -30,12 +29,6 @@ export class CreatePlaylistDto {
   @IsDateString({ strict: true })
   @MaxLength(10)
   serviceDate?: string | null;
-
-  /** The theme to present with; the workspace default when `null`. */
-  @IsOptional()
-  @ValidateIf((_dto, value) => value !== null)
-  @IsUUID()
-  themeId?: string | null;
 
   /** In presentation order. */
   @IsArray()

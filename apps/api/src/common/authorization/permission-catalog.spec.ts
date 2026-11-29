@@ -261,7 +261,7 @@ describe('ROLE_DEFINITION_CATALOG', () => {
     // may not touch a church's library at all.
     const CHURCH_CONTENT_SUBJECTS = new Set([
       'Song',
-      'Theme',
+      'DefaultStyle',
       'Background',
       'Playlist',
     ]);

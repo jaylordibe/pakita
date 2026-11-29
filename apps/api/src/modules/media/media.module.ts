@@ -8,7 +8,7 @@ import { MediaService } from './media.service';
   imports: [SyncModule, FilesModule],
   controllers: [MediaController],
   providers: [MediaService],
-  // Themes check that a background video is usable inside their own writes.
+  // Backgrounds check that a video is usable inside their own writes.
   exports: [MediaService],
 })
 export class MediaModule {}

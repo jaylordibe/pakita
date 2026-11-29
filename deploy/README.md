@@ -1,7 +1,7 @@
 # Running a Pakita server
 
 This folder runs a church's Pakita server on one machine with Docker
-Compose. The server holds the church's songs, Bible translations, themes and
+Compose. The server holds the church's songs, Bible translations, styles and
 playlists; each laptop with the Pakita desktop app keeps its own copy and
 presents without the internet.
 
@@ -172,6 +172,25 @@ the release cannot be downloaded, the files go back to where they were and
 nothing else changes. Going back is the same: `./update.sh <old version>`.
 Read the release notes first: a release may require newer desktop apps, and
 says so.
+
+### The release that replaces themes with default styles
+
+That release turns each church's default theme into its two default styles
+(songs and Bible), writes each slide theme's look into the slide itself, and
+removes themes. A playlist that chose its own theme loses it and takes the
+default styles. See what it will do to each church first, without changing
+anything, from this folder (`<version>` is the release you are updating to):
+
+```sh
+PAKITA_VERSION=<version> docker compose pull migrate
+PAKITA_VERSION=<version> docker compose run --rm --no-deps migrate pnpm default-styles:dry-run
+```
+
+It lists, per church, where its default styles come from, how many slides get
+their theme's look, and every playlist that loses its theme. Then update as
+above. Going back to an earlier version afterwards is not possible with
+`update.sh`, because the themes are gone: restore the backup `update.sh` took
+instead.
 
 A server whose `update.sh` is from 0.3.1 or earlier checks out the tag itself,
 once, then updates as above from then on:

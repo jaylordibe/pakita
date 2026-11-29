@@ -43,7 +43,7 @@ function shapeOf(
 /**
  * A workspace's saved backgrounds. Every write is one transaction that claims
  * the workspace's next sync version for each row it changes; deleting one
- * also changes the themes that used it as their default.
+ * also changes the default styles that used it.
  */
 @Injectable()
 export class BackgroundsService {
@@ -176,9 +176,10 @@ export class BackgroundsService {
   }
 
   /**
-   * Soft delete, so the deletion reaches laptops as a tombstone. The themes
-   * that showed it by default show black instead, each as a change of its
-   * own, so laptops learn of it.
+   * Soft delete, so the deletion reaches laptops as a tombstone. The default
+   * styles that showed it show black instead, each as a change of its own,
+   * so laptops learn of it. A slide that names it keeps the name, and is
+   * drawn black.
    */
   async remove(
     workspaceId: string,
@@ -194,20 +195,16 @@ export class BackgroundsService {
         workspaceId,
       );
       await this.assertStillLive(transaction, backgroundId);
-      const users = await transaction.theme.findMany({
-        where: {
-          workspaceId,
-          defaultBackgroundId: backgroundId,
-          deletedAt: null,
-        },
+      const users = await transaction.defaultStyle.findMany({
+        where: { workspaceId, backgroundId },
         select: { id: true },
         orderBy: { id: 'asc' },
       });
-      for (const theme of users) {
-        await transaction.theme.update({
-          where: { id: theme.id },
+      for (const style of users) {
+        await transaction.defaultStyle.update({
+          where: { id: style.id },
           data: {
-            defaultBackgroundId: null,
+            backgroundId: null,
             updatedBy: actorId,
             syncVersion: await this.syncVersionService.claimNextVersion(
               transaction,

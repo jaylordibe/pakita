@@ -31,7 +31,7 @@ export interface WhereInputBySubject {
   DeviceToken: Prisma.DeviceTokenWhereInput;
   AuditLog: Prisma.AuditLogWhereInput;
   Song: Prisma.SongWhereInput;
-  Theme: Prisma.ThemeWhereInput;
+  DefaultStyle: Prisma.DefaultStyleWhereInput;
   Background: Prisma.BackgroundWhereInput;
   Media: Prisma.MediaWhereInput;
   Playlist: Prisma.PlaylistWhereInput;

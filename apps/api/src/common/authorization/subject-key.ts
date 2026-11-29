@@ -44,7 +44,7 @@ export const SUBJECT_TENANT_KEY = {
   WorkspaceMembership: 'workspaceId',
   WorkspaceInvitation: 'workspaceId',
   Song: 'workspaceId',
-  Theme: 'workspaceId',
+  DefaultStyle: 'workspaceId',
   Background: 'workspaceId',
   Media: 'workspaceId',
   Playlist: 'workspaceId',

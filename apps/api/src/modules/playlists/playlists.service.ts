@@ -34,7 +34,7 @@ type Problem = { field: string; constraints: string[] };
  * transaction that claims the workspace's next sync version, like a song.
  *
  * What an item refers to is checked when the playlist is written: the song
- * and theme belong to this workspace and the translation is published. Any of
+ * belongs to this workspace and the translation is published. Any of
  * them can be deleted later; the desktop then shows that item as not ready.
  */
 @Injectable()
@@ -51,7 +51,7 @@ export class PlaylistsService {
     dto: CreatePlaylistDto,
     actorId: string,
   ): Promise<PlaylistWithItems> {
-    await this.assertReferencesValid(workspaceId, dto.themeId, dto.items);
+    await this.assertReferencesValid(workspaceId, dto.items);
     const playlistId = await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
@@ -62,7 +62,6 @@ export class PlaylistsService {
           workspaceId,
           name: dto.name,
           serviceDate: toDateOnly(dto.serviceDate),
-          themeId: dto.themeId ?? null,
           syncVersion,
           createdBy: actorId,
           updatedBy: actorId,
@@ -142,12 +141,7 @@ export class PlaylistsService {
     rejectNullFields(dto, ['name', 'items', 'expectedSyncVersion']);
     const existing = await this.findById(workspaceId, playlistId, ability);
     this.assertMayAct(ability, 'update', existing);
-    await this.assertReferencesValid(
-      workspaceId,
-      dto.themeId,
-      dto.items,
-      existing.items,
-    );
+    await this.assertReferencesValid(workspaceId, dto.items, existing.items);
     await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
@@ -174,7 +168,6 @@ export class PlaylistsService {
           ...(dto.serviceDate !== undefined && {
             serviceDate: toDateOnly(dto.serviceDate),
           }),
-          ...(dto.themeId !== undefined && { themeId: dto.themeId }),
           syncVersion,
           updatedBy: actorId,
         },
@@ -213,8 +206,8 @@ export class PlaylistsService {
     });
   }
 
-  // Each item's fields match its kind, and what it names exists: songs and
-  // the theme in THIS workspace (never another's), translations published.
+  // Each item's fields match its kind, and what it names exists: songs in
+  // THIS workspace (never another's), translations published.
   //
   // Except what the playlist already holds: a song or translation deleted
   // after it was added stays in the playlist (laptops show it as not ready),
@@ -222,7 +215,6 @@ export class PlaylistsService {
   // playlist must exist; a held one was checked when it was added.
   private async assertReferencesValid(
     workspaceId: string,
-    themeId: string | null | undefined,
     items: readonly PlaylistItemInputDto[] | undefined,
     heldItems: readonly PlaylistItem[] = [],
   ): Promise<void> {
@@ -252,7 +244,7 @@ export class PlaylistsService {
           : [],
       ),
     );
-    const [songs, translations, theme] = await Promise.all([
+    const [songs, translations] = await Promise.all([
       this.prisma.scoped.song.findMany({
         where: { workspaceId, id: { in: songIds } },
         select: { id: true },
@@ -261,12 +253,6 @@ export class PlaylistsService {
         where: { id: { in: translationIds }, isPublished: true },
         select: { id: true },
       }),
-      themeId
-        ? this.prisma.scoped.theme.findFirst({
-            where: { id: themeId, workspaceId },
-            select: { id: true },
-          })
-        : Promise.resolve(null),
     ]);
     const knownSongs = new Set(songs.map((song) => song.id));
     const knownTranslations = new Set(
@@ -294,12 +280,6 @@ export class PlaylistsService {
         });
       }
     });
-    if (themeId && !theme) {
-      problems.push({
-        field: 'themeId',
-        constraints: ['no such theme in this workspace'],
-      });
-    }
     if (problems.length > 0) throw Errors.validationFailed(problems);
   }
 

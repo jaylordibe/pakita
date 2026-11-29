@@ -41,7 +41,14 @@ import { resolve } from 'node:path';
 // 13: `slideLayouts` on song sections (each slide's own text box and
 //    alignment). Omitted on an update, a section keeps the layouts it has.
 // 14: `slideShortcutKeys` on song sections (a key per slide, kept likewise).
-export const API_LEVEL = 14;
+// 15: `slideStyles` on song sections replaces `slideLayouts`: any of a
+//    theme's settings and a background, per slide, kept likewise.
+// 16: default styles replace themes: `/workspaces/:id/default-styles/:kind`
+//    (`song`, `bible`) and `defaultStyles` in the sync feed; the themes
+//    endpoints, `themes` in the feed, a playlist's `themeId` and
+//    `slideThemeIds` on song sections are gone. Not backward compatible:
+//    raise MINIMUM_DESKTOP_VERSION to the release that carries this.
+export const API_LEVEL = 16;
 export const MINIMUM_DESKTOP_VERSION = '0.0.0';
 
 // This package's version, read once from its package.json: three levels up

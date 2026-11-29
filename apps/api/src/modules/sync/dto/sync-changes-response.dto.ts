@@ -2,7 +2,7 @@ import { BackgroundResponseDto } from '../../backgrounds/dto/background-response
 import { MediaResponseDto } from '../../media/dto/media-response.dto';
 import { PlaylistResponseDto } from '../../playlists/dto/playlist-response.dto';
 import { SongResponseDto } from '../../songs/dto/song-response.dto';
-import { ThemeResponseDto } from '../../themes/dto/theme-response.dto';
+import { DefaultStyleResponseDto } from '../../default-styles/dto/default-style-response.dto';
 
 export class SyncedSongDto {
   id!: string;
@@ -12,12 +12,13 @@ export class SyncedSongDto {
   song!: SongResponseDto | null;
 }
 
-export class SyncedThemeDto {
-  id!: string;
+/**
+ * A default style, changed: replace the laptop's style of its `kind`. Never
+ * deleted; a kind the feed never sent is the built-in look.
+ */
+export class SyncedDefaultStyleDto {
   syncVersion!: number;
-  /** A deletion: remove the theme locally. `theme` is then null. */
-  isDeleted!: boolean;
-  theme!: ThemeResponseDto | null;
+  defaultStyle!: DefaultStyleResponseDto;
 }
 
 export class SyncedBackgroundDto {
@@ -49,7 +50,8 @@ export class SyncedPlaylistDto {
 
 /**
  * One page of a workspace's changes, oldest first. A page holds at most
- * `limit` changes in all, across songs, themes, backgrounds, media and playlists; every change
+ * `limit` changes in all, across songs, default styles, backgrounds, media
+ * and playlists; every change
  * has its own version, so `nextCursor` never splits one.
  *
  * The desktop keeps `epoch` and `nextCursor`. When `epoch` differs from the
@@ -64,8 +66,11 @@ export class SyncChangesResponseDto {
   nextCursor!: number;
   hasMore!: boolean;
   songs!: SyncedSongDto[];
-  themes!: SyncedThemeDto[];
-  /** Saved backgrounds. A theme names its default by `defaultBackgroundId`. */
+  defaultStyles!: SyncedDefaultStyleDto[];
+  /**
+   * Saved backgrounds. A default style names one by `backgroundId`, a slide
+   * by its style's `backgroundId`.
+   */
   backgrounds!: SyncedBackgroundDto[];
   /**
    * Background images and videos. A background names one by `mediaId`; the

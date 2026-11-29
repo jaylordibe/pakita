@@ -9,10 +9,7 @@ import { PlaylistResponseDto } from '../playlists/dto/playlist-response.dto';
 import { PLAYLIST_CONTENT_INCLUDE } from '../playlists/playlists.service';
 import { SONG_CONTENT_INCLUDE } from '../songs/songs.service';
 import { SongResponseDto } from '../songs/dto/song-response.dto';
-import {
-  THEME_INCLUDE,
-  ThemeResponseDto,
-} from '../themes/dto/theme-response.dto';
+import { DefaultStyleResponseDto } from '../default-styles/dto/default-style-response.dto';
 import { SyncChangesQueryDto } from './dto/sync-changes-query.dto';
 import { SyncChangesResponseDto } from './dto/sync-changes-response.dto';
 import { SyncVersionService } from './sync-version.service';
@@ -69,14 +66,13 @@ export class SyncService {
           orderBy: { syncVersion: 'asc' },
           take,
         });
-        const themes = await transaction.theme.findMany({
+        const defaultStyles = await transaction.defaultStyle.findMany({
           where: this.abilityScopedQueryService.buildWhereOrEmpty(
             ability,
             'read',
-            'Theme',
+            'DefaultStyle',
             changedSince,
           ),
-          include: THEME_INCLUDE,
           orderBy: { syncVersion: 'asc' },
           take,
         });
@@ -113,7 +109,7 @@ export class SyncService {
         });
         const versions = [
           ...songs,
-          ...themes,
+          ...defaultStyles,
           ...backgrounds,
           ...media,
           ...playlists,
@@ -135,11 +131,9 @@ export class SyncService {
             isDeleted: row.deletedAt !== null,
             song: row.deletedAt === null ? new SongResponseDto(row) : null,
           })),
-          themes: themes.filter(isOnPage).map((row) => ({
-            id: row.id,
+          defaultStyles: defaultStyles.filter(isOnPage).map((row) => ({
             syncVersion: row.syncVersion,
-            isDeleted: row.deletedAt !== null,
-            theme: row.deletedAt === null ? new ThemeResponseDto(row) : null,
+            defaultStyle: new DefaultStyleResponseDto(row),
           })),
           backgrounds: backgrounds.filter(isOnPage).map((row) => ({
             id: row.id,
