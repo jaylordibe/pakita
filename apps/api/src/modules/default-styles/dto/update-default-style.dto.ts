@@ -5,11 +5,9 @@ import {
   IsInt,
   IsObject,
   IsString,
-  IsUUID,
   Matches,
   Max,
   Min,
-  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { HEX_COLOUR } from '../../../common/constants/colour.constants';
@@ -49,13 +47,4 @@ export class UpdateDefaultStyleDto {
   @ValidateNested()
   @Type(() => TextBoxDto)
   textBox!: TextBoxDto;
-
-  /**
-   * A saved background of this workspace, drawn under the text (the operator
-   * can choose another live); `null`: black.
-   */
-  @ApiProperty({ type: String, format: 'uuid', nullable: true })
-  @ValidateIf((_dto, value) => value !== null)
-  @IsUUID()
-  backgroundId!: string | null;
 }

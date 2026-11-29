@@ -8,8 +8,7 @@ import type { DefaultStyleSource } from './dto/default-style-response.dto';
 
 /**
  * The look of a kind of slide in a workspace that never set its default
- * style: white sans text, centred in the whole screen less a 5% margin, on
- * black. The desktop draws the same before its first synchronisation
+ * style: white sans text, centered in the whole screen less a 5% margin. The desktop draws the same before its first synchronisation
  * (`DEFAULT_THEME_LOOK`).
  */
 export function builtInStyle(
@@ -29,7 +28,6 @@ export function builtInStyle(
     textBoxWidth: 90,
     textBoxHeight: 90,
     textVerticalAlign: ThemeTextVerticalAlign.MIDDLE,
-    backgroundId: null,
     syncVersion: 0,
   };
 }

@@ -17,11 +17,7 @@ import {
   SongArrangementInputDto,
   SongSectionInputDto,
 } from './dto/song-content.dto';
-import {
-  BLACK_SLIDE_BACKGROUND,
-  type SlideStyleDto,
-  storedSlideStyle,
-} from './dto/slide-style.dto';
+import { type SlideStyleDto, storedSlideStyle } from './dto/slide-style.dto';
 import { SongListQueryDto } from './dto/song-list-query.dto';
 import type { SongWithContent } from './dto/song-response.dto';
 import { UpdateSongDto } from './dto/update-song.dto';
@@ -57,7 +53,6 @@ export class SongsService {
   ): Promise<SongWithContent> {
     const arrangements = resolveArrangements(dto.sections, dto.arrangements);
     assertShortcutKeysUnique(dto.sections, []);
-    await this.assertSlideBackgroundsValid(workspaceId, dto.sections);
     const songId = await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
@@ -160,11 +155,6 @@ export class SongsService {
       : undefined;
     if (dto.sections) {
       assertShortcutKeysUnique(dto.sections, existing.sections);
-      await this.assertSlideBackgroundsValid(
-        workspaceId,
-        dto.sections,
-        existing.sections,
-      );
     }
 
     await this.prisma.$transaction(async (transaction) => {
@@ -238,9 +228,8 @@ export class SongsService {
         label: section.label,
         lyrics: section.lyrics,
         // A style and a shortcut key belong to the slide, not the church:
-        // they go along. Backgrounds are this church's own, so a slide's
-        // background does not.
-        slideStyles: storedSlideStyles(section).map(withoutBackground),
+        // they go along.
+        slideStyles: storedSlideStyles(section),
         slideShortcutKeys: storedShortcutKeys(section),
       }));
     const arrangements = [...source.arrangements]
@@ -301,55 +290,6 @@ export class SongsService {
         },
       });
     });
-  }
-
-  // Every slide background is a background of this workspace (or black),
-  // never another's. One the song already names may have been deleted since:
-  // it stays (laptops draw that slide on black).
-  private async assertSlideBackgroundsValid(
-    workspaceId: string,
-    sections: readonly SongSectionInputDto[],
-    heldSections: readonly SongSection[] = [],
-  ): Promise<void> {
-    const backgroundsOf = (styles: ReadonlyArray<SlideStyleDto | null>) =>
-      styles.flatMap((style) =>
-        style?.backgroundId &&
-        style.backgroundId.toLowerCase() !== BLACK_SLIDE_BACKGROUND
-          ? [style.backgroundId.toLowerCase()]
-          : [],
-      );
-    const held = new Set(
-      heldSections.flatMap((section) =>
-        backgroundsOf(storedSlideStyles(section)),
-      ),
-    );
-    const named = [
-      ...new Set(
-        sections.flatMap((section) => backgroundsOf(section.slideStyles ?? [])),
-      ),
-    ].filter((backgroundId) => !held.has(backgroundId));
-    if (named.length === 0) return;
-    const live = new Set(
-      (
-        await this.prisma.scoped.background.findMany({
-          where: { workspaceId, id: { in: named } },
-          select: { id: true },
-        })
-      ).map((background) => background.id),
-    );
-    const problems = sections.flatMap((section, index) =>
-      backgroundsOf(section.slideStyles ?? []).some(
-        (backgroundId) => !live.has(backgroundId) && !held.has(backgroundId),
-      )
-        ? [
-            {
-              field: `sections[${index}].slideStyles`,
-              constraints: ['no such background in this workspace'],
-            },
-          ]
-        : [],
-    );
-    if (problems.length > 0) throw Errors.validationFailed(problems);
   }
 
   // The caller can already read the song (findById passed), so refusing the
@@ -520,14 +460,6 @@ function storedSlideStyles(
   return section && Array.isArray(section.slideStyles)
     ? (section.slideStyles as unknown as Array<SlideStyleDto | null>)
     : [];
-}
-
-/** A style without its background (another church's), or null if empty. */
-function withoutBackground(style: SlideStyleDto | null): SlideStyleDto | null {
-  if (!style) return null;
-  const rest = { ...style };
-  delete rest.backgroundId;
-  return Object.keys(rest).length > 0 ? rest : null;
 }
 
 /** A stored section's shortcut keys; none for a section that is not there. */

@@ -344,16 +344,12 @@ const FULL_SCREEN_TEXT_BOX = {
   verticalAlign: ThemeTextVerticalAlign.MIDDLE,
 };
 
-/** The church's default styles; each background by its name. */
+/** The church's default styles. */
 const DEFAULT_STYLES: ReadonlyArray<
-  Omit<UpdateDefaultStyleDto, 'backgroundId'> & {
-    readonly kind: DefaultStyleKind;
-    readonly background: string;
-  }
+  UpdateDefaultStyleDto & { readonly kind: DefaultStyleKind }
 > = [
   {
     kind: DefaultStyleKind.SONG,
-    background: 'Dusk',
     textColor: '#ffffff',
     font: ThemeFont.SERIF,
     textScale: 100,
@@ -362,7 +358,6 @@ const DEFAULT_STYLES: ReadonlyArray<
   },
   {
     kind: DefaultStyleKind.BIBLE,
-    background: 'Black',
     textColor: '#ffffff',
     font: ThemeFont.SANS,
     textScale: 90,
@@ -566,12 +561,11 @@ async function ensureBackgrounds(
 }
 
 async function ensureDefaultStyles(api: Api, churchId: string): Promise<void> {
-  const backgrounds = await ensureBackgrounds(api, churchId);
-  for (const { kind, background, ...look } of DEFAULT_STYLES) {
+  for (const { kind, ...look } of DEFAULT_STYLES) {
     await api.send(
       'PUT',
       `/api/workspaces/${churchId}/default-styles/${kind}`,
-      { ...look, backgroundId: backgrounds.get(background) ?? null },
+      look,
     );
   }
   console.log(`[sample] default styles: songs and Bible set`);
@@ -687,6 +681,7 @@ async function main(): Promise<void> {
   console.log(`[sample] signed in as ${OWNER.email}`);
   await ensureMembers(owner, churchId);
   const songs = await ensureSongs(owner, churchId);
+  await ensureBackgrounds(owner, churchId);
   await ensureDefaultStyles(owner, churchId);
 
   await ensurePlaylist(owner, churchId, songs, translationId);

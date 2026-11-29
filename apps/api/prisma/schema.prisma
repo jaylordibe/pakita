@@ -671,8 +671,7 @@ model SongSection {
   lyrics            String
   /// How each slide looks where it differs from the workspace's song
   /// style, by slide position (a blank line starts a slide): objects with
-  /// any of font, textScale, textColor, textAlign, textBox and backgroundId
-  /// (a background or "black"), or nulls; null, or no entry, looks as the
+  /// any of font, textScale, textColor, textAlign and textBox, or nulls; null, or no entry, looks as the
   /// song style. JSON, as a Postgres list cannot hold the nulls.
   slideStyles       Json     @default("[]") @map("slide_styles")
   /// Each slide's shortcut key, by slide position: a key (1–9, 0, or a
@@ -830,9 +829,9 @@ model Media {
 }
 
 /// How slides look where they set nothing of their own: one style for songs
-/// and one for Bible passages (`kind`), each a whole look — text colour,
-/// font, size, alignment, the box the text is fitted into, and the
-/// background under it. A workspace with no row of a kind uses the built-in
+/// and one for Bible passages (`kind`), each a whole look — text color,
+/// font, size, alignment and the box the text is fitted into. What is drawn
+/// under the text is chosen live, never by a style. A workspace with no row of a kind uses the built-in
 /// look (`BUILT_IN_STYLE`). Never deleted; changed in place. The fonts and
 /// gradients are bundled with the desktop app, so a style never needs the
 /// network.
@@ -860,25 +859,20 @@ model DefaultStyle {
   textBoxHeight     Int      @map("text_box_height")
   /// `ThemeTextVerticalAlign`: where the text sits inside the box.
   textVerticalAlign String   @map("text_vertical_align")
-  /// A saved background drawn under the text, until the operator chooses
-  /// another live; null: black.
-  backgroundId      String?  @map("background_id") @db.Uuid
   /// See Song.syncVersion.
   syncVersion       Int      @map("sync_version")
 
-  workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  background Background? @relation(fields: [backgroundId], references: [id], onDelete: SetNull)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, kind])
-  @@index([backgroundId])
   @@index([workspaceId, syncVersion])
   @@map("default_styles")
 }
 
 /// Something drawn under the slide text: a solid colour, a bundled gradient,
 /// or a still image or looping video from the workspace's media. Saved once
-/// and chosen anywhere: by a default style, by a slide, or by the operator
-/// live. Soft-deleted so the deletion reaches laptops.
+/// and chosen by the operator live. Soft-deleted so the deletion reaches
+/// laptops.
 model Background {
   id          String    @id @default(uuid()) @db.Uuid
   createdAt   DateTime  @default(now()) @map("created_at")
@@ -901,9 +895,8 @@ model Background {
   /// See Song.syncVersion.
   syncVersion Int       @map("sync_version")
 
-  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  media         Media?         @relation(fields: [mediaId], references: [id], onDelete: Restrict)
-  defaultStyles DefaultStyle[]
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  media     Media?    @relation(fields: [mediaId], references: [id], onDelete: Restrict)
 
   @@index([mediaId])
   @@index([workspaceId, syncVersion])

@@ -18,12 +18,6 @@ import { HEX_COLOUR } from '../../../common/constants/colour.constants';
 import { ThemeFont, ThemeTextAlign } from '../../../common/enums/theme.enum';
 import { TextBoxDto } from '../../../common/dto/text-box.dto';
 
-/** A slide's background when it is to be black, whatever its style's. */
-export const BLACK_SLIDE_BACKGROUND = 'black';
-
-const UUID_OR_BLACK =
-  /^(black|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
-
 /**
  * How one slide looks where it differs from the workspace's song style: any
  * of a style's settings, each by the same rules. Anything it leaves out
@@ -62,19 +56,6 @@ export class SlideStyleDto {
   @ValidateNested()
   @Type(() => TextBoxDto)
   textBox?: TextBoxDto;
-
-  /**
-   * What is drawn under the slide's text while it is on screen: a saved
-   * background of this workspace, or `black`. The operator's live choice
-   * still wins.
-   */
-  @ApiPropertyOptional({ type: String, example: 'black' })
-  @IsOptional()
-  @IsString()
-  @Matches(UUID_OR_BLACK, {
-    message: 'backgroundId must be a background id or "black"',
-  })
-  backgroundId?: string;
 }
 
 /** A valid style, as the plain JSON a section stores. */
@@ -114,9 +95,6 @@ export function storedSlideStyle(
         verticalAlign: style.textBox.verticalAlign,
       },
     }),
-    ...(style.backgroundId !== undefined && {
-      backgroundId: style.backgroundId.toLowerCase(),
-    }),
   };
   return Object.keys(stored).length > 0 ? stored : null;
 }
@@ -140,7 +118,7 @@ export function IsSlideStyleOrNullArray(validationOptions?: ValidationOptions) {
           );
         },
         defaultMessage(): string {
-          return '$property must be an array of slide styles (any of font, textScale, textColor, textAlign, textBox, backgroundId) or nulls';
+          return '$property must be an array of slide styles (any of font, textScale, textColor, textAlign, textBox) or nulls';
         },
       },
     });

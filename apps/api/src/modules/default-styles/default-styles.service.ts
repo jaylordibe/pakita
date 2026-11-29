@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AppAbility } from '../../common/authorization/app-ability';
 import { DefaultStyleKind } from '../../common/enums/default-style-kind.enum';
-import { Errors } from '../../common/errors/errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AbilityScopedQueryService } from '../authorization/ability-scoped-query.service';
 import { PermissionCheckService } from '../authorization/permission-check.service';
@@ -65,19 +64,10 @@ export class DefaultStylesService {
       workspaceId,
     });
     return this.prisma.$transaction(async (transaction) => {
-      // Under the counter's lock, which a background delete also takes: the
-      // background cannot be deleted between this check and the write.
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
         workspaceId,
       );
-      if (dto.backgroundId) {
-        const background = await transaction.background.findFirst({
-          where: { id: dto.backgroundId, workspaceId, deletedAt: null },
-          select: { id: true },
-        });
-        if (!background) throw Errors.resourceNotFound('Background');
-      }
       const look = {
         textColor: dto.textColor,
         font: dto.font,
@@ -88,7 +78,6 @@ export class DefaultStylesService {
         textBoxWidth: dto.textBox.width,
         textBoxHeight: dto.textBox.height,
         textVerticalAlign: dto.textBox.verticalAlign,
-        backgroundId: dto.backgroundId,
         syncVersion,
         updatedBy: actorId,
       };

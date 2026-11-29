@@ -67,10 +67,7 @@ export class SyncChangesResponseDto {
   hasMore!: boolean;
   songs!: SyncedSongDto[];
   defaultStyles!: SyncedDefaultStyleDto[];
-  /**
-   * Saved backgrounds. A default style names one by `backgroundId`, a slide
-   * by its style's `backgroundId`.
-   */
+  /** Saved backgrounds, which the operator chooses from while live. */
   backgrounds!: SyncedBackgroundDto[];
   /**
    * Background images and videos. A background names one by `mediaId`; the

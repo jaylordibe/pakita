@@ -29,9 +29,6 @@ export class DefaultStyleResponseDto {
   textAlign!: ThemeTextAlign;
   @ApiProperty({ type: TextBoxDto })
   textBox!: TextBoxDto;
-  /** A saved background drawn under the text; null: black. */
-  @ApiProperty({ type: String, format: 'uuid', nullable: true })
-  backgroundId!: string | null;
   /**
    * The workspace sync version of the style's latest change; 0 for the
    * built-in look, which the workspace has never changed.

@@ -46,7 +46,8 @@ import { resolve } from 'node:path';
 // 16: default styles replace themes: `/workspaces/:id/default-styles/:kind`
 //    (`song`, `bible`) and `defaultStyles` in the sync feed; the themes
 //    endpoints, `themes` in the feed, a playlist's `themeId` and
-//    `slideThemeIds` on song sections are gone. Not backward compatible:
+//    `slideThemeIds` on song sections are gone; a background is chosen
+//    live only (no `backgroundId` in a style). Not backward compatible:
 //    raise MINIMUM_DESKTOP_VERSION to the release that carries this.
 export const API_LEVEL = 16;
 export const MINIMUM_DESKTOP_VERSION = '0.0.0';

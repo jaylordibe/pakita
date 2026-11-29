@@ -178,7 +178,8 @@ says so.
 That release turns each church's default theme into its two default styles
 (songs and Bible), writes each slide theme's look into the slide itself, and
 removes themes. A playlist that chose its own theme loses it and takes the
-default styles. See what it will do to each church first, without changing
+default styles. A background is no longer shown automatically: the operator
+chooses it live, and every presentation starts on black until they do. See what it will do to each church first, without changing
 anything, from this folder (`<version>` is the release you are updating to):
 
 ```sh

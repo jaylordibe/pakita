@@ -202,15 +202,7 @@ describe('Backgrounds and slide styles (e2e)', () => {
         },
       ],
     });
-    const createBackground = async () =>
-      (
-        (await as(owner).post(url('backgrounds'), NAVY).expect(201)).body as {
-          id: string;
-        }
-      ).id;
-
     it('styles a slide where it differs from the song style, by position', async () => {
-      const navy = await createBackground();
       const saved = (
         await as(owner)
           .post(
@@ -218,12 +210,7 @@ describe('Backgrounds and slide styles (e2e)', () => {
             song([
               null,
               LOWER_THIRD,
-              {
-                font: 'serif',
-                textScale: 150,
-                textColor: '#FFCC00',
-                backgroundId: navy,
-              },
+              { font: 'serif', textScale: 150, textColor: '#FFCC00' },
             ]),
           )
           .expect(201)
@@ -235,32 +222,29 @@ describe('Backgrounds and slide styles (e2e)', () => {
           font: 'serif',
           textScale: 150,
           textColor: '#ffcc00',
-          backgroundId: navy,
         },
       ]);
       const plain = (await as(owner).post(url('songs'), song()).expect(201))
         .body as StyleSongBody;
       expect(plain.sections[0]?.slideStyles).toEqual([]);
-      // Black, whatever the song style's; and a style that sets nothing is none.
-      const black = (
+      // A style that sets nothing is none.
+      const empty = (
         await as(owner)
-          .post(url('songs'), song([{ backgroundId: 'black' }, {}]))
+          .post(url('songs'), song([{}, { textAlign: 'left' }]))
           .expect(201)
       ).body as StyleSongBody;
-      expect(black.sections[0]?.slideStyles).toEqual([
-        { backgroundId: 'black' },
+      expect(empty.sections[0]?.slideStyles).toEqual([
+        null,
+        { textAlign: 'left' },
       ]);
     });
 
-    it('refuses a style a default style would not allow, or another church’s background', async () => {
+    it('refuses a style a default style would not allow, or a background (chosen live)', async () => {
       const box = LOWER_THIRD.textBox;
-      const theirs = await createWorkspaceWithOwner(app, owner.id, 'theirs');
-      const foreign = (
-        (
-          await as(owner)
-            .post(`/api/workspaces/${theirs.id}/backgrounds`, NAVY)
-            .expect(201)
-        ).body as { id: string }
+      const navy = (
+        (await as(owner).post(url('backgrounds'), NAVY).expect(201)).body as {
+          id: string;
+        }
       ).id;
       for (const style of [
         { textBox: { ...box, left: 95 } },
@@ -270,8 +254,8 @@ describe('Backgrounds and slide styles (e2e)', () => {
         { textScale: 300 },
         { textScale: 1.5 },
         { textColor: 'red' },
-        { backgroundId: 'navy' },
-        { backgroundId: foreign },
+        { backgroundId: navy },
+        { backgroundId: 'black' },
         { opacity: 1 },
         'lower third',
       ]) {
@@ -307,22 +291,15 @@ describe('Backgrounds and slide styles (e2e)', () => {
       expect(cleared.sections[0]?.slideStyles).toEqual([]);
     });
 
-    it('takes the styles along when a song is copied, but not this church’s backgrounds', async () => {
+    it('takes the styles along when a song is copied', async () => {
       const second = await createWorkspaceWithOwner(
         app,
         owner.id,
         'third-branch',
       );
-      const navy = await createBackground();
       const saved = (
         await as(owner)
-          .post(
-            url('songs'),
-            song([
-              { ...LOWER_THIRD, backgroundId: navy },
-              { backgroundId: navy },
-            ]),
-          )
+          .post(url('songs'), song([LOWER_THIRD]))
           .expect(201)
       ).body as StyleSongBody;
       const copy = (

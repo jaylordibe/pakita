@@ -26,7 +26,6 @@ interface StyleBody {
   textScale: number;
   textAlign: string;
   textBox: TextBox;
-  backgroundId: string | null;
   syncVersion: number;
 }
 interface TextBox {
@@ -72,7 +71,6 @@ const STYLE = {
   textScale: 110,
   textAlign: 'left',
   textBox: LOWER_THIRD,
-  backgroundId: null,
 };
 
 describe('Default styles and playlists (e2e)', () => {
@@ -140,23 +138,6 @@ describe('Default styles and playlists (e2e)', () => {
     ).body as StyleBody;
   }
 
-  async function createBackground(
-    workspaceId = workspace.id,
-    as_ = owner,
-  ): Promise<string> {
-    return (
-      (
-        await as(as_)
-          .post(url('backgrounds', workspaceId), {
-            name: 'Navy',
-            kind: 'solid',
-            color: '#102030',
-          })
-          .expect(201)
-      ).body as { id: string }
-    ).id;
-  }
-
   async function createSong(workspaceId = workspace.id, as_ = owner) {
     const response = await as(as_)
       .post(url('songs', workspaceId), {
@@ -207,30 +188,24 @@ describe('Default styles and playlists (e2e)', () => {
         textScale: 100,
         textAlign: 'center',
         textBox: FULL_SCREEN,
-        backgroundId: null,
         syncVersion: 0,
       });
     });
 
     it('stores each kind whole, normalising its colour', async () => {
-      const backgroundId = await createBackground();
-      const song = await putStyle('song', { ...STYLE, backgroundId });
+      const song = await putStyle('song');
       expect(song).toEqual({
         ...STYLE,
         workspaceId: workspace.id,
         kind: 'song',
         textColor: '#ffcc00',
-        backgroundId,
         syncVersion: expect.any(Number) as unknown,
       });
       const replaced = await putStyle('song', {
         ...STYLE,
         textBox: FULL_SCREEN,
       });
-      expect(replaced).toMatchObject({
-        textBox: FULL_SCREEN,
-        backgroundId: null,
-      });
+      expect(replaced).toMatchObject({ textBox: FULL_SCREEN });
       expect(replaced.syncVersion).toBeGreaterThan(song.syncVersion);
       // The other kind is untouched.
       const bible = (
@@ -247,7 +222,8 @@ describe('Default styles and playlists (e2e)', () => {
         [{ ...STYLE, textColor: 'white' }, 'textColor'],
         [{ ...STYLE, textScale: 300 }, 'textScale'],
         [{ ...STYLE, textAlign: 'right' }, 'textAlign'],
-        [{ ...STYLE, backgroundId: 'navy' }, 'backgroundId'],
+        // A background is chosen live, never by a style.
+        [{ ...STYLE, backgroundId: null }, 'backgroundId'],
         [withoutBox, 'textBox'],
         [
           { ...STYLE, textBox: { ...LOWER_THIRD, left: 20, width: 90 } },
@@ -275,35 +251,6 @@ describe('Default styles and playlists (e2e)', () => {
       }
       await as(owner).put(url('default-styles/hymn'), STYLE).expect(400);
       await as(owner).get(url('default-styles/hymn')).expect(400);
-    });
-
-    it('refuses another workspace’s background and a deleted one', async () => {
-      const foreign = await createBackground(otherWorkspace.id, stranger);
-      const deleted = await createBackground();
-      await as(owner)
-        .delete(`${url('backgrounds')}/${deleted}`)
-        .expect(204);
-      for (const backgroundId of [foreign, deleted]) {
-        const response = await as(owner)
-          .put(url('default-styles/song'), { ...STYLE, backgroundId })
-          .expect(404);
-        expect((response.body as ErrorBody).errorCode).toBe(
-          'RESOURCE_NOT_FOUND',
-        );
-      }
-    });
-
-    it('draws black once its background is deleted, as a change laptops receive', async () => {
-      const backgroundId = await createBackground();
-      const before = await putStyle('bible', { ...STYLE, backgroundId });
-      await as(owner)
-        .delete(`${url('backgrounds')}/${backgroundId}`)
-        .expect(204);
-      const after = (
-        await as(owner).get(url('default-styles/bible')).expect(200)
-      ).body as StyleBody;
-      expect(after.backgroundId).toBeNull();
-      expect(after.syncVersion).toBeGreaterThan(before.syncVersion);
     });
 
     it('keeps the text box on the screen in the database itself', async () => {

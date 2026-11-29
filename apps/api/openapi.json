@@ -8518,11 +8518,6 @@
               }
             ]
           },
-          "backgroundId": {
-            "type": "string",
-            "description": "What is drawn under the slide's text while it is on screen: a saved\nbackground of this workspace, or `black`. The operator's live choice\nstill wins.",
-            "example": "black"
-          },
           "textScale": {
             "type": "number",
             "description": "Text size as a percentage of the standard size.",
@@ -8752,12 +8747,6 @@
           "textBox": {
             "$ref": "#/components/schemas/TextBoxDto"
           },
-          "backgroundId": {
-            "type": "string",
-            "nullable": true,
-            "description": "A saved background drawn under the text; null: black.",
-            "format": "uuid"
-          },
           "workspaceId": {
             "type": "string"
           },
@@ -8777,7 +8766,6 @@
           "font",
           "textAlign",
           "textBox",
-          "backgroundId",
           "workspaceId",
           "textColor",
           "textScale",
@@ -9287,7 +9275,7 @@
             }
           },
           "backgrounds": {
-            "description": "Saved backgrounds. A default style names one by `backgroundId`, a slide\nby its style's `backgroundId`.",
+            "description": "Saved backgrounds, which the operator chooses from while live.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SyncedBackgroundDto"
@@ -9504,12 +9492,6 @@
               }
             ]
           },
-          "backgroundId": {
-            "type": "string",
-            "nullable": true,
-            "description": "A saved background of this workspace, drawn under the text (the operator\ncan choose another live); `null`: black.",
-            "format": "uuid"
-          },
           "textColor": {
             "type": "string",
             "description": "`#rrggbb`."
@@ -9532,7 +9514,6 @@
         "required": [
           "font",
           "textAlign",
-          "backgroundId",
           "textColor",
           "textScale",
           "textBox"
