@@ -77,9 +77,10 @@ test('makes a song from the clipboard in one click', async () => {
   await expect(operator.getByTestId('song-import-note')).toContainText(
     'Read from the pasted lyrics: 3 sections · 5 slides live',
   );
-  for (const position of [0, 1, 2, 3]) {
+  // Every slide, in the order it is sung.
+  for (const position of [0, 1, 2, 3, 4]) {
     await expect(
-      operator.getByTestId(`section-card-${position}`),
+      operator.getByTestId(`editor-slide-${position}`),
     ).toBeVisible();
   }
   // The licence line is listed, never lost.
@@ -122,16 +123,18 @@ test('goes back to the preview with the same lyrics, and recounts them', async (
 
 test('opens the editor with what was read, and saves to this church', async () => {
   await operator.getByTestId('lyrics-paste-continue').click();
-  // One card per time a section is sung.
-  for (const position of [0, 1, 2, 3]) {
+  // Every slide, in the order it is sung.
+  for (const position of [0, 1, 2, 3, 4]) {
     await expect(
-      operator.getByTestId(`section-card-${position}`),
+      operator.getByTestId(`editor-slide-${position}`),
     ).toBeVisible();
   }
-  await expect(operator.getByTestId('section-card-4')).toHaveCount(0);
+  await expect(operator.getByTestId('editor-slide-5')).toHaveCount(0);
 
   await operator.getByTestId('song-title').fill('Pasted Song');
-  await operator.getByTestId('section-label-0').fill('Opening verse');
+  // Naming the first part names all of its slides.
+  await operator.getByTestId('editor-slide-0').click();
+  await operator.getByTestId('slide-part').fill('Opening verse');
   // Changed since it was read: going back asks first.
   await operator.getByTestId('song-import-review').click();
   await expect(
@@ -196,7 +199,9 @@ test('says so when the clipboard has no text, and opens nothing', async () => {
 
 test('starts a blank song in one click', async () => {
   await operator.getByTestId('new-song').click();
-  await expect(operator.getByTestId('section-lyrics-0')).toHaveValue('');
+  await expect(operator.getByTestId('editor-slide-0')).toContainText(
+    'No words yet',
+  );
   await expect(operator.getByTestId('song-title')).toHaveValue('');
   await expect(operator.getByTestId('song-import-note')).toHaveCount(0);
   await operator.getByRole('button', { name: 'Cancel' }).click();

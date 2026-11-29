@@ -6,7 +6,7 @@ import type {
   LiveState,
   ThemeSummary,
 } from '../../../shared/ipc-contract';
-import { lookOfSlide, sectionKeysAround } from '../../../shared/slides';
+import { lookOfSlide, shortcutKeysAround } from '../../../shared/slides';
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
 import MediaBin from './MediaBin.vue';
@@ -96,7 +96,11 @@ function onKeydown(event: KeyboardEvent): void {
     t: () => window.pakita.live.toggleTextHidden(),
     T: () => window.pakita.live.toggleTextHidden(),
   };
-  const section = sectionKeys.value.byKey.get(event.key);
+  // A shortcut key, in any case (letters are kept in capitals).
+  const section =
+    event.metaKey || event.ctrlKey || event.altKey
+      ? undefined
+      : sectionKeys.value.byKey.get(event.key.toUpperCase());
   const action =
     actions[event.key] ??
     (section === undefined ? undefined : () => live.goTo(section));
@@ -106,11 +110,11 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-// The number keys 1–9, then 0, jump to the sections of the song or passage
-// on screen, in the order it is sung; the list shows each section's key.
+// The shortcut keys of the song or passage on screen: the slides' own, else
+// 1–9 then 0 to its sections in the order they are sung. The list shows them.
 const sectionKeys = computed(() =>
   props.state.isLive
-    ? sectionKeysAround(props.state.slides, props.state.index)
+    ? shortcutKeysAround(props.state.slides, props.state.index)
     : { byKey: new Map<string, number>(), bySlide: new Map<number, string>() },
 );
 

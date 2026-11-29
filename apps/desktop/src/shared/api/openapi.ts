@@ -2037,6 +2037,11 @@ export interface components {
        *     entry: the slide follows its theme's.
        */
       slideLayouts: (components['schemas']['SlideLayoutDto'] | null)[];
+      /**
+       * @description Each slide's shortcut key, by slide position (1–9, 0, or a letter other
+       *     than B and T); null, or no entry: none.
+       */
+      slideShortcutKeys: (string | null)[];
       id: string;
       /** @enum {string} */
       kind: 'verse' | 'chorus' | 'bridge' | 'intro' | 'outro' | 'custom';
@@ -2343,6 +2348,14 @@ export interface components {
        *     an empty array clears them.
        */
       slideLayouts?: (components['schemas']['SlideLayoutDto'] | null)[];
+      /**
+       * @description Each slide's shortcut key, by slide position, or null for none: 1–9, 0,
+       *     or a letter other than B and T (any case; stored in capitals). While the
+       *     song is live, one press shows that slide. A key is on one slide of a song
+       *     at most. Omitted on an update: the section whose id is this section's
+       *     `key` keeps the keys it has; an empty array clears them.
+       */
+      slideShortcutKeys?: (string | null)[];
       /**
        * @description A client-chosen name for this section, unique within the request, that
        *     arrangements use to refer to it. It is not stored: sections get ids.

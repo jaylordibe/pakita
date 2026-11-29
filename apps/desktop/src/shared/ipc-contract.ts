@@ -327,6 +327,8 @@ export interface SongInput {
     readonly slideThemeIds?: ReadonlyArray<string | null>;
     /** Each slide's own text box and alignment; null: its theme's. */
     readonly slideLayouts?: ReadonlyArray<SlideLayout | null>;
+    /** Each slide's shortcut key; null: none. */
+    readonly slideShortcutKeys?: ReadonlyArray<string | null>;
   }>;
   readonly arrangements?: ReadonlyArray<{
     readonly name: string;

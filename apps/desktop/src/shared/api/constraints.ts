@@ -10,6 +10,8 @@ interface FieldConstraints {
   readonly maximum?: number;
   readonly minItems?: number;
   readonly maxItems?: number;
+  /** Each entry of a list matches it. */
+  readonly itemPattern?: string;
 }
 
 /** Each request and response field's limits, as the API publishes them. */
@@ -124,6 +126,7 @@ export const apiConstraints = {
   SongSectionInputDto: {
     slideThemeIds: { maxItems: 200 },
     slideLayouts: { maxItems: 200 },
+    slideShortcutKeys: { maxItems: 200, itemPattern: '^[0-9AC-SU-Z]$' },
     key: { pattern: '^[A-Za-z0-9_-]{1,40}$' },
     label: { minLength: 1, maxLength: 60 },
     lyrics: { minLength: 1, maxLength: 10000 },

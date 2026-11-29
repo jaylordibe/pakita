@@ -4,7 +4,7 @@ import {
   buildPassageSlides,
   buildSongSlides,
   formatReference,
-  sectionKeysAround,
+  shortcutKeysAround,
   sectionStartsAround,
   type Song,
   splitIntoSlides,
@@ -27,6 +27,7 @@ const song: Song = {
       lyrics: 'Line one\nLine two\n\nLine three',
       slideThemeIds: [],
       slideLayouts: [],
+      slideShortcutKeys: [],
       position: 0,
     },
     {
@@ -36,6 +37,7 @@ const song: Song = {
       lyrics: 'Chorus line',
       slideThemeIds: [],
       slideLayouts: [],
+      slideShortcutKeys: [],
       position: 1,
     },
   ],
@@ -272,7 +274,7 @@ describe('sectionStartsAround', () => {
   });
 });
 
-describe('sectionKeysAround', () => {
+describe('shortcutKeysAround', () => {
   const at = (isSectionStart: boolean, isItemStart = false) => ({
     sectionLabel: 'S',
     text: 'T',
@@ -284,7 +286,7 @@ describe('sectionKeysAround', () => {
     const deck = Array.from({ length: 11 }, (_, index) =>
       at(true, index === 0),
     );
-    const { byKey, bySlide } = sectionKeysAround(deck, 3);
+    const { byKey, bySlide } = shortcutKeysAround(deck, 3);
     expect(byKey.get('1')).toBe(0);
     expect(byKey.get('0')).toBe(9);
     expect(bySlide.get(9)).toBe('0');
@@ -292,6 +294,39 @@ describe('sectionKeysAround', () => {
   });
 
   it('gives no keys outside the deck', () => {
-    expect(sectionKeysAround([], 0).byKey.size).toBe(0);
+    expect(shortcutKeysAround([], 0).byKey.size).toBe(0);
+  });
+});
+
+describe('shortcutKeysAround, with keys of their own', () => {
+  const at = (text: string, shortcutKey?: string, isItemStart = false) => ({
+    sectionLabel: 'S',
+    text,
+    isSectionStart: true,
+    isItemStart,
+    ...(shortcutKey ? { shortcutKey } : {}),
+  });
+
+  it('uses the slides’ own keys instead of numbers', () => {
+    const deck = [at('V1', 'V', true), at('V1b'), at('C', 'C'), at('B', '7')];
+    const { byKey, bySlide } = shortcutKeysAround(deck, 0);
+    expect(byKey.get('V')).toBe(0);
+    expect(byKey.get('C')).toBe(2);
+    expect(byKey.get('7')).toBe(3);
+    expect(byKey.has('1')).toBe(false);
+    expect(bySlide.get(2)).toBe('C');
+  });
+
+  it('goes to the next time a key is sung, else the first', () => {
+    const deck = [at('C', 'C', true), at('V2'), at('C', 'C'), at('End')];
+    expect(shortcutKeysAround(deck, 1).byKey.get('C')).toBe(2);
+    expect(shortcutKeysAround(deck, 3).byKey.get('C')).toBe(0);
+  });
+
+  it('keeps each item of a deck to its own keys', () => {
+    const deck = [at('A', 'C', true), at('B', undefined, true), at('C2')];
+    expect(shortcutKeysAround(deck, 1).byKey.has('C')).toBe(false);
+    // The second item has no keys of its own: its sections are numbered.
+    expect(shortcutKeysAround(deck, 1).byKey.get('1')).toBe(1);
   });
 });

@@ -47,6 +47,10 @@ for (const [name, schema] of schemas) {
         (key) => [key, property[key]],
       ),
     );
+    // A list whose entries must match a pattern (e.g. a shortcut key).
+    if (property.items?.pattern !== undefined) {
+      limits.itemPattern = property.items.pattern;
+    }
     if (Object.keys(limits).length > 0) fields[field] = limits;
   }
   if (Object.keys(fields).length > 0) constraints[name] = fields;
@@ -66,6 +70,8 @@ writeFileSync(
     '  readonly maximum?: number;',
     '  readonly minItems?: number;',
     '  readonly maxItems?: number;',
+    '  /** Each entry of a list matches it. */',
+    '  readonly itemPattern?: string;',
     '}',
     '',
     "/** Each request and response field's limits, as the API publishes them. */",

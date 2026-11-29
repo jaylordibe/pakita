@@ -560,6 +560,43 @@ progress::-webkit-progress-value {
   transition: opacity 120ms var(--ease-out);
 }
 
+/* ---------- Text edited where it is shown ---------- */
+
+/* An input that reads as the title, subtitle or label it edits (a song's or
+   a playlist's name, a section's name), outlined only on hover and focus. */
+.editable {
+  padding: 0 0.5rem;
+  border-color: transparent;
+  background: transparent;
+}
+
+.editable:hover:not(:focus) {
+  border-color: var(--border);
+}
+
+.editable::placeholder {
+  color: var(--text-faint);
+}
+
+.editable.title {
+  min-height: 2.5rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.018em;
+}
+
+.editable.subtitle {
+  min-height: 1.75rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.editable.label {
+  min-height: 1.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
 /* ---------- Menus (AccountMenu.vue) ---------- */
 
 /* An item: a full-width row, icon then label. */

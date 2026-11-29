@@ -137,6 +137,10 @@ watch(currentIndex, async () => {
   display: grid;
   place-items: center;
   aspect-ratio: 16 / 9;
+  /* Exactly 16:9 whatever the words: the words are fitted to it, and a box
+     that grew with them would grow them again. */
+  min-height: 0;
+  overflow: hidden;
   padding: 0.7rem 0.8rem;
   color: #fff;
   text-align: center;

@@ -384,7 +384,7 @@ const shownPlaylists = computed(() =>
           <div class="page-head">
             <input
               v-model="details.name"
-              class="name"
+              class="editable title name"
               required
               maxlength="120"
               aria-label="Name"
@@ -596,18 +596,7 @@ const shownPlaylists = computed(() =>
 /* The playlist's name reads as the page title and edits in place. */
 .name {
   flex: 1 1 16rem;
-  min-height: 2.6rem;
-  padding: 0 0.6rem;
-  margin-left: -0.6rem;
-  font-size: 1.3rem;
-  font-weight: 700;
-  letter-spacing: -0.018em;
-  background: transparent;
-  border-color: transparent;
-}
-
-.name:hover:not(:focus) {
-  border-color: var(--border);
+  margin-left: -0.5rem;
 }
 
 .toolbar {

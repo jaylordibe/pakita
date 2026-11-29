@@ -276,7 +276,7 @@ Gently rounded and consistent: 6px for small controls and thumbnails, 9px for bu
 - **Sources:** two condensed list columns (see Lists), titles only, half the height each. The library's strip carries Paste song and New song, over its search; the playlist's strip names the open playlist, over a search box that finds another (an editable combobox), its entries numbered, one not on this laptop marked with a warning icon, the one on screen with a red dot.
 - **Slide cards:** the slide's text as the projector fits it, on black, over its section band. **The Click-to-Fire Rule:** while the focused item is what is live, a click puts a slide on screen and the one showing is ringed in On-Air Red; while it is not, a click does nothing and a double-click (or Go live) starts presenting it there. Browsing never puts anything in front of the congregation.
 - **The Follow-Live Rule:** until the operator chooses a song or an entry, the grid shows what is live — its entry of the playlist beside the library, else the live deck itself (a song or a Bible passage started elsewhere). A choice holds the grid until the live entry is chosen again; then it follows entry to entry.
-- **Section keys:** while live, each section's number key sits at the end of its first slide's band.
+- **Shortcut keys:** while live, each key sits as a key cap at the end of its slide's band — the slide's own key, or 1–0 for each part of a song that has none.
 
 ### Live column (signature)
 
@@ -286,9 +286,15 @@ Gently rounded and consistent: 6px for small controls and thumbnails, 9px for bu
 
 ### Song editor
 
-- Laid out as presentation software's is. **Order:** a strip of chips, one per time a section is sung in the version shown, each topped with its section colour; drag (or the step buttons) to reorder, with Repeat, Remove here or Delete section, and Add section acting on the chosen chip.
-- **Slides:** every section once, in song order, as tiles down the left (the slide's fitted text on black over its section band; the band names the slide's own theme and marks "Own layout").
-- **The chosen slide is the editor:** large, drawn as the projector will draw it (its theme's text, its own layout, over the song theme's background), with its text box to drag and resize (`TextBoxEditor`, keyboard too). Above it: the slide's theme, its alignment (Left, Centre) and its place in the box (Top, Middle, Bottom), and "Reset to theme" while it has its own layout; the first change copies the theme's box. Below it: the slide's own text, then its section's kind, name and all its lyrics. Below 44rem the editor moves under the tiles.
+Laid out as a slide editor's normal view: the song's slides in a column down the side, the open slide large beside it. Each slide stands on its own.
+
+- **Header (pinned):** the song's title and artist edited in place (`.editable`), then Versions, Cancel and Save. What stops a save is said under it.
+- **The slide list (11rem, scrolled on its own):** numbered thumbnails in the order the song is sung, each the slide's fitted words on black over its part's band (part name, a dot for its own layout, its shortcut key as a key cap); the open one ringed in Stage Violet. Click one, or ↑ ↓, to open it; drag it, or its step buttons, to move it; the round "+" in the gap below a slide adds one after it; "Add slide" at the end starts a new part.
+- **The open slide (always one):** drawn as the projector draws it, with its text box dragged and resized (`TextBoxEditor`, keyboard too). Above: Edit text, its theme, its alignment and its place in the box, Reset to theme. **The On-Slide Rule:** a slide's words are typed where they are drawn, in its own font, colour, size and alignment; a blank line starts another slide; ⌘ Enter or Done keeps them, Escape leaves them as they were. Below: its **part** (name and kind — changing either changes every slide of the part), its **shortcut key**, Add slide after, Duplicate and Delete.
+- **Repeats are copies:** a slide whose words change while other slides have the same words offers "Change them too". On save, neighbouring slides of a part are stored together, and a part sung again unchanged is stored once (`song-slides.ts`).
+- **Shortcut keys:** any slide can have one (1–9, 0, or a letter but B and T); a key is on one slide (its repeats aside) — given again, it moves. Live, a song with keys of its own answers them; a song without keeps 1–0 for its parts in order.
+- **Versions:** opened from the header; each is its own list of slides, a new one a copy of the version shown.
+- **Narrow (editor under 36rem):** the list becomes a strip above the open slide, and the editor scrolls as one.
 
 ### Tooltips
 

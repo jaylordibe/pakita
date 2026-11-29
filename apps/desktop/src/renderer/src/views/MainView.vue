@@ -15,7 +15,7 @@ import { apiConstraints } from '../../../shared/api/constraints';
 import { importLyrics, type LyricsImport } from '../../../shared/lyrics-import';
 import {
   buildSongSlides,
-  sectionKeysAround,
+  shortcutKeysAround,
   type Slide,
 } from '../../../shared/slides';
 import AddToPlaylist from '../components/AddToPlaylist.vue';
@@ -409,7 +409,7 @@ watch(liveEntryIndex, (now, before) => {
 
 // The live number keys, shown on the grid's slides while they are live.
 const sectionKeys = computed(
-  () => sectionKeysAround(props.live.slides, props.live.index).bySlide,
+  () => shortcutKeysAround(props.live.slides, props.live.index).bySlide,
 );
 
 /** Presents what the grid shows, from `slideIndex`. */

@@ -597,11 +597,10 @@ test('draws a slide with its own theme, until a theme is chosen live', async () 
   await operator.getByTestId('tab-show').click();
   await operator.getByTestId('library-song-Sections').click();
   await operator.getByRole('button', { name: 'Edit', exact: true }).click();
-  // The chorus's first slide (section 1, slide 0) in the plain theme.
-  await operator.getByTestId('section-card-1').click();
-  await operator
-    .getByTestId('slide-theme-1-0')
-    .selectOption({ label: 'Plain' });
+  // The chorus's first slide (the song's second), opened from its tile, in
+  // the plain theme.
+  await operator.getByTestId('editor-slide-1').click();
+  await operator.getByTestId('slide-theme').selectOption({ label: 'Plain' });
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('song-slide-0')).toBeVisible();
 
@@ -701,17 +700,17 @@ test('gives one slide its own text box and alignment, drawn live', async () => {
 
   // The second slide, chosen from its tile, moved up from the keyboard
   // (Shift with an arrow: 5% a press) and aligned left.
-  await operator.getByTestId('editor-slide-0-1').click();
+  await operator.getByTestId('editor-slide-1').click();
   const box = operator.getByTestId('slide-text-box');
   await box.focus();
   for (let press = 0; press < 4; press += 1) {
     await operator.keyboard.press('Shift+ArrowUp');
   }
   await operator.getByTestId('slide-align-left').check();
-  await expect(operator.getByTestId('editor-slide-0-1')).toContainText(
+  await expect(operator.getByTestId('editor-slide-1')).toContainText(
     'Own layout',
   );
-  await expect(operator.getByTestId('editor-slide-0-0')).not.toContainText(
+  await expect(operator.getByTestId('editor-slide-0')).not.toContainText(
     'Own layout',
   );
   await operator.getByTestId('song-save').click();
@@ -757,13 +756,116 @@ test('gives one slide its own text box and alignment, drawn live', async () => {
 
   // Reset to its theme, it follows the theme again.
   await operator.getByRole('button', { name: 'Edit', exact: true }).click();
-  await operator.getByTestId('editor-slide-0-1').click();
+  await operator.getByTestId('editor-slide-1').click();
   await operator.getByTestId('slide-layout-reset').click();
-  await expect(operator.getByTestId('editor-slide-0-1')).not.toContainText(
+  await expect(operator.getByTestId('editor-slide-1')).not.toContainText(
     'Own layout',
   );
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('song-slide-0')).toBeVisible();
+  await operator.getByTestId('live-stop').click();
+});
+
+test('edits a slide’s words on the slide, and adds and deletes slides', async () => {
+  await operator.getByTestId('library-song-Layouts').click();
+  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+
+  // Opened from its tile, the slide's words are typed where they are drawn.
+  await operator.getByTestId('editor-slide-0').click();
+  await operator.getByTestId('slide-edit-text').click();
+  await operator.getByTestId('slide-text').fill('First slide, edited');
+  await operator.getByTestId('slide-edit-text').click();
+  await expect(operator.getByTestId('slide-text')).toHaveCount(0);
+  await expect(operator.getByTestId('editor-slide-0')).toContainText(
+    'First slide, edited',
+  );
+
+  // A new slide opens with its words ready to type; Escape leaves it empty.
+  await operator.getByTestId('slide-add').click();
+  await expect(operator.getByTestId('slide-text')).toBeFocused();
+  await operator.keyboard.type('Third slide');
+  await operator.keyboard.press('Escape');
+  await expect(operator.getByTestId('song-save')).toBeDisabled();
+  await operator.getByTestId('slide-edit-text').click();
+  await operator.keyboard.type('Third slide');
+  await operator.getByTestId('slide-edit-text').click();
+  await expect(operator.getByTestId('editor-slide-2')).toContainText(
+    'Third slide',
+  );
+
+  // Deleted, it is gone; the song is left as it was.
+  await operator.getByTestId('slide-delete').click();
+  await expect(operator.getByTestId('editor-slide-2')).toHaveCount(0);
+  await expect(operator.getByTestId('editor-slide-0')).toContainText(
+    'First slide, edited',
+  );
+  await operator.getByRole('button', { name: 'Cancel' }).click();
+});
+
+test('gives slides shortcut keys, and one press shows that slide', async () => {
+  await api.request('POST', `/api/workspaces/${api.workspace.id}/songs`, {
+    title: 'Keys',
+    sections: [
+      {
+        key: 'v1',
+        kind: 'verse',
+        label: 'Verse 1',
+        lyrics: 'First line\n\nSecond line',
+      },
+      { key: 'c', kind: 'chorus', label: 'Chorus', lyrics: 'Chorus line' },
+    ],
+  });
+  await operator.getByTestId('sync-now').click();
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
+  await operator.getByTestId('library-song-Keys').click();
+  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+
+  // The chorus gets C, in any case.
+  await operator.getByTestId('editor-slide-2').click();
+  const key = operator.getByTestId('slide-shortcut-key');
+  await key.fill('c');
+  await key.blur();
+  await expect(key).toHaveValue('C');
+  // B is Blackout live: refused, and said why.
+  await operator.getByTestId('editor-slide-0').click();
+  await key.fill('b');
+  await key.blur();
+  await expect(operator.getByRole('alert')).toContainText('Blackout');
+  await expect(key).toHaveValue('');
+  // A key shows one slide: given to the verse, it leaves the chorus.
+  await key.fill('C');
+  await key.blur();
+  await expect(operator.getByTestId('editor-slide-key-0')).toHaveText(/C/);
+  await expect(operator.getByTestId('editor-slide-key-2')).toHaveCount(0);
+  await operator.getByTestId('editor-slide-2').click();
+  await key.fill('x');
+  await key.blur();
+  await operator.getByTestId('song-save').click();
+  await expect(operator.getByTestId('song-slide-0')).toBeVisible();
+
+  const songs = await api.request<{
+    data: Array<{
+      title: string;
+      sections: Array<{ slideShortcutKeys: Array<string | null> }>;
+    }>;
+  }>('GET', `/api/workspaces/${api.workspace.id}/songs`);
+  expect(
+    songs.data
+      .find((entry) => entry.title === 'Keys')!
+      .sections.map((section) => section.slideShortcutKeys),
+  ).toEqual([['C'], ['X']]);
+
+  // Live, a press shows its slide; the song's own keys replace the numbers.
+  await operator.getByTestId('go-live').click();
+  const projector = await findProjector(application);
+  await expect(projector.locator('#slide')).toHaveText('First line');
+  await operator.keyboard.press('x');
+  await expect(projector.locator('#slide')).toHaveText('Chorus line');
+  await operator.keyboard.press('c');
+  await expect(projector.locator('#slide')).toHaveText('First line');
+  await operator.keyboard.press('2');
+  await expect(projector.locator('#slide')).toHaveText('First line');
+  await expect(operator.getByTestId('live-section-key-2')).toHaveText(/X/);
   await operator.getByTestId('live-stop').click();
 });
 
@@ -784,39 +886,36 @@ async function savedOrder(title: string): Promise<Array<string | undefined>> {
     .sectionIds.map(labelOf);
 }
 
-test('reorders a song by dragging its section cards', async () => {
+test('reorders a song by dragging a slide, and names its part', async () => {
   await operator.getByTestId('tab-show').click();
   await operator.getByTestId('library-song-Amazing Grace').click();
   await operator.getByRole('button', { name: 'Edit', exact: true }).click();
-  await operator.getByRole('button', { name: 'Add section' }).click();
-  // A new section is named after its kind, with no number…
-  await expect(operator.getByTestId('section-label-1')).toHaveValue('Verse');
-  // …and that name follows its kind…
-  await operator.getByTestId('section-kind-1').selectOption('chorus');
-  await expect(operator.getByTestId('section-label-1')).toHaveValue('Chorus');
-  // …until the person names it; then a change of kind keeps the name.
-  await operator.getByTestId('section-label-1').fill('Chorus 1');
-  await operator.getByTestId('section-kind-1').selectOption('bridge');
-  await expect(operator.getByTestId('section-label-1')).toHaveValue('Chorus 1');
-  await operator.getByTestId('section-kind-1').selectOption('chorus');
-  await operator.getByTestId('section-lyrics-1').fill('My chains are gone');
-  await expect(operator.getByTestId('section-card-1')).toContainText('Chorus');
+  await operator.getByTestId('slide-add').click();
+  await operator.keyboard.type('My chains are gone');
+  await operator.getByTestId('slide-edit-text').click();
+  // A new slide at the end starts a part of its own, named after its kind,
+  // and that name follows its kind.
+  await expect(operator.getByTestId('slide-part')).toHaveValue('Verse');
+  await operator.getByTestId('slide-kind').selectOption('chorus');
+  await expect(operator.getByTestId('slide-part')).toHaveValue('Chorus');
+  await expect(operator.getByTestId('editor-slide-1')).toContainText('Chorus');
 
-  // Drop the Chorus card on the left half of Verse 1.
+  // Drop the chorus on the left half of the verse.
   await operator
-    .getByTestId('section-card-1')
-    .dragTo(operator.getByTestId('section-card-0'), {
+    .getByTestId('editor-slide-1')
+    .dragTo(operator.getByTestId('editor-slide-0'), {
       targetPosition: { x: 4, y: 20 },
     });
-  await expect(operator.getByTestId('section-card-0')).toContainText('Chorus');
+  await expect(operator.getByTestId('editor-slide-0')).toContainText(
+    'My chains are gone',
+  );
   await operator.getByTestId('song-save').click();
-
   await expect
     .poll(() => savedOrder('Amazing Grace'))
-    .toEqual(['Chorus 1', 'Verse 1']);
+    .toEqual(['Chorus', 'Verse 1']);
 });
 
-test('sings a section again as a linked copy, and removes one', async () => {
+test('changes a repeat’s words too, on request, and stores it once', async () => {
   await api.request(
     'POST',
     `/api/workspaces/${api.workspace.id}/songs`,
@@ -825,83 +924,20 @@ test('sings a section again as a linked copy, and removes one', async () => {
   await operator.getByRole('button', { name: 'Sync now' }).click();
   await operator.getByTestId('library-song-Holy, Holy, Holy').click();
   await operator.getByRole('button', { name: 'Edit', exact: true }).click();
-  await operator.getByRole('button', { name: 'Add section' }).click();
-  await operator.getByTestId('section-lyrics-1').fill('Lord God Almighty');
 
-  // The new section is the one being edited, with its slides previewed.
-  await expect(operator.getByTestId('section-card-1')).toHaveAttribute(
-    'aria-current',
-    'true',
-  );
-  await expect(operator.getByTestId('section-lyrics-0')).toBeHidden();
-  await expect(operator.getByTestId('editor-slide-1-0')).toHaveText(
-    /Lord God Almighty/,
-  );
-
-  // Move the new Verse before Verse 1 with its card's step button.
-  await expect(operator.getByTestId('section-label-1')).toHaveValue('Verse');
-  await operator.getByTestId('section-card-1').hover();
-  await operator.getByRole('button', { name: 'Move Verse earlier' }).click();
-  await expect(operator.getByTestId('section-card-0')).toContainText(
-    'Lord God Almighty',
-  );
-
-  // Repeat Verse 1: a second card, linked to the same lyrics.
-  await operator.getByTestId('section-card-1').click();
-  await operator.getByTestId('section-repeat').click();
-  await expect(operator.getByTestId('section-card-2')).toContainText('Verse 1');
-  await expect(operator.getByTestId('section-card-2')).toHaveAttribute(
-    'aria-current',
-    'true',
-  );
-  await operator.getByTestId('section-lyrics-1').fill('Holy, holy, holy!');
-  await expect(operator.getByTestId('section-card-1')).toContainText(
+  // Duplicated, the slide is sung twice.
+  await operator.getByTestId('editor-slide-0').click();
+  await operator.getByTestId('slide-duplicate').click();
+  await operator.getByTestId('slide-edit-text').click();
+  await operator.getByTestId('slide-text').fill('Holy, holy, holy!');
+  await operator.getByTestId('slide-edit-text').click();
+  // Its words changed while a copy has the old ones: change it too?
+  await operator.getByTestId('slide-change-copies').click();
+  await expect(operator.getByTestId('editor-slide-0')).toContainText(
     'Holy, holy, holy!',
   );
-
-  // Removing one of its two cards keeps the section…
-  await operator.getByTestId('section-remove').click();
-  await expect(operator.getByTestId('section-card-2')).toHaveCount(0);
-  // …but removing the new Verse's only card asks before deleting it.
-  await operator.getByTestId('section-card-0').click();
-  await operator.getByTestId('section-remove').click();
-  await expect(operator.getByTestId('section-delete-confirm')).toBeVisible();
-  await operator.getByRole('button', { name: 'Keep' }).click();
-  await expect(operator.getByTestId('section-card-0')).toContainText(
-    'Lord God Almighty',
-  );
-
-  // The slides show every section once, as tiles; a tile edits its section.
-  await expect(operator.getByTestId('editor-slide-0-0')).toBeVisible();
-  await expect(operator.getByTestId('editor-slide-1-0')).toBeVisible();
-  await operator.getByTestId('editor-slide-1-0').click();
-  await expect(operator.getByTestId('section-card-1')).toHaveAttribute(
-    'aria-current',
-    'true',
-  );
-
-  // Sing Verse 1 twice more, save, and the server holds that order.
-  await operator.getByTestId('section-repeat').click();
   await operator.getByTestId('song-save').click();
   await expect
     .poll(() => savedOrder('Holy, Holy, Holy'))
-    .toEqual(['Verse', 'Verse 1', 'Verse 1']);
-});
-
-test('adds a new section straight after the selected card', async () => {
-  await operator.getByTestId('library-song-Holy, Holy, Holy').click();
-  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
-  await operator.getByTestId('section-card-0').click();
-  await operator.getByRole('button', { name: 'Add section' }).click();
-
-  await expect(operator.getByTestId('section-card-1')).toHaveAttribute(
-    'aria-current',
-    'true',
-  );
-  await expect(operator.getByTestId('section-card-1')).toContainText(
-    'No lyrics yet',
-  );
-  await expect(operator.getByTestId('section-card-2')).toContainText('Verse 1');
-  await expect(operator.getByTestId('section-card-3')).toContainText('Verse 1');
-  await operator.getByRole('button', { name: 'Cancel' }).click();
+    .toEqual(['Verse 1', 'Verse 1']);
 });

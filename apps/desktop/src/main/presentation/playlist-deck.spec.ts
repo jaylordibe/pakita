@@ -24,6 +24,7 @@ const song: Song = {
       lyrics: 'One\n\nTwo',
       slideThemeIds: [],
       slideLayouts: [],
+      slideShortcutKeys: [],
       position: 0,
     },
     {
@@ -33,6 +34,7 @@ const song: Song = {
       lyrics: 'Three',
       slideThemeIds: [],
       slideLayouts: [],
+      slideShortcutKeys: [],
       position: 1,
     },
   ],

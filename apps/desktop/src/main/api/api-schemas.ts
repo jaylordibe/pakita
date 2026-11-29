@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { SHORTCUT_KEY } from '../../shared/slides';
 import { apiConstraints } from '../../shared/api/constraints';
 import {
   bibleBookCodeValues,
@@ -254,6 +255,11 @@ const songSectionSchema: z.ZodType<Schemas['SongSectionResponseDto']> =
     // cannot read) has none: every slide follows its theme.
     slideLayouts: z
       .array(z.lazy(() => slideLayoutSchema).nullable())
+      .max(200)
+      .catch(() => []),
+    // Likewise each slide's shortcut key; one this build cannot read: none.
+    slideShortcutKeys: z
+      .array(z.string().regex(SHORTCUT_KEY).nullable())
       .max(200)
       .catch(() => []),
     position: z.number().int().nonnegative(),

@@ -1,3 +1,4 @@
+import { apiConstraints } from './api/constraints';
 import type { components } from './api/openapi';
 import type { ThemeLook } from './theme-look';
 
@@ -30,7 +31,17 @@ export interface Slide {
   readonly look?: ThemeLook;
   /** The slide's own text box and alignment; absent: its theme's. */
   readonly layout?: SlideLayout;
+  /** The key that shows this slide while its song is live; absent: none. */
+  readonly shortcutKey?: string;
 }
+
+/**
+ * The keys a slide can be given — 1–9, 0 and the letters but B and T, which
+ * the live controls use — as the API publishes them.
+ */
+export const SHORTCUT_KEY = new RegExp(
+  apiConstraints.SongSectionInputDto.slideShortcutKeys.itemPattern,
+);
 
 /**
  * How a live slide is drawn: a theme the operator chose live draws every
@@ -111,6 +122,9 @@ export function buildSongSlides(
         ...(section.slideLayouts[position]
           ? { layout: section.slideLayouts[position] }
           : {}),
+        ...(section.slideShortcutKeys[position]
+          ? { shortcutKey: section.slideShortcutKeys[position] }
+          : {}),
       });
     });
   }
@@ -190,11 +204,13 @@ export function sectionStartsAround(
 }
 
 /**
- * The live number keys: 1–9, then 0, for the sections of the song or
- * passage holding `index`, in the order it is sung — by key (what a key
- * jumps to) and by slide (which key a slide shows).
+ * The live shortcut keys of the song or passage holding `index`: by key
+ * (the slide a press shows) and by slide (the key it shows). When any of its
+ * slides has a key of its own, those are the keys; otherwise 1–9 then 0 go
+ * to its sections in the order they are sung. A key on a section sung twice
+ * goes to the next time it is sung after the slide on screen, else the first.
  */
-export function sectionKeysAround(
+export function shortcutKeysAround(
   slides: readonly Slide[],
   index: number,
 ): {
@@ -203,6 +219,22 @@ export function sectionKeysAround(
 } {
   const byKey = new Map<string, number>();
   const bySlide = new Map<number, string>();
+  if (index < 0 || index >= slides.length) return { byKey, bySlide };
+  let start = index;
+  while (start > 0 && !slides[start]!.isItemStart) start -= 1;
+  let end = start + 1;
+  while (end < slides.length && !slides[end]!.isItemStart) end += 1;
+  for (let position = start; position < end; position += 1) {
+    const key = slides[position]!.shortcutKey;
+    if (!key) continue;
+    bySlide.set(position, key);
+    const chosen = byKey.get(key);
+    // The next time it is sung after the slide on screen, else the first.
+    if (chosen === undefined || (chosen <= index && position > index)) {
+      byKey.set(key, position);
+    }
+  }
+  if (bySlide.size > 0) return { byKey, bySlide };
   sectionStartsAround(slides, index)
     .slice(0, MAX_SECTION_KEYS)
     .forEach((slideIndex, position) => {

@@ -21,6 +21,7 @@ import {
   MAX_PASTE_LENGTH,
 } from '../shared/lyrics-import';
 import { slideLayoutSchema, textBoxSchema } from './api/api-schemas';
+import { SHORTCUT_KEY } from '../shared/slides';
 import { AppController } from './app-controller';
 import { showDevelopmentDockIcon, windowIcon } from './app-icon';
 import { bibleTranslationInputSchema } from './bible/bible-translation-input';
@@ -145,6 +146,14 @@ const songInputSchema = z
               .array(slideLayoutSchema.nullable())
               .max(
                 apiConstraints.SongSectionInputDto.slideLayouts.maxItems ??
+                  Infinity,
+              )
+              .optional(),
+            // Each slide's shortcut key; null: none.
+            slideShortcutKeys: z
+              .array(z.string().regex(SHORTCUT_KEY).nullable())
+              .max(
+                apiConstraints.SongSectionInputDto.slideShortcutKeys.maxItems ??
                   Infinity,
               )
               .optional(),

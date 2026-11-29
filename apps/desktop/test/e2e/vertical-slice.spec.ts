@@ -61,10 +61,17 @@ test('creates a song, saved to the API and synchronised back', async () => {
   await operator.getByTestId('new-song').click();
   await operator.getByTestId('song-title').fill('Amazing Grace');
   await operator.getByTestId('song-artist').fill('John Newton');
-  await operator.getByTestId('section-label-0').fill('Verse 1');
+  // The first slide, typed on the slide; a blank line makes a second.
+  await operator.getByTestId('editor-slide-0').click();
+  await operator.getByTestId('slide-part').fill('Verse 1');
+  await operator.getByTestId('slide-edit-text').click();
   await operator
-    .getByTestId('section-lyrics-0')
+    .getByTestId('slide-text')
     .fill('Amazing grace, how sweet the sound\n\nThat saved a wretch like me');
+  await operator.getByTestId('slide-edit-text').click();
+  await expect(operator.getByTestId('editor-slide-1')).toContainText(
+    'That saved a wretch like me',
+  );
   await operator.getByTestId('song-save').click();
 
   await expect(
