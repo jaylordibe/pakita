@@ -626,10 +626,14 @@ async function start(): Promise<void> {
   handle(
     IpcChannel.liveStartPlaylist,
     z
-      .object({ playlistId: uuid, entryIndex: z.number().int().min(0).max(99) })
+      .object({
+        playlistId: uuid,
+        entryIndex: z.number().int().min(0).max(99),
+        slideIndex: z.number().int().min(0).max(100_000),
+      })
       .strict(),
-    ({ playlistId, entryIndex }) =>
-      controller.startPlaylist(playlistId, entryIndex),
+    ({ playlistId, entryIndex, slideIndex }) =>
+      controller.startPlaylist(playlistId, entryIndex, slideIndex),
   );
   handle(
     IpcChannel.liveStartPassage,

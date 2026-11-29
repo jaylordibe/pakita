@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 
 import type {
   AccountCapabilities,
   AccountSummary,
+  LiveState,
+  PlaylistView,
   Song,
   SongSummary,
   SyncStatus,
@@ -11,7 +13,7 @@ import type {
 } from '../../../shared/ipc-contract';
 import { apiConstraints } from '../../../shared/api/constraints';
 import { importLyrics, type LyricsImport } from '../../../shared/lyrics-import';
-import { buildSongSlides } from '../../../shared/slides';
+import { buildSongSlides, type Slide } from '../../../shared/slides';
 import AddToPlaylist from '../components/AddToPlaylist.vue';
 import AppIcon, { type IconName } from '../components/AppIcon.vue';
 import AppShell from '../components/AppShell.vue';
@@ -20,14 +22,20 @@ import CopyToWorkspace from '../components/CopyToWorkspace.vue';
 import InvitationsPanel from '../components/InvitationsPanel.vue';
 import PlaylistsPanel from '../components/PlaylistsPanel.vue';
 import LyricsPaste from '../components/LyricsPaste.vue';
+import MediaBin from '../components/MediaBin.vue';
+import ShowPlaylist from '../components/ShowPlaylist.vue';
+import SlideGrid from '../components/SlideGrid.vue';
 import SongEditor from '../components/SongEditor.vue';
 import ThemesPanel from '../components/ThemesPanel.vue';
 import BackgroundsPanel from '../components/BackgroundsPanel.vue';
 import { lyricsWithStanzaBreaks } from '../clipboard-lyrics';
 import { messageOf } from '../errors';
-import { vFitSlideText } from '../fit-slide-text';
 
-const props = defineProps<{ account: AccountSummary; workspaceId: string }>();
+const props = defineProps<{
+  account: AccountSummary;
+  workspaceId: string;
+  live: LiveState;
+}>();
 const emit = defineEmits<{
   signedOut: [];
   signIn: [];
@@ -36,7 +44,7 @@ const emit = defineEmits<{
 }>();
 
 // The person's other churches, for copying songs (needs the server), and
-// this church's name for the sidebar (unknown offline).
+// this church's name for the top bar (unknown offline).
 const otherWorkspaces = ref<WorkspaceSummary[]>([]);
 const churchName = ref<string | null>(null);
 async function loadOtherWorkspaces(): Promise<void> {
@@ -55,7 +63,7 @@ async function loadOtherWorkspaces(): Promise<void> {
 }
 
 type Tab =
-  | 'songs'
+  | 'show'
   | 'bible'
   | 'playlists'
   | 'themes'
@@ -63,7 +71,7 @@ type Tab =
   | 'members';
 const CONTENT_TABS: ReadonlyArray<{ id: Tab; label: string; icon: IconName }> =
   [
-    { id: 'songs', label: 'Songs', icon: 'songs' },
+    { id: 'show', label: 'Show', icon: 'show' },
     { id: 'bible', label: 'Bible', icon: 'bible' },
     { id: 'playlists', label: 'Playlists', icon: 'playlists' },
     { id: 'themes', label: 'Themes', icon: 'themes' },
@@ -83,7 +91,7 @@ async function loadCapabilities(): Promise<void> {
   if (!props.account.isSignedIn) return;
   capabilities.value = await window.pakita.account.getCapabilities();
 }
-const tab = ref<Tab>('songs');
+const tab = ref<Tab>('show');
 const search = ref('');
 const songs = ref<SongSummary[]>([]);
 const selectedSong = ref<Song | null>(null);
@@ -172,7 +180,7 @@ const syncLabel = computed(() => {
   return last;
 });
 
-// How the sidebar's status light reads: working, fine, or needs a look.
+// How the top bar's status light reads: working, fine, or needs a look.
 const syncTone = computed(() => {
   const status = syncStatus.value;
   if (status.state === 'syncing') return 'busy';
@@ -197,6 +205,7 @@ async function selectSong(songId: string): Promise<void> {
           (arrangement) => arrangement.id === arrangementId.value,
         )?.name
       : undefined;
+  focus.value = 'song';
   selectedSong.value = await window.pakita.library.getSong(songId);
   const arrangements = selectedSong.value?.arrangements ?? [];
   arrangementId.value =
@@ -212,20 +221,187 @@ async function refreshSelectedSong(): Promise<void> {
   }
 }
 
-/** Presents the selected song; a double-clicked slide starts there. */
+// What the grid shows: the song chosen in the library, or an entry of the
+// playlist beside it.
+type Focus = 'song' | { readonly entryIndex: number } | null;
+const focus = ref<Focus>(null);
+const service = shallowRef<PlaylistView | null>(null);
+const showPlaylist = ref<InstanceType<typeof ShowPlaylist> | null>(null);
+
+const focusedEntryIndex = computed(() =>
+  typeof focus.value === 'object' && focus.value !== null
+    ? focus.value.entryIndex
+    : null,
+);
+const focusedEntry = computed(() =>
+  focusedEntryIndex.value === null
+    ? null
+    : (service.value?.entries[focusedEntryIndex.value] ?? null),
+);
+
+// The stage shows the song or the entry in focus, with its slides.
+const isStageShown = computed(
+  () =>
+    (focus.value === 'song' && selectedSong.value !== null) ||
+    focusedEntry.value !== null,
+);
+const stageTitle = computed(() =>
+  focus.value === 'song'
+    ? (selectedSong.value?.title ?? '')
+    : (focusedEntry.value?.title ?? ''),
+);
+const stageSubtitle = computed(() =>
+  focus.value === 'song'
+    ? (selectedSong.value?.artist ?? null)
+    : (focusedEntry.value?.detail ?? null),
+);
+
+function focusEntry(entryIndex: number): void {
+  editing.value = null;
+  errorMessage.value = null;
+  focus.value = { entryIndex };
+}
+
+function onService(view: PlaylistView | null): void {
+  service.value = view;
+  // The entry in focus is gone (removed, or another playlist chosen).
+  if (focusedEntryIndex.value !== null && !focusedEntry.value) {
+    focus.value = null;
+  }
+}
+
+// A playlist's song slides are labelled with the song for the live deck;
+// in the grid, which shows one entry, the section is enough.
+const shownSlides = computed<readonly Slide[]>(() => {
+  if (focus.value === 'song') return previewSlides.value;
+  const entry = focusedEntry.value;
+  if (!entry) return [];
+  const prefix = `${entry.title} · `;
+  return entry.kind === 'song'
+    ? entry.slides.map((slide) =>
+        slide.sectionLabel.startsWith(prefix)
+          ? { ...slide, sectionLabel: slide.sectionLabel.slice(prefix.length) }
+          : slide,
+      )
+    : entry.slides;
+});
+
+// Where what the grid shows sits in the live deck, when it is what is live:
+// the same song in the same version, or this entry of the live playlist,
+// with the very slides on screen (content changed since it started is not
+// the same item until it is started again). Null otherwise.
+const liveOffset = computed<number | null>(() => {
+  const { live } = props;
+  const source = live.source;
+  if (!live.isLive || !source) return null;
+  let offset: number | null = null;
+  if (
+    focus.value === 'song' &&
+    source.kind === 'song' &&
+    selectedSong.value?.id === source.songId &&
+    arrangementId.value === source.arrangementId
+  ) {
+    offset = 0;
+  } else if (
+    focusedEntryIndex.value !== null &&
+    source.kind === 'playlist' &&
+    service.value?.id === source.playlistId
+  ) {
+    offset = source.entryStarts[focusedEntryIndex.value] ?? null;
+  }
+  if (offset === null) return null;
+  const start = offset;
+  const slides = shownSlides.value;
+  const isSame =
+    slides.length > 0 &&
+    slides.every(
+      (slide, index) => live.slides[start + index]?.text === slide.text,
+    );
+  return isSame ? start : null;
+});
+
+// The entry of the playlist beside the library that is on screen, when
+// that playlist is live.
+const liveEntryIndex = computed<number | null>(() => {
+  const { live } = props;
+  const source = live.source;
+  const view = service.value;
+  if (!live.isLive || source?.kind !== 'playlist') return null;
+  if (!view || view.id !== source.playlistId) return null;
+  const index = source.entryStarts.findIndex(
+    (start, entryIndex) =>
+      start !== null &&
+      live.index >= start &&
+      live.index < start + (view.entries[entryIndex]?.slideCount ?? 0),
+  );
+  return index < 0 ? null : index;
+});
+
+// Moving past the end of an entry moves the grid on with it, when the grid
+// was following what is live (not when the operator is looking ahead).
+watch(liveEntryIndex, (now, before) => {
+  if (now !== null && before !== null && focusedEntryIndex.value === before) {
+    focus.value = { entryIndex: now };
+  }
+});
+
+/** Presents what the grid shows, from `slideIndex`. */
 async function goLive(slideIndex = 0): Promise<void> {
-  if (!selectedSong.value) return;
   errorMessage.value = null;
   try {
-    await window.pakita.live.start(
-      selectedSong.value.id,
-      arrangementId.value,
-      slideIndex,
-    );
+    if (focus.value === 'song' && selectedSong.value) {
+      await window.pakita.live.start(
+        selectedSong.value.id,
+        arrangementId.value,
+        slideIndex,
+      );
+    } else if (focusedEntryIndex.value !== null && service.value) {
+      await window.pakita.live.startPlaylist(
+        service.value.id,
+        focusedEntryIndex.value,
+        slideIndex,
+      );
+    }
   } catch (error) {
     errorMessage.value = messageOf(error);
   }
 }
+
+/** A slide of what is live, clicked: on screen at once. */
+async function fire(index: number): Promise<void> {
+  if (liveOffset.value === null) return;
+  errorMessage.value = null;
+  try {
+    await window.pakita.live.goTo(liveOffset.value + index);
+  } catch (error) {
+    errorMessage.value = messageOf(error);
+  }
+}
+
+async function presentEntry(entryIndex: number): Promise<void> {
+  focusEntry(entryIndex);
+  await goLive(0);
+}
+
+// The grid's card size: the operator's choice, kept on this laptop when
+// storage allows.
+const CARD_WIDTH_KEY = 'pakita.show.card-width';
+function initialCardWidth(): number {
+  try {
+    const stored = Number(localStorage.getItem(CARD_WIDTH_KEY));
+    return stored >= 8 && stored <= 20 ? stored : 12;
+  } catch {
+    return 12;
+  }
+}
+const cardWidth = ref(initialCardWidth());
+watch(cardWidth, (width) => {
+  try {
+    localStorage.setItem(CARD_WIDTH_KEY, String(width));
+  } catch {
+    // Not kept: the default size next time.
+  }
+});
 
 async function syncNow(): Promise<void> {
   syncStatus.value = await window.pakita.sync.now();
@@ -246,6 +422,8 @@ async function onSaved(song: Song): Promise<void> {
   editing.value = null;
   await refreshLibrary();
   await selectSong(song.id);
+  // Its slides may have changed in the playlist beside it too.
+  await showPlaylist.value?.reload();
 }
 
 async function signOut(): Promise<void> {
@@ -264,7 +442,7 @@ watch(
   () => props.workspaceId,
   async () => {
     await loadCapabilities();
-    if (!TABS.value.some((item) => item.id === tab.value)) tab.value = 'songs';
+    if (!TABS.value.some((item) => item.id === tab.value)) tab.value = 'show';
   },
 );
 
@@ -299,36 +477,37 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
   >
     <template #status>
       <section class="sync" aria-label="Synchronisation">
-        <p class="sync-line" :title="syncLabel">
-          <span class="light" :class="syncTone" aria-hidden="true"></span>
-          <span class="label" data-testid="sync-status">{{ syncLabel }}</span>
-        </p>
-        <div class="sync-actions">
-          <button
-            class="sm"
-            data-testid="sync-now"
-            :disabled="syncStatus.state === 'syncing'"
-            title="Sync now"
-            @click="syncNow"
-          >
-            <AppIcon
-              name="sync"
-              :class="{ spinning: syncStatus.state === 'syncing' }"
-            />
-            <span class="label">Sync now</span>
-          </button>
-          <button
-            v-if="props.account.isSignedIn"
-            class="sm ghost"
-            data-testid="sync-rebuild"
-            title="Download this church's content again"
-            :disabled="syncStatus.state === 'syncing'"
-            @click="rebuild"
-          >
-            <AppIcon name="download" />
-            <span class="label">Re-download all</span>
-          </button>
-        </div>
+        <span class="light" :class="syncTone" aria-hidden="true"></span>
+        <span
+          class="label sync-text"
+          data-testid="sync-status"
+          :title="syncLabel"
+          >{{ syncLabel }}</span
+        >
+        <button
+          class="sm ghost icon-only"
+          data-testid="sync-now"
+          :disabled="syncStatus.state === 'syncing'"
+          title="Sync now"
+          @click="syncNow"
+        >
+          <AppIcon
+            name="sync"
+            :class="{ spinning: syncStatus.state === 'syncing' }"
+          />
+          <span class="visually-hidden">Sync now</span>
+        </button>
+        <button
+          v-if="props.account.isSignedIn"
+          class="sm ghost icon-only"
+          data-testid="sync-rebuild"
+          title="Re-download all: download this church's content again"
+          :disabled="syncStatus.state === 'syncing'"
+          @click="rebuild"
+        >
+          <AppIcon name="download" />
+          <span class="visually-hidden">Re-download all</span>
+        </button>
         <button
           v-if="
             !props.account.isSignedIn || syncStatus.state === 'sign-in-required'
@@ -365,181 +544,219 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
       <ThemesPanel v-else-if="tab === 'themes'" />
       <BackgroundsPanel v-else-if="tab === 'backgrounds'" />
       <InvitationsPanel v-else-if="tab === 'members'" />
-      <div v-else class="panel">
-        <aside class="panel-list">
-          <div class="panel-head">
-            <h1>Songs</h1>
-            <button
-              class="sm primary"
-              data-testid="paste-song"
-              title="Make a song from the lyrics on the clipboard"
-              @click="pasteSong"
-            >
-              <AppIcon name="copy" />
-              Paste song
-            </button>
-            <button
-              class="sm icon-only"
-              data-testid="new-song"
-              aria-label="New song"
-              title="New song"
-              @click="startNewSong(null)"
-            >
-              <AppIcon name="plus" />
-            </button>
-          </div>
-          <div class="search-field">
-            <AppIcon name="search" />
-            <input
-              v-model="search"
-              type="search"
-              placeholder="Search songs"
-              aria-label="Search songs"
-              data-testid="library-search"
-            />
-          </div>
-          <ul class="list">
-            <li v-for="song in songs" :key="song.id">
+      <div v-else class="show">
+        <aside class="sources">
+          <section class="library" aria-label="Library">
+            <div class="source-head">
+              <h1>Library</h1>
               <button
-                class="list-item"
-                :aria-current="
-                  selectedSong?.id === song.id ? 'true' : undefined
-                "
-                :data-testid="`library-song-${song.title}`"
-                @click="selectSong(song.id)"
+                class="sm"
+                data-testid="paste-song"
+                title="Make a song from the lyrics on the clipboard"
+                @click="pasteSong"
               >
-                <span class="item-title">{{ song.title }}</span>
-                <span v-if="song.artist" class="item-sub">{{
-                  song.artist
-                }}</span>
+                <AppIcon name="copy" />
+                <span class="paste-label">Paste song</span>
               </button>
-            </li>
-            <li v-if="songs.length === 0" class="list-empty">No songs yet.</li>
-          </ul>
-        </aside>
-
-        <main class="panel-content">
-          <LyricsPaste
-            v-if="editing === 'paste'"
-            :initial-text="pastedText"
-            @continue="startNewSong"
-            @blank="startNewSong(null)"
-            @cancel="editing = null"
-          />
-          <SongEditor
-            v-else-if="editing"
-            :key="editing === 'new' ? 'new' : selectedSong?.id"
-            :song="editing === 'existing' ? selectedSong : null"
-            :draft="editing === 'new' ? draft : null"
-            @saved="onSaved"
-            @cancel="editing = null"
-            @review="editing = 'paste'"
-          />
-          <template v-else-if="selectedSong">
-            <div class="page-head">
-              <div class="titles">
-                <h2>{{ selectedSong.title }}</h2>
-                <p v-if="selectedSong.artist">{{ selectedSong.artist }}</p>
-              </div>
-              <button class="go-live" data-testid="go-live" @click="goLive()">
-                <AppIcon name="play" />
-                Go live
+              <button
+                class="sm icon-only"
+                data-testid="new-song"
+                aria-label="New song"
+                title="New song"
+                @click="startNewSong(null)"
+              >
+                <AppIcon name="plus" />
               </button>
             </div>
-            <div class="toolbar">
-              <label class="inline">
-                <span class="muted">Version</span>
-                <select
-                  v-model="arrangementId"
-                  aria-label="Arrangement"
-                  data-testid="arrangement-select"
-                  @change="($event.target as HTMLSelectElement).blur()"
-                >
-                  <option
-                    v-for="arrangement in selectedSong.arrangements"
-                    :key="arrangement.id"
-                    :value="arrangement.id"
-                  >
-                    {{ arrangement.name }}
-                  </option>
-                </select>
-              </label>
-              <span class="grow"></span>
-              <AddToPlaylist :entry="songEntry" />
-              <CopyToWorkspace
-                :key="selectedSong.id"
-                :song-id="selectedSong.id"
-                :workspaces="otherWorkspaces"
+            <div class="search-field">
+              <AppIcon name="search" />
+              <input
+                v-model="search"
+                type="search"
+                placeholder="Search songs"
+                aria-label="Search songs"
+                data-testid="library-search"
               />
-              <button @click="editing = 'existing'">
-                <AppIcon name="pencil" />
-                Edit
-              </button>
+            </div>
+            <ul class="list">
+              <li v-for="song in songs" :key="song.id">
+                <button
+                  class="list-item"
+                  :aria-current="
+                    focus === 'song' && selectedSong?.id === song.id
+                      ? 'true'
+                      : undefined
+                  "
+                  :data-testid="`library-song-${song.title}`"
+                  @click="selectSong(song.id)"
+                >
+                  <span class="item-title">{{ song.title }}</span>
+                  <span v-if="song.artist" class="item-sub">{{
+                    song.artist
+                  }}</span>
+                </button>
+              </li>
+              <li v-if="songs.length === 0" class="list-empty">
+                No songs yet.
+              </li>
+            </ul>
+          </section>
+
+          <ShowPlaylist
+            ref="showPlaylist"
+            class="playlist"
+            :focused-index="focusedEntryIndex"
+            :live-index="liveEntryIndex"
+            @service="onService"
+            @focus="focusEntry"
+            @present="presentEntry"
+          />
+        </aside>
+
+        <main class="stage">
+          <div v-if="editing" class="editor">
+            <LyricsPaste
+              v-if="editing === 'paste'"
+              :initial-text="pastedText"
+              @continue="startNewSong"
+              @blank="startNewSong(null)"
+              @cancel="editing = null"
+            />
+            <SongEditor
+              v-else
+              :key="editing === 'new' ? 'new' : selectedSong?.id"
+              :song="editing === 'existing' ? selectedSong : null"
+              :draft="editing === 'new' ? draft : null"
+              @saved="onSaved"
+              @cancel="editing = null"
+              @review="editing = 'paste'"
+            />
+          </div>
+          <template v-else-if="isStageShown">
+            <div class="stage-head">
+              <div class="titles">
+                <h2>{{ stageTitle }}</h2>
+                <p v-if="stageSubtitle">{{ stageSubtitle }}</p>
+              </div>
+              <div class="actions">
+                <template v-if="focus === 'song' && selectedSong">
+                  <label class="inline">
+                    <span class="muted">Version</span>
+                    <select
+                      v-model="arrangementId"
+                      aria-label="Arrangement"
+                      data-testid="arrangement-select"
+                      @change="($event.target as HTMLSelectElement).blur()"
+                    >
+                      <option
+                        v-for="arrangement in selectedSong.arrangements"
+                        :key="arrangement.id"
+                        :value="arrangement.id"
+                      >
+                        {{ arrangement.name }}
+                      </option>
+                    </select>
+                  </label>
+                  <AddToPlaylist
+                    :entry="songEntry"
+                    @added="showPlaylist?.reload()"
+                  />
+                  <CopyToWorkspace
+                    :key="selectedSong.id"
+                    :song-id="selectedSong.id"
+                    :workspaces="otherWorkspaces"
+                  />
+                  <button @click="editing = 'existing'">
+                    <AppIcon name="pencil" />
+                    Edit
+                  </button>
+                </template>
+                <span v-if="liveOffset !== null" class="on-screen">
+                  On screen
+                </span>
+                <button
+                  v-else
+                  class="go-live"
+                  data-testid="go-live"
+                  :disabled="focusedEntry !== null && !focusedEntry.isReady"
+                  @click="goLive()"
+                >
+                  <AppIcon name="play" />
+                  {{ focusedEntry ? 'Present from here' : 'Go live' }}
+                </button>
+              </div>
             </div>
             <p v-if="errorMessage" class="error" role="alert">
               <AppIcon name="alert" />
               <span>{{ errorMessage }}</span>
             </p>
-            <ol class="slides">
-              <li v-for="(slide, index) in previewSlides" :key="index">
-                <button
-                  class="slide"
-                  title="Double-click to put this slide live"
-                  :data-testid="`song-slide-${index}`"
-                  @dblclick="goLive(index)"
-                >
-                  <span class="slide-label">
-                    <span>{{ slide.sectionLabel }}</span>
-                    <span class="slide-number">{{ index + 1 }}</span>
-                  </span>
-                  <span v-fit-slide-text class="slide-text">{{
-                    slide.text
-                  }}</span>
-                </button>
-              </li>
-            </ol>
+            <p v-if="focusedEntry?.note" class="entry-note">
+              <AppIcon name="info" />
+              <span>{{ focusedEntry.note }}</span>
+            </p>
+            <div class="stage-scroll">
+              <SlideGrid
+                :slides="shownSlides"
+                :live-offset="liveOffset"
+                :live-index="live.index"
+                :card-width="cardWidth"
+                @fire="fire"
+                @start="goLive"
+              />
+            </div>
           </template>
           <div v-else class="empty">
-            <span class="empty-mark"><AppIcon name="songs" /></span>
-            <p>Choose a song from the library.</p>
+            <span class="empty-mark"><AppIcon name="show" /></span>
+            <p>Choose a song from the library, or an entry of the playlist.</p>
+            <p v-if="errorMessage" class="error" role="alert">
+              <AppIcon name="alert" />
+              <span>{{ errorMessage }}</span>
+            </p>
           </div>
-          <p v-if="errorMessage && !selectedSong" class="error" role="alert">
-            <AppIcon name="alert" />
-            <span>{{ errorMessage }}</span>
-          </p>
+          <div v-if="!editing && shownSlides.length > 0" class="stage-foot">
+            <span class="foot-note">
+              {{
+                liveOffset === null
+                  ? 'Double-click a slide to put it live'
+                  : 'Click a slide to put it on screen'
+              }}
+            </span>
+            <label class="size">
+              <AppIcon name="show" />
+              <span class="visually-hidden">Slide size</span>
+              <input
+                v-model.number="cardWidth"
+                type="range"
+                min="8"
+                max="20"
+                step="1"
+                data-testid="slide-size"
+              />
+            </label>
+          </div>
         </main>
+
+        <MediaBin class="bin" :live="live" />
       </div>
     </div>
   </AppShell>
 </template>
 
 <style scoped>
-/* ---------- Sidebar: synchronisation ---------- */
+/* ---------- Top bar: synchronisation ---------- */
 
 .sync {
-  display: grid;
-  gap: 0.55rem;
-  margin-bottom: 0.4rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--canvas);
-}
-
-.sync-line {
   display: flex;
-  align-items: flex-start;
-  gap: 0.55rem;
-  font-size: 0.78rem;
-  line-height: 1.4;
-  color: var(--text-muted);
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
 }
 
 .light {
   flex: none;
   width: 0.5rem;
   height: 0.5rem;
-  margin-top: 0.3rem;
+  margin-right: 0.35rem;
   border-radius: 50%;
   background: var(--text-faint);
 }
@@ -559,43 +776,23 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
   box-shadow: 0 0 0 3px var(--warning-soft);
 }
 
-.sync-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+.sync-text {
+  min-width: 0;
+  max-width: 15rem;
+  margin-right: 0.2rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.sync-actions button {
-  flex: 1 1 auto;
+.sign-in {
+  margin-left: 0.3rem;
 }
 
 .spinning {
   animation: spin 1s linear infinite;
-}
-
-/* A narrow window: the shell drops the words; the sync box narrows to icons. */
-@media (max-width: 1100px) {
-  .sync-actions button,
-  .sign-in {
-    width: 2.6rem;
-    padding: 0;
-    justify-content: center;
-  }
-
-  .sync {
-    padding: 0.5rem 0;
-    border: none;
-    background: none;
-    justify-items: center;
-  }
-
-  .sync-line {
-    justify-content: center;
-  }
-
-  .sync-actions {
-    flex-direction: column;
-  }
 }
 
 /* ---------- Content ---------- */
@@ -607,31 +804,216 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
   min-height: 0;
 }
 
-.toolbar {
+/* The Show workspace: the sources (library over playlist) beside the
+   stage (the slides of what is chosen), the media bin under the stage. */
+.show {
+  display: grid;
+  grid-template-columns: var(--sources-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'sources stage'
+    'sources bin';
+  height: 100%;
+  min-height: 0;
+  --sources-width: 16.5rem;
+}
+
+.sources {
+  grid-area: sources;
+  display: grid;
+  grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
+  min-height: 0;
+  background: var(--canvas);
+  border-right: 1px solid var(--border);
+}
+
+.library,
+.playlist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 0;
+  padding: 0.85rem 0.75rem 0.75rem;
+}
+
+.playlist {
+  border-top: 1px solid var(--border);
+}
+
+.source-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-left: 0.2rem;
+}
+
+.library {
+  container: library / inline-size;
+}
+
+.source-head h1 {
+  flex: 1;
+  font-size: 0.95rem;
+  letter-spacing: -0.01em;
+}
+
+.stage {
+  grid-area: stage;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background:
+    radial-gradient(
+      ellipse 60% 40% at 100% 0%,
+      rgb(77 98 255 / 0.06),
+      transparent 70%
+    ),
+    var(--bg);
+}
+
+.editor {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1.4rem 1.75rem 2rem;
+}
+
+.stage-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.6rem;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.stage-head .actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
-  padding-bottom: 1.25rem;
-  margin-bottom: 1.25rem;
-  border-bottom: 1px solid var(--border);
+  margin-left: auto;
 }
 
-.slides {
+.stage-head .titles {
+  flex: 1 1 9rem;
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: 0.85rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 0.1rem;
 }
 
-.page-head + .toolbar {
-  margin-top: -0.4rem;
+.stage-head h2 {
+  font-size: 1.15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.error {
-  margin-bottom: 1rem;
+.stage-head .titles p {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.on-screen {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-height);
+  padding: 0 0.85rem;
+  border-radius: var(--radius);
+  font-weight: 600;
+  color: var(--live);
+  background: var(--live-soft);
+}
+
+.stage > .error,
+.entry-note {
+  margin: 0.75rem 1.25rem 0;
+}
+
+.entry-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--warning);
+}
+
+.stage-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.stage .empty {
+  flex: 1;
+}
+
+.stage-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.foot-note {
+  flex: 1;
+  font-size: 0.74rem;
+  color: var(--text-faint);
+}
+
+.size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-faint);
+}
+
+.size .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.size input {
+  width: 7rem;
+}
+
+.bin {
+  grid-area: bin;
+}
+
+/* A narrow column keeps the button and its name (title) and drops the
+   word beside its icon. */
+@container library (max-width: 15rem) {
+  .paste-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  [data-testid='paste-song'] {
+    width: 2rem;
+    padding: 0;
+  }
+}
+
+@media (max-width: 1180px) {
+  .show {
+    --sources-width: 13.5rem;
+  }
+
+  .stage-head,
+  .stage-scroll,
+  .stage-foot {
+    padding-inline: 0.9rem;
+  }
 }
 
 @keyframes pulse {

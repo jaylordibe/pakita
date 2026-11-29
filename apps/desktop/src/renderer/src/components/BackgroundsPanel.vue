@@ -274,7 +274,8 @@ const shownBackgrounds = computed(() =>
               test-id="background-preview"
             />
             <p class="faint">
-              Drawn under the slide text. While live, pick it from the live bar.
+              Drawn under the slide text. While live, pick it from the media bin
+              in Show.
             </p>
           </div>
 

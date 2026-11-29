@@ -2,7 +2,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import type {
-  BackgroundItem,
   DisplayInfo,
   LiveState,
   ThemeSummary,
@@ -12,7 +11,6 @@ import {
   MAX_SECTION_KEYS,
   sectionStartsAround,
 } from '../../../shared/slides';
-import { swatchStyle } from '../../../shared/theme-look';
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
 import ThemePreview from './ThemePreview.vue';
@@ -48,17 +46,7 @@ async function chooseDisplay(event: Event): Promise<void> {
 }
 
 async function refreshThemes(): Promise<void> {
-  [themes.value, backgrounds.value] = await Promise.all([
-    window.pakita.themes.list(),
-    window.pakita.backgrounds.list(),
-  ]);
-}
-
-// The saved backgrounds, for the live background strip: only the layer under
-// the text changes, until changed again or Stop.
-const backgrounds = ref<BackgroundItem[]>([]);
-function chooseBackground(backgroundId: string | null): void {
-  void run(() => live.setBackground(backgroundId));
+  themes.value = await window.pakita.themes.list();
 }
 
 // Another theme for what is live, from the same slide, until Stop.
@@ -166,243 +154,221 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section
-    class="dock"
+  <aside
+    class="live"
     :class="{ 'is-live': state.isLive }"
     aria-label="Presentation"
   >
-    <ThemePreview
-      v-if="state.isLive"
-      class="now"
-      :look="lookOfSlide(state, currentSlide)"
-      :background="state.background"
-      :text="state.isTextHidden ? '' : (currentSlide?.text ?? '')"
-      :caption="state.isTextHidden ? undefined : currentSlide?.caption"
-      :is-dark="state.isBlackout"
-      test-id="live-preview"
-    />
+    <header class="head">
+      <span
+        class="on-air-pill"
+        :class="{ on: state.isLive }"
+        aria-hidden="true"
+      >
+        <span class="dot"></span>
+        <template v-if="state.isLive">Live</template>
+      </span>
+      <strong class="title" data-testid="live-title">
+        <template v-if="state.isLive">
+          <span class="visually-hidden">Live: </span>{{ state.title }}
+        </template>
+        <template v-else>Not presenting</template>
+      </strong>
+      <button
+        v-if="state.isLive"
+        class="sm ghost stop"
+        data-testid="live-stop"
+        @click="run(() => live.stop())"
+      >
+        <AppIcon name="stop" />
+        Stop
+      </button>
+    </header>
 
-    <div class="main">
-      <div class="status">
-        <span
-          class="on-air-pill"
-          :class="{ on: state.isLive }"
-          aria-hidden="true"
-        >
-          <span class="dot"></span>
-          <template v-if="state.isLive">Live</template>
-        </span>
-        <strong class="title" data-testid="live-title">
-          <template v-if="state.isLive">
-            <span class="visually-hidden">Live: </span>{{ state.title }}
-          </template>
-          <template v-else>Not presenting</template>
-        </strong>
-        <span
-          class="projector-note"
-          :class="{ warn: state.projector === 'display-missing' }"
-          data-testid="projector-status"
-        >
-          {{ PROJECTOR_NOTES[state.projector] }}
-        </span>
-        <span class="grow"></span>
-        <label v-if="state.isLive && themes.length > 0" class="display">
-          <AppIcon name="themes" />
-          <span class="visually-hidden">Theme</span>
-          <select data-testid="live-theme-select" @change="chooseTheme">
-            <option v-if="state.themeId === null" value="" selected disabled>
-              Built-in (white on black)
-            </option>
-            <option
-              v-for="theme in themes"
-              :key="theme.id"
-              :value="theme.id"
-              :selected="theme.id === state.themeId"
-            >
-              {{ theme.name }}
-            </option>
-          </select>
-        </label>
-        <label class="display">
-          <AppIcon name="monitor" />
-          <span class="visually-hidden">Projector</span>
-          <select data-testid="display-select" @change="chooseDisplay">
-            <option value="" :selected="!displays.some((d) => d.isChosen)">
-              Automatic
-            </option>
-            <option
-              v-for="display in displays"
-              :key="display.id"
-              :value="display.id"
-              :selected="display.isChosen"
-            >
-              {{ display.label }} ({{ display.width }}×{{ display.height
-              }}{{ display.isPrimary ? ', this screen' : '' }})
-            </option>
-          </select>
-        </label>
-      </div>
-
-      <template v-if="state.isLive">
-        <div class="controls">
-          <button
-            data-testid="live-previous"
-            :disabled="state.index <= 0"
-            @click="run(() => live.previous())"
-          >
-            <AppIcon name="arrow-left" />
-            Previous
-          </button>
-          <button
-            class="primary next"
-            data-testid="live-next"
-            :disabled="state.index >= state.slides.length - 1"
-            @click="run(() => live.next())"
-          >
-            Next
-            <AppIcon name="arrow-right" />
-          </button>
-          <button
-            :class="{ 'on-air': state.isBlackout }"
-            :aria-pressed="state.isBlackout"
-            data-testid="live-blackout"
-            @click="run(() => live.toggleBlackout())"
-          >
-            <AppIcon :name="state.isBlackout ? 'eye' : 'eye-off'" />
-            {{ state.isBlackout ? 'Show' : 'Blackout' }}
-            <span class="kbd" aria-hidden="true">B</span>
-          </button>
-          <button
-            :class="{ 'on-air': state.isTextHidden }"
-            :aria-pressed="state.isTextHidden"
-            data-testid="live-hide-text"
-            @click="run(() => live.toggleTextHidden())"
-          >
-            <AppIcon name="text" />
-            {{ state.isTextHidden ? 'Show text' : 'Hide text' }}
-            <span class="kbd" aria-hidden="true">T</span>
-          </button>
-          <button
-            class="ghost stop"
-            data-testid="live-stop"
-            @click="run(() => live.stop())"
-          >
-            <AppIcon name="stop" />
-            Stop
-          </button>
-          <span class="grow"></span>
-          <span class="hint" aria-hidden="true">
-            <span class="kbd">←</span><span class="kbd">→</span> move
-            <span class="kbd">1</span>–<span class="kbd">0</span> section
-          </span>
-        </div>
-        <div
-          v-if="backgrounds.length > 0"
-          class="backgrounds"
-          role="group"
-          aria-label="Background"
-          data-testid="live-backgrounds"
-        >
-          <span class="backgrounds-label">Background</span>
-          <button
-            v-for="background in backgrounds"
-            :key="background.id"
-            class="background-chip"
-            :aria-pressed="background.id === state.backgroundId"
-            :data-testid="`live-background-${background.name}`"
-            @click="chooseBackground(background.id)"
-          >
-            <span
-              class="chip-swatch"
-              aria-hidden="true"
-              :style="swatchStyle(background.look)"
-            ></span>
-            {{ background.name }}
-          </button>
-          <button
-            class="ghost sm"
-            data-testid="live-background-clear"
-            :disabled="state.backgroundId === null"
-            @click="chooseBackground(null)"
-          >
-            Clear background
-          </button>
-        </div>
-        <ol ref="strip" class="strip">
-          <li v-for="(slide, index) in state.slides" :key="index">
-            <button
-              class="thumb"
-              :aria-current="index === state.index ? 'true' : undefined"
-              :data-testid="`live-slide-${index}`"
-              @click="run(() => live.goTo(index))"
-            >
-              <span class="thumb-label">
-                <span class="thumb-section">
-                  <span
-                    v-if="sectionKeys.bySlide.has(index)"
-                    class="kbd section-key"
-                    :data-testid="`live-section-key-${index}`"
-                    ><span class="visually-hidden">Key </span
-                    >{{ sectionKeys.bySlide.get(index) }}</span
-                  >
-                  {{ slide.sectionLabel }}
-                </span>
-                <span class="thumb-number">{{ index + 1 }}</span>
-              </span>
-              <span class="thumb-text">{{ slide.text }}</span>
-            </button>
-          </li>
-        </ol>
-      </template>
-      <p v-if="errorMessage" class="error" role="alert">
-        <AppIcon name="alert" />
-        <span>{{ errorMessage }}</span>
+    <div class="monitor">
+      <ThemePreview
+        v-if="state.isLive"
+        class="now"
+        :look="lookOfSlide(state, currentSlide)"
+        :background="state.background"
+        :text="state.isTextHidden ? '' : (currentSlide?.text ?? '')"
+        :caption="state.isTextHidden ? undefined : currentSlide?.caption"
+        :is-dark="state.isBlackout"
+        test-id="live-preview"
+      />
+      <div v-else class="now off">Nothing on screen</div>
+      <p
+        v-if="PROJECTOR_NOTES[state.projector]"
+        class="projector-note"
+        :class="{ warn: state.projector === 'display-missing' }"
+        data-testid="projector-status"
+      >
+        {{ PROJECTOR_NOTES[state.projector] }}
       </p>
     </div>
-  </section>
+
+    <div v-if="state.isLive" class="transport">
+      <button
+        class="step"
+        data-testid="live-previous"
+        :disabled="state.index <= 0"
+        @click="run(() => live.previous())"
+      >
+        <AppIcon name="arrow-left" />
+        Previous
+      </button>
+      <button
+        class="primary step next"
+        data-testid="live-next"
+        :disabled="state.index >= state.slides.length - 1"
+        @click="run(() => live.next())"
+      >
+        Next
+        <AppIcon name="arrow-right" />
+      </button>
+      <button
+        :class="{ 'on-air': state.isBlackout }"
+        :aria-pressed="state.isBlackout"
+        data-testid="live-blackout"
+        @click="run(() => live.toggleBlackout())"
+      >
+        <AppIcon :name="state.isBlackout ? 'eye' : 'eye-off'" />
+        {{ state.isBlackout ? 'Show' : 'Blackout' }}
+        <span class="kbd" aria-hidden="true">B</span>
+      </button>
+      <button
+        :class="{ 'on-air': state.isTextHidden }"
+        :aria-pressed="state.isTextHidden"
+        data-testid="live-hide-text"
+        @click="run(() => live.toggleTextHidden())"
+      >
+        <AppIcon name="text" />
+        {{ state.isTextHidden ? 'Show text' : 'Hide text' }}
+        <span class="kbd" aria-hidden="true">T</span>
+      </button>
+    </div>
+
+    <div class="settings">
+      <label v-if="state.isLive && themes.length > 0" class="with-icon">
+        <AppIcon name="themes" />
+        <span class="visually-hidden">Theme</span>
+        <select data-testid="live-theme-select" @change="chooseTheme">
+          <option v-if="state.themeId === null" value="" selected disabled>
+            Built-in (white on black)
+          </option>
+          <option
+            v-for="theme in themes"
+            :key="theme.id"
+            :value="theme.id"
+            :selected="theme.id === state.themeId"
+          >
+            {{ theme.name }}
+          </option>
+        </select>
+      </label>
+      <label class="with-icon">
+        <AppIcon name="monitor" />
+        <span class="visually-hidden">Projector</span>
+        <select data-testid="display-select" @change="chooseDisplay">
+          <option value="" :selected="!displays.some((d) => d.isChosen)">
+            Automatic
+          </option>
+          <option
+            v-for="display in displays"
+            :key="display.id"
+            :value="display.id"
+            :selected="display.isChosen"
+          >
+            {{ display.label }} ({{ display.width }}×{{ display.height
+            }}{{ display.isPrimary ? ', this screen' : '' }})
+          </option>
+        </select>
+      </label>
+    </div>
+
+    <p v-if="errorMessage" class="error" role="alert">
+      <AppIcon name="alert" />
+      <span>{{ errorMessage }}</span>
+    </p>
+
+    <template v-if="state.isLive">
+      <div class="deck-head">
+        <span>Slides</span>
+        <span class="hint" aria-hidden="true">
+          <span class="kbd">←</span><span class="kbd">→</span>
+          <span class="kbd">1</span>–<span class="kbd">0</span> section
+        </span>
+      </div>
+      <ol ref="strip" class="deck">
+        <li v-for="(slide, index) in state.slides" :key="index">
+          <button
+            class="cue"
+            :class="{ 'item-start': slide.isItemStart && index > 0 }"
+            :aria-current="index === state.index ? 'true' : undefined"
+            :data-testid="`live-slide-${index}`"
+            @click="run(() => live.goTo(index))"
+          >
+            <span class="cue-number">{{ index + 1 }}</span>
+            <span class="cue-body">
+              <span class="cue-section">
+                <span
+                  v-if="sectionKeys.bySlide.has(index)"
+                  class="kbd section-key"
+                  :data-testid="`live-section-key-${index}`"
+                  ><span class="visually-hidden">Key </span
+                  >{{ sectionKeys.bySlide.get(index) }}</span
+                >
+                {{ slide.sectionLabel }}
+              </span>
+              <span class="cue-text">{{ slide.text }}</span>
+            </span>
+          </button>
+        </li>
+      </ol>
+    </template>
+    <p v-else class="idle-hint">
+      Double-click a slide, or press Go live, to put it on the screen.
+    </p>
+  </aside>
 </template>
 
 <style scoped>
-.dock {
-  position: relative;
+/* The program column: what the congregation sees, and everything that
+   changes it. Always beside the operator's work, so a presentation can be
+   seen, driven and stopped from any screen. */
+.live {
+  flex: none;
   display: flex;
-  gap: 1rem;
-  padding: 0.6rem 1rem;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: var(--live-width);
+  min-height: 0;
+  padding: 0 0.85rem 0.85rem;
   background: var(--canvas);
-  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  --live-width: 21rem;
 }
 
-.dock.is-live {
-  padding: 0.85rem 1rem;
-  border-top-color: rgb(255 90 110 / 0.45);
+.live.is-live {
+  border-left-color: rgb(255 90 110 / 0.4);
   background:
-    linear-gradient(180deg, rgb(255 90 110 / 0.06), transparent 40%),
+    linear-gradient(180deg, rgb(255 90 110 / 0.06), transparent 22rem),
     var(--canvas);
 }
 
-.now {
+.head {
   flex: none;
-  width: 15.5rem;
-  align-self: flex-start;
-  border-radius: var(--radius);
-  box-shadow:
-    0 0 0 2px var(--live),
-    0 12px 30px -12px rgb(255 90 110 / 0.5);
-}
-
-.main {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  align-content: start;
-  gap: 0.6rem;
-}
-
-.status {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
+  gap: 0.6rem;
+  height: var(--bar-height);
+  margin: 0 -0.85rem;
+  padding: 0 0.6rem 0 0.85rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.live.is-live .head {
+  border-bottom-color: rgb(255 90 110 / 0.3);
 }
 
 .on-air-pill {
@@ -446,6 +412,7 @@ onUnmounted(() => {
 }
 
 .title {
+  flex: 1;
   min-width: 0;
   font-weight: 600;
   overflow: hidden;
@@ -453,57 +420,9 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-.dock:not(.is-live) .title {
+.live:not(.is-live) .title {
   font-weight: 500;
   color: var(--text-muted);
-}
-
-.projector-note {
-  min-width: 0;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.projector-note.warn {
-  color: var(--warning);
-  white-space: normal;
-}
-
-.display {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-}
-
-.display > .icon {
-  position: absolute;
-  left: 0.7rem;
-  top: 50%;
-  translate: 0 -50%;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
-.display select {
-  --control-height: 2rem;
-  max-width: 17rem;
-  padding-left: 2.1rem;
-  font-size: 0.8rem;
-  background-color: var(--surface);
-}
-
-.controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.next {
-  min-width: 7rem;
 }
 
 .stop:hover:not(:disabled) {
@@ -511,7 +430,61 @@ onUnmounted(() => {
   background: var(--live-soft);
 }
 
-.controls .kbd {
+.monitor {
+  flex: none;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.now {
+  width: 100%;
+  border-radius: var(--radius);
+}
+
+.live.is-live .now {
+  box-shadow:
+    0 0 0 2px var(--live),
+    0 12px 30px -12px rgb(255 90 110 / 0.5);
+}
+
+.now.off {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  font-size: 0.8rem;
+  color: var(--text-faint);
+  background: #05050c;
+  border: 1px solid var(--border);
+}
+
+.projector-note {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.projector-note.warn {
+  color: var(--warning);
+}
+
+.transport {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.transport .step {
+  --control-height: 2.75rem;
+  font-size: 0.9rem;
+}
+
+.transport button {
+  min-width: 0;
+  padding-inline: 0.5rem;
+  overflow: hidden;
+}
+
+.transport .kbd {
   margin-left: 0.15rem;
 }
 
@@ -521,139 +494,152 @@ button.on-air .kbd {
   border-color: rgb(255 255 255 / 0.3);
 }
 
-.hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--text-faint);
-}
-
-.backgrounds {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  overflow-x: auto;
-  padding-bottom: 0.15rem;
-}
-
-.backgrounds-label {
-  flex: none;
-  font-size: 0.72rem;
-  color: var(--text-faint);
-}
-
-.background-chip {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  --control-height: 1.9rem;
-  padding: 0 0.6rem 0 0.3rem;
-  font-size: 0.78rem;
-}
-
-.background-chip[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent);
-  color: var(--text);
-  font-weight: 600;
-}
-
-.chip-swatch {
-  width: 1.9rem;
-  height: 1.1rem;
-  border-radius: 3px;
-  border: 1px solid var(--border-strong);
-  background-size: cover;
-  background-position: center;
-}
-
-.strip {
-  display: flex;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0.15rem 0.15rem 0.35rem;
-  list-style: none;
-  overflow-x: auto;
-  scroll-padding-inline: 1rem;
-}
-
-.thumb {
-  position: relative;
+.settings {
   flex: none;
   display: grid;
-  place-items: center;
-  width: 9.5rem;
-  aspect-ratio: 16 / 9;
-  min-height: 0;
-  padding: 1.15rem 0.5rem 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: #05050c;
-  color: #fff;
-  white-space: normal;
-  overflow: hidden;
+  gap: 0.4rem;
 }
 
-.thumb:hover:not(:disabled) {
-  background: #0c0b1a;
-  border-color: var(--border-strong);
-}
-
-.thumb[aria-current='true'] {
-  border-color: transparent;
-  box-shadow:
-    0 0 0 2px var(--live),
-    0 6px 16px -6px rgb(255 90 110 / 0.55);
-}
-
-.thumb-label {
-  position: absolute;
-  inset: 0.3rem 0.45rem auto;
+.settings .with-icon {
   display: flex;
-  justify-content: space-between;
+}
+
+.settings select {
+  --control-height: 2rem;
+  width: 100%;
+  font-size: 0.8rem;
+  background-color: var(--surface);
+}
+
+.error {
+  margin: 0;
+}
+
+.deck-head {
+  flex: none;
+  display: flex;
   align-items: center;
-  font-size: 0.62rem;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--text-muted);
 }
 
-.thumb-section {
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+/* The running order of what is live: every slide, the current one ringed
+   in red, the start of each song or passage of a playlist marked. */
+.deck {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  margin: 0 -0.35rem;
+  padding: 0.1rem 0.35rem;
+  list-style: none;
+  overflow-y: auto;
+  scroll-padding-block: 2rem;
+}
+
+.cue {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 0;
+  padding: 0.4rem 0.5rem;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
+  font-weight: 400;
+}
+
+.cue:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: transparent;
+}
+
+.cue.item-start {
+  margin-top: 0.35rem;
+}
+
+.cue.item-start::before {
+  content: '';
+  position: absolute;
+  inset: -0.25rem 0.5rem auto;
+  height: 1px;
+  background: var(--border);
+}
+
+.cue[aria-current='true'] {
+  background: var(--live-soft);
+  border-color: rgb(255 90 110 / 0.55);
+}
+
+.cue-number {
+  flex: none;
+  width: 1.4rem;
+  padding-top: 0.05rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+  text-align: right;
+}
+
+.cue[aria-current='true'] .cue-number,
+.cue[aria-current='true'] .cue-section {
+  color: var(--live);
+}
+
+.cue-body {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.cue-section {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
   min-width: 0;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .section-key {
   font-size: 0.6rem;
 }
 
-.thumb[aria-current='true'] .thumb-label {
-  color: var(--live);
-}
-
-.thumb-number {
-  font-variant-numeric: tabular-nums;
-  color: var(--text-faint);
-}
-
-.thumb-text {
-  font-size: 0.66rem;
-  font-weight: 500;
-  line-height: 1.3;
-  text-align: center;
+.cue-text {
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--text);
   white-space: pre-line;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.error {
-  margin: 0;
+.idle-hint {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-faint);
 }
 
 @keyframes on-air {
@@ -662,8 +648,14 @@ button.on-air .kbd {
   }
 }
 
-@media (max-width: 1000px) {
-  .now {
+@media (max-width: 1180px) {
+  .live {
+    --live-width: 17rem;
+  }
+
+  /* The keys stay in the button names and the hint; the column has no
+     room for the key caps beside them. */
+  .transport .kbd {
     display: none;
   }
 }

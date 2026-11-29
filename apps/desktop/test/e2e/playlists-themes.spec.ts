@@ -124,7 +124,7 @@ test('plans a playlist from the library and shows what is ready', async () => {
     'Sunday service',
   );
 
-  await operator.getByTestId('tab-songs').click();
+  await operator.getByTestId('tab-show').click();
   for (const title of ['Amazing Grace', 'Be Thou My Vision']) {
     await operator.getByTestId(`library-song-${title}`).click();
     await operator.getByTestId('add-to-playlist').selectOption({
@@ -169,6 +169,42 @@ test('plans a playlist from the library and shows what is ready', async () => {
   await operator.getByTestId('playlist-name').fill('Sunday service');
 });
 
+test('runs the service from the Show workspace: a click fires only what is live', async () => {
+  await operator.getByTestId('tab-show').click();
+  await operator
+    .getByTestId('show-playlist-select')
+    .selectOption({ label: 'Sunday service · 2026-12-06' });
+
+  // An entry's slides, in the grid; browsing puts nothing on screen.
+  await operator.getByTestId('show-entry-1').click();
+  const slide = operator.getByTestId('song-slide-0');
+  await expect(slide).toHaveText(/Be thou/);
+  await slide.click();
+  await expect(operator.getByTestId('live-title')).toHaveText('Not presenting');
+
+  // A double-click presents the playlist from that very slide.
+  await slide.dblclick();
+  const projector = await findProjector(application);
+  await expect(projector.locator('#slide')).toHaveText('Be thou');
+  await expect(operator.getByTestId('show-entry-1')).toHaveClass(/live/);
+  await expect(slide).toHaveAttribute('aria-current', 'true');
+
+  // Another entry of the live playlist: one click puts it on screen.
+  await operator.getByTestId('show-entry-0').click();
+  await operator.getByTestId('song-slide-0').click();
+  await expect(projector.locator('#slide')).toHaveText('Amazing grace');
+  await expect(operator.getByTestId('show-entry-0')).toHaveClass(/live/);
+
+  // The grid follows what is live from the entry it was showing.
+  await operator.getByTestId('live-next').click();
+  await expect(projector.locator('#slide')).toHaveText('Be thou');
+  await expect(operator.getByTestId('show-entry-1')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await operator.getByTestId('live-stop').click();
+});
+
 test('reorders the playlist by dragging, or with the step buttons', async () => {
   const workspaceUrl = `/api/workspaces/${api.workspace.id}`;
   const serverOrder = async () => {
@@ -191,6 +227,9 @@ test('reorders the playlist by dragging, or with the step buttons', async () => 
   const amazingGrace = songs.data.find(
     (entry) => entry.title === 'Amazing Grace',
   )!.id;
+
+  await operator.getByTestId('tab-playlists').click();
+  await operator.getByTestId('playlist-Sunday service').click();
 
   // Drag the second entry's grip onto the top half of the first.
   await operator
@@ -332,7 +371,9 @@ test('switches the theme while live, on the same slide, until Stop', async () =>
     'background-image',
     /linear-gradient/,
   );
-  // The background is a layer of its own, changed alone.
+  // The background is a layer of its own, changed alone, from the Show
+  // workspace's media bin.
+  await operator.getByTestId('tab-show').click();
   await operator.getByTestId('live-background-Navy').click();
   await expect(projector.locator('#stage')).toHaveCSS(
     'background-color',
@@ -358,6 +399,8 @@ test('switches the theme while live, on the same slide, until Stop', async () =>
 
   // Until Stop: presenting again uses the playlist's own theme.
   await operator.getByTestId('live-stop').click();
+  await operator.getByTestId('tab-playlists').click();
+  await operator.getByTestId('playlist-Sunday service').click();
   await operator.getByTestId('playlist-present').click();
   // Stop closed the projector window; going live opens a new one.
   const reopened = await findProjector(application);
@@ -489,7 +532,7 @@ test('jumps to a section by its number key, crossfading the text', async () => {
   await expect(operator.getByTestId('sync-status')).toContainText(
     'Synchronised',
   );
-  await operator.getByTestId('tab-songs').click();
+  await operator.getByTestId('tab-show').click();
   await operator.getByTestId('library-song-Sections').click();
   await operator.getByTestId('go-live').click();
   const projector = await findProjector(application);
@@ -551,7 +594,7 @@ test('jumps to a section by its number key, crossfading the text', async () => {
 });
 
 test('draws a slide with its own theme, until a theme is chosen live', async () => {
-  await operator.getByTestId('tab-songs').click();
+  await operator.getByTestId('tab-show').click();
   await operator.getByTestId('library-song-Sections').click();
   await operator.getByRole('button', { name: 'Edit', exact: true }).click();
   // The chorus's first slide (section 1, slide 0) in the plain theme.
@@ -606,7 +649,7 @@ test('draws a slide with its own theme, until a theme is chosen live', async () 
 test('numbers each playlist item’s sections from 1', async () => {
   // The playlist still holds an entry whose song was deleted: adding to it
   // works all the same, and that entry stays, not ready.
-  await operator.getByTestId('tab-songs').click();
+  await operator.getByTestId('tab-show').click();
   await operator.getByTestId('library-song-Sections').click();
   await operator
     .getByTestId('add-to-playlist')
@@ -656,7 +699,7 @@ async function savedOrder(title: string): Promise<Array<string | undefined>> {
 }
 
 test('reorders a song by dragging its section cards', async () => {
-  await operator.getByTestId('tab-songs').click();
+  await operator.getByTestId('tab-show').click();
   await operator.getByTestId('library-song-Amazing Grace').click();
   await operator.getByRole('button', { name: 'Edit', exact: true }).click();
   await operator.getByRole('button', { name: 'Add section' }).click();

@@ -56,6 +56,15 @@
   --danger: #ff7686;
   --danger-soft: rgb(255 118 134 / 0.12);
 
+  /* Song sections, as the band under each slide card: one hue per kind, so
+     the operator finds the chorus at a glance. Never red (on air) or violet
+     (the selection); each carries white text at 4.5:1 or better. */
+  --section-verse: #2f5fd6;
+  --section-chorus: #0d7f73;
+  --section-bridge: #b0398f;
+  --section-intro: #8a5a00;
+  --section-other: #4b4878;
+
   --radius-sm: 6px;
   --radius: 9px;
   --radius-lg: 14px;
@@ -67,6 +76,8 @@
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --control-height: 2.25rem;
+  /* The top bar, and the live column's head beside it. */
+  --bar-height: 3.4rem;
 
   --font-ui: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-brand: 'Nunito', 'Inter', system-ui, sans-serif;

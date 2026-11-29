@@ -73,6 +73,7 @@ describe('buildSongSlides', () => {
     expect(buildSongSlides(song)).toEqual([
       {
         sectionLabel: 'Verse 1',
+        sectionKind: 'verse',
         text: 'Line one\nLine two',
         isSectionStart: true,
         isItemStart: true,
@@ -80,6 +81,7 @@ describe('buildSongSlides', () => {
       },
       {
         sectionLabel: 'Verse 1',
+        sectionKind: 'verse',
         text: 'Line three',
         isSectionStart: false,
         isItemStart: false,
@@ -87,6 +89,7 @@ describe('buildSongSlides', () => {
       },
       {
         sectionLabel: 'Chorus',
+        sectionKind: 'chorus',
         text: 'Chorus line',
         isSectionStart: true,
         isItemStart: false,
@@ -100,6 +103,7 @@ describe('buildSongSlides', () => {
     expect(buildSongSlides(song, 'choruses')).toEqual([
       {
         sectionLabel: 'Chorus',
+        sectionKind: 'chorus',
         text: 'Chorus line',
         isSectionStart: true,
         isItemStart: true,
@@ -107,6 +111,7 @@ describe('buildSongSlides', () => {
       },
       {
         sectionLabel: 'Chorus',
+        sectionKind: 'chorus',
         text: 'Chorus line',
         isSectionStart: true,
         isItemStart: false,

@@ -38,6 +38,7 @@ const isChangingServer = ref(false);
 const isChurchListRequested = ref(false);
 const liveState = ref<LiveState>({
   isLive: false,
+  source: null,
   title: null,
   slides: [],
   index: 0,
@@ -78,8 +79,8 @@ const canGoBack = computed(() =>
   Boolean(state.value?.account && state.value.workspaceId),
 );
 
-// The live controls stay on screen whatever else the operator opens, so a
-// presentation can always be driven and stopped.
+// The live column stays on screen whatever else the operator opens, so a
+// presentation can always be seen, driven and stopped.
 const isLivePanelShown = computed(
   () => screen.value === 'main' || liveState.value.isLive,
 );
@@ -158,54 +159,57 @@ onUnmounted(() => {
         <AppIcon name="x" />
       </button>
     </p>
-    <div class="screen">
-      <div v-if="screen === 'loading'" class="loading">
-        <img :src="pakitaMark" alt="" width="56" height="56" />
-        <p class="muted">Loading…</p>
+    <div class="body">
+      <div class="screen">
+        <div v-if="screen === 'loading'" class="loading">
+          <img :src="pakitaMark" alt="" width="56" height="56" />
+          <p class="muted">Loading…</p>
+        </div>
+        <ConnectView
+          v-else-if="screen === 'connect'"
+          :initial-address="state?.serverOrigin ?? null"
+          @connected="onConnected"
+        />
+        <SignInView
+          v-else-if="screen === 'sign-in'"
+          :server-origin="state?.serverOrigin ?? ''"
+          :can-go-back="canGoBack"
+          @signed-in="refresh"
+          @change-server="changeServer"
+          @back="screen = 'main'"
+        />
+        <ChangePasswordView
+          v-else-if="screen === 'change-password' && state?.account"
+          :account="state.account"
+          @changed="refresh"
+          @signed-out="refresh"
+        />
+        <WorkspaceView
+          v-else-if="screen === 'workspace'"
+          :can-go-back="canGoBack"
+          :opens-only-church="!isChurchListRequested"
+          @selected="onChurchSelected"
+          @back="backToLibrary"
+        />
+        <ServerView
+          v-else-if="screen === 'server' && state?.account && capabilities"
+          :account="state.account"
+          :capabilities="capabilities"
+          @signed-out="refresh"
+        />
+        <MainView
+          v-else-if="screen === 'main' && state?.account"
+          :account="state.account"
+          :workspace-id="state.workspaceId ?? ''"
+          :live="liveState"
+          @signed-out="refresh"
+          @sign-in="screen = 'sign-in'"
+          @state-changed="refresh"
+          @change-workspace="showChurchList"
+        />
       </div>
-      <ConnectView
-        v-else-if="screen === 'connect'"
-        :initial-address="state?.serverOrigin ?? null"
-        @connected="onConnected"
-      />
-      <SignInView
-        v-else-if="screen === 'sign-in'"
-        :server-origin="state?.serverOrigin ?? ''"
-        :can-go-back="canGoBack"
-        @signed-in="refresh"
-        @change-server="changeServer"
-        @back="screen = 'main'"
-      />
-      <ChangePasswordView
-        v-else-if="screen === 'change-password' && state?.account"
-        :account="state.account"
-        @changed="refresh"
-        @signed-out="refresh"
-      />
-      <WorkspaceView
-        v-else-if="screen === 'workspace'"
-        :can-go-back="canGoBack"
-        :opens-only-church="!isChurchListRequested"
-        @selected="onChurchSelected"
-        @back="backToLibrary"
-      />
-      <ServerView
-        v-else-if="screen === 'server' && state?.account && capabilities"
-        :account="state.account"
-        :capabilities="capabilities"
-        @signed-out="refresh"
-      />
-      <MainView
-        v-else-if="screen === 'main' && state?.account"
-        :account="state.account"
-        :workspace-id="state.workspaceId ?? ''"
-        @signed-out="refresh"
-        @sign-in="screen = 'sign-in'"
-        @state-changed="refresh"
-        @change-workspace="showChurchList"
-      />
+      <LivePanel v-if="isLivePanelShown" :state="liveState" />
     </div>
-    <LivePanel v-if="isLivePanelShown" :state="liveState" />
   </div>
 </template>
 
@@ -234,8 +238,15 @@ onUnmounted(() => {
   color: var(--brand-cyan);
 }
 
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
 .screen {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: auto;
 }

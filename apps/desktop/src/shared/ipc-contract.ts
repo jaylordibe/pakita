@@ -523,6 +523,11 @@ export interface PlaylistEntry {
   /** Why it is not ready, or what will be presented instead. */
   readonly note: string | null;
   readonly slideCount: number;
+  /**
+   * Its slides as a playlist presentation shows them (none when not ready),
+   * so the operator can see and start from any of them.
+   */
+  readonly slides: readonly Slide[];
   /** The entry as the server holds it, for editing. */
   readonly input: PlaylistItemInput;
 }
@@ -557,8 +562,29 @@ export interface DisplayInfo {
   readonly isChosen: boolean;
 }
 
+/**
+ * What a presentation was started from, so the operator's views can follow
+ * it: the song (in the arrangement presented), or the playlist with where
+ * each of its entries starts in the deck (null: left out, not on this
+ * laptop), or a Bible passage.
+ */
+export type LiveSource =
+  | {
+      readonly kind: 'song';
+      readonly songId: string;
+      readonly arrangementId: string;
+    }
+  | {
+      readonly kind: 'playlist';
+      readonly playlistId: string;
+      readonly entryStarts: readonly (number | null)[];
+    }
+  | { readonly kind: 'passage' };
+
 export interface LiveState {
   readonly isLive: boolean;
+  /** Null when not live. */
+  readonly source: LiveSource | null;
   readonly title: string | null;
   readonly slides: readonly Slide[];
   readonly index: number;
@@ -799,8 +825,15 @@ export interface PakitaApi {
       slideIndex?: number,
     ): Promise<LiveState>;
     startPassage(passage: PassageRequest): Promise<LiveState>;
-    /** Presents the whole playlist, from the entry at `entryIndex`. */
-    startPlaylist(playlistId: string, entryIndex: number): Promise<LiveState>;
+    /**
+     * Presents the whole playlist, from the entry at `entryIndex` (at its
+     * slide `slideIndex`, the first by default).
+     */
+    startPlaylist(
+      playlistId: string,
+      entryIndex: number,
+      slideIndex?: number,
+    ): Promise<LiveState>;
     next(): Promise<LiveState>;
     previous(): Promise<LiveState>;
     goTo(index: number): Promise<LiveState>;

@@ -30,6 +30,11 @@ colors:
   warning-soft: 'rgb(255 190 92 / 0.13)'
   danger: '#ff7686'
   danger-soft: 'rgb(255 118 134 / 0.12)'
+  section-verse: '#2f5fd6'
+  section-chorus: '#0d7f73'
+  section-bridge: '#b0398f'
+  section-intro: '#8a5a00'
+  section-other: '#4b4878'
 typography:
   wordmark:
     fontFamily: 'Nunito, Inter, system-ui, sans-serif'
@@ -104,10 +109,25 @@ components:
     textColor: '{colors.text}'
     rounded: '{rounded.radius}'
     padding: '0.55rem 0.7rem'
-  nav-item:
+  mode-button:
     textColor: '{colors.text-muted}'
     rounded: '{rounded.radius}'
-    height: '2.5rem'
+    height: '2.7rem'
+  slide-band-verse:
+    backgroundColor: '{colors.section-verse}'
+    textColor: '#ffffff'
+    height: '1.55rem'
+    padding: '0 0.55rem'
+  slide-band-chorus:
+    backgroundColor: '{colors.section-chorus}'
+    textColor: '#ffffff'
+    height: '1.55rem'
+    padding: '0 0.55rem'
+  live-column:
+    backgroundColor: '{colors.canvas}'
+    textColor: '{colors.text}'
+    width: '21rem'
+    padding: '0 0.85rem 0.85rem'
   badge:
     backgroundColor: '{colors.accent-soft}'
     textColor: '#c9bcff'
@@ -129,7 +149,7 @@ components:
 
 Pakita's operator sits in a dim booth at the back of the sanctuary, beside a projector, during a live service. The interface is the dark booth: indigo-black surfaces, quiet text, nothing that glows for its own sake. The brand's stage light — the violet → indigo → cyan of the mark (`src/renderer/src/assets/pakita-mark.png`) — falls only on what the operator must act on: the current selection, the next action, and the on-air state.
 
-The feel is calm and precise. Surfaces are flat and closely stepped; alignment is exact; density is that of a desktop tool, not a web page. One sans family carries the whole interface. The only expressive moments are the brand mark and wordmark, the stage-light glow behind the sign-in card, and the live dock when something is on screen.
+The feel is calm and precise. Surfaces are flat and closely stepped; alignment is exact; density is that of a desktop tool, not a web page. One sans family carries the whole interface. The only expressive moments are the brand mark and wordmark, the stage-light glow behind the sign-in card, and the live column when something is on screen.
 
 The projector output is not part of this system: it is drawn by each church's theme (`src/shared/theme-look.ts`).
 
@@ -137,7 +157,7 @@ The projector output is not part of this system: it is drawn by each church's th
 
 - Dark-only, indigo-tinted neutrals; never neutral grey.
 - Colour is spent on selection, the primary action and the live state — nothing else.
-- A left sidebar for the four content areas, a list column, a detail area, and a live dock that is always present.
+- A top bar of modes; the Show workspace (library over playlist, the slide grid, the media bin) for running a service; and a live column that is always present.
 - Hand-drawn line icons on one 24-unit grid with a 1.75 stroke.
 - State transitions of 120–240 ms on an exponential ease-out; no entrance choreography inside the app.
 
@@ -154,12 +174,12 @@ Indigo-black surfaces stepped by small lightness changes, one violet accent fami
 
 ### Secondary
 
-- **On-Air Red** (`live` for marks and text, `live-solid` behind white text): the LIVE pill, the ring around the current slide, an active Blackout. It means "the congregation sees this now" and nothing else.
+- **On-Air Red** (`live` for marks and text, `live-solid` behind white text): the LIVE pill, the ring around the slide on screen (in the live column, the Show grid and the media bin's current background), the playlist entry on screen, an active Blackout or Hide text. It means "the congregation sees this now" and nothing else.
 
 ### Neutral
 
-- **Booth Black** (`bg`): the window, the sidebar, the detail area.
-- **Console** (`canvas`): list columns, the live dock, cards on the sign-in screens.
+- **Booth Black** (`bg`): the window, the top bar, the detail area and the Show stage.
+- **Console** (`canvas`): list columns, the Show sources, the media bin, the live column, cards on the sign-in screens.
 - **Panel** (`surface`) and **Raised Panel** (`surface-raised`): form sections, playlist entries, default buttons; `surface-hover` for hover.
 - **Well** (`field`): the inside of every input — darker than its surroundings, so fields read as recessed.
 - **Hairline** (`border`) and **Edge** (`border-strong`): 1px dividers and control outlines; Edge on hover.
@@ -168,6 +188,10 @@ Indigo-black surfaces stepped by small lightness changes, one violet accent fami
 ### Status
 
 - **success** / **warning** / **danger**, each with a `-soft` tint for its background. Warning marks a playlist entry that is not on this laptop; danger marks errors and destructive actions.
+
+### Sections
+
+- **Section colours** (`section-verse`, `section-chorus`, `section-bridge`, `section-intro` for intros and endings, `section-other` for anything else and for Bible passages): the band under each slide card in the Show grid, carrying the slide's number and section name in white. They are categorical, not brand: never red (on air) or violet (the selection), and nowhere but that band.
 
 **The Stage Light Rule.** Brand colour lands on at most three things per screen: the current selection, the primary action, and (when live) the on-air state. Everything else stays in the neutrals.
 
@@ -184,7 +208,7 @@ Indigo-black surfaces stepped by small lightness changes, one violet accent fami
 
 - **Headline** (`headline`): screen titles on the sign-in screens.
 - **Title** (`title`): the selected item in a detail area — a song, a passage, a playlist, a theme.
-- **Subtitle** (`subtitle`): form-section headings (Sections, Arrangements); list-column headings use 1.05rem.
+- **Subtitle** (`subtitle`): form-section headings (Sections, Arrangements); list-column headings use 1.05rem, the Show sources' Library heading 0.95rem, and the Show stage's title 1.15rem.
 - **Body** (`body`): everything else. Bible verses read at 1rem with 1.7 line height; prose stays under 65ch.
 - **Label** (`label`): field labels in Hymnal Grey above their input.
 
@@ -192,21 +216,23 @@ Indigo-black surfaces stepped by small lightness changes, one violet accent fami
 
 ## Layout
 
-A fixed desktop shell: sidebar (14.5rem) | list column (17.5rem) | detail area, with the live dock across the bottom. The detail area pads 1.6rem top and 2rem sides; list columns pad 0.85rem. Controls are 2.25rem tall (1.9rem small). Groups use 0.5rem gaps; sections separate by 1.25–1.5rem with a hairline under page toolbars.
+A fixed desktop shell, laid out the way presentation software is: a top bar (3.4rem: brand, the modes, synchronisation, the account) over the current mode, and the live column (21rem) beside both, full height. The live column's head lines up with the top bar.
 
-Below 1100px the sidebar collapses to a 4.25rem icon rail (labels remain for assistive technology); below 1000px the live dock drops its large preview. The window's minimum is 900 × 600 (`src/main/index.ts`).
+**Show** is the default mode and where a service is run: the sources column (16.5rem: the library over the playlist), the stage (the focused song or playlist entry: its head, then its slide grid, then a foot with the click hint and the size slider), and the media bin folded under the stage. Every other mode keeps the list column (17.5rem) | detail area layout; the detail area pads 1.6rem top and 2rem sides; list columns pad 0.85rem. Controls are 2.25rem tall (1.9rem small). Groups use 0.5rem gaps; sections separate by 1.25–1.5rem with a hairline under page toolbars.
 
-Slide previews are always 16:9. Song slides fill a grid with a 13rem minimum column; the live dock's strip scrolls sideways and keeps the current slide in view.
+Below 1180px the live column narrows to 17rem (its transport drops its key caps) and the sources column to 13.5rem. The top bar is a container: when it is narrower than 46rem it drops the wordmark and the mode names (they remain as titles and for assistive technology). The window's minimum is 900 × 600 (`src/main/index.ts`).
+
+Slide previews are always 16:9. The Show grid's minimum card width is the operator's slider (8–20rem, 12 by default, kept on the laptop); the live column's slide list scrolls and keeps the current slide in view, as does the grid.
 
 ## Elevation & Depth
 
-Depth is tonal first: each layer is a small lightness step up from Booth Black. Shadows are rare and always offset and soft — the sign-in card (`--shadow-lg`), the theme preview (`--shadow`), and a coloured under-glow on filled actions and the current slide. No zero-offset halos, no glass.
+Depth is tonal first: each layer is a small lightness step up from Booth Black. Shadows are rare and always offset and soft — the sign-in card (`--shadow-lg`), the theme preview (`--shadow`), and a coloured under-glow on filled actions, the current mode and whatever is on screen. No zero-offset halos, no glass.
 
 **The Recessed Field Rule.** Inputs are darker than the surface they sit on; panels are lighter. Never invert this.
 
 ## Shapes
 
-Gently rounded and consistent: 6px for small controls and thumbnails, 9px for buttons, inputs, list rows and slide cards, 14px for form sections and the sync card, 18px for the sign-in card. Pills (999px) only for badges, the LIVE pill and arrangement chips. Borders are 1px; dashed borders mean "add something here".
+Gently rounded and consistent: 6px for small controls and thumbnails, 9px for buttons, inputs, list rows and slide cards, 14px for form sections, 18px for the sign-in card. Slide cards clip their section band to their 9px corners. Pills (999px) only for badges, the LIVE pill and arrangement chips. Borders are 1px; dashed borders mean "add something here".
 
 ## Components
 
@@ -238,12 +264,18 @@ Gently rounded and consistent: 6px for small controls and thumbnails, 9px for bu
 
 ### Navigation
 
-- **Sidebar items:** icon and label, Hymnal Grey at rest; the current section is a filled violet → indigo pill with white text.
+- **Mode buttons** in the top bar: an icon over a short name, Hymnal Grey at rest; the current mode is a filled violet → indigo pill with white text.
 
-### Live dock (signature)
+### Show workspace (signature)
 
-- Not live: one quiet line — a grey dot, "Not presenting", and the projector choice.
-- Live: the current slide drawn in the presentation's theme with an On-Air Red ring; a LIVE pill and title; Previous, Next (primary), Blackout (B) and Stop; a strip of slides with the current one ringed in red.
+- **Sources:** the library (search, Paste song, New song) over the playlist (one chosen from a drop-down, its entries numbered; an entry not on this laptop is marked in warning; the entry on screen carries a red dot).
+- **Slide cards:** the slide's text as the projector fits it, on black, over its section band. **The Click-to-Fire Rule:** while the focused item is what is live, a click puts a slide on screen and the one showing is ringed in On-Air Red; while it is not, a click does nothing and a double-click (or Go live) starts presenting it there. Browsing never puts anything in front of the congregation.
+- **Media bin:** the saved backgrounds as 16:9 tiles, Black first; a click sets the live background layer, which is ringed in red. Disabled while nothing is live.
+
+### Live column (signature)
+
+- Not live: "Not presenting", a black monitor reading "Nothing on screen", the projector choice, and one line on how to start.
+- Live: a LIVE pill, the title and Stop; the monitor — the current slide in the presentation's theme with an On-Air Red ring; Previous, Next (primary, taller), Blackout (B) and Hide text (T); the theme and projector choices; then every slide of the deck as a list, the current one in a red tint, each section's number key shown.
 
 ### Empty states
 

@@ -139,7 +139,7 @@ test('a second laptop downloads it and the projector plays it across slides', as
     { timeout: 30_000 },
   );
 
-  await operator.getByTestId('tab-songs').click();
+  await operator.getByTestId('tab-show').click();
   await operator.getByTestId('library-song-Amazing Grace').click();
   await operator.getByTestId('go-live').click();
   const projector = await findProjector(application);
@@ -276,7 +276,7 @@ test('shows a still image as the background, uploaded through the API', async ()
   }, file);
 
   // Presenting on this laptop: its own upload arrives anyway.
-  await operator.getByTestId('tab-songs').click();
+  await operator.getByTestId('tab-show').click();
   await operator.getByTestId('library-song-Amazing Grace').click();
   await operator.getByTestId('go-live').click();
   await operator.getByTestId('tab-backgrounds').click();
@@ -309,7 +309,7 @@ test('shows a still image as the background, uploaded through the API', async ()
     'On this laptop',
     { timeout: 30_000 },
   );
-  await presenter.getByTestId('tab-songs').click();
+  await presenter.getByTestId('tab-show').click();
   await presenter.getByTestId('library-song-Amazing Grace').click();
   await presenter.getByTestId('go-live').click();
   const projector = await findProjector(second!);

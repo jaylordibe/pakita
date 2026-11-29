@@ -1377,6 +1377,7 @@ export class AppController {
         isReady: entry.isReady,
         note: entry.note,
         slideCount: entry.slideCount,
+        slides: entry.slides,
         input: entry.input,
       })),
       backgroundNote: await this.backgroundNoteFor(playlist.themeId),
@@ -1485,7 +1486,11 @@ export class AppController {
     }
     const { song } = loaded;
     const slides = buildSongSlides(song, arrangementId ?? undefined);
-    if (!slides) {
+    // The arrangement those slides came from (the default when none given).
+    const arrangement =
+      song.arrangements.find((candidate) => candidate.id === arrangementId) ??
+      song.arrangements.find((candidate) => candidate.isDefault);
+    if (!slides || !arrangement) {
       throw new Error(
         'This song changed since you selected it. Select it again.',
       );
@@ -1495,6 +1500,7 @@ export class AppController {
     }
     const theme = await this.resolveTheme(null);
     this.live.start(
+      { kind: 'song', songId: song.id, arrangementId: arrangement.id },
       song.title,
       await this.withSlideLooks(slides),
       theme.look,
@@ -1531,6 +1537,7 @@ export class AppController {
     }
     const theme = await this.resolveTheme(null);
     this.live.start(
+      { kind: 'passage' },
       `${loaded.reference} (${loaded.translationCode})`,
       loaded.slides,
       theme.look,
@@ -1552,13 +1559,15 @@ export class AppController {
   }
 
   /**
-   * Presents a whole playlist as one deck, from the entry chosen. Every
+   * Presents a whole playlist as one deck, from the entry chosen (at its
+   * slide `slideIndex`). Every
    * entry the laptop holds is in the deck, fixed at this moment with the
    * playlist's theme; an entry it lacks is left out.
    */
   async startPlaylist(
     playlistId: string,
     entryIndex: number,
+    slideIndex = 0,
   ): Promise<LiveState> {
     const playlist = await this.loadPlaylist(playlistId);
     if (!playlist) {
@@ -1574,13 +1583,17 @@ export class AppController {
     }
     const theme = await this.resolveTheme(playlist.themeId);
     this.live.start(
+      { kind: 'playlist', playlistId, entryStarts: deck.startIndexes },
       playlist.name,
       await this.withSlideLooks(deck.slides),
       theme.look,
       theme.themeId,
       await this.resolveBackground(theme.defaultBackgroundId),
     );
-    this.live.goTo(start);
+    // Straight to the chosen slide of that entry, never past its end.
+    this.live.goTo(
+      start + Math.min(slideIndex, (entries[entryIndex]?.slideCount ?? 1) - 1),
+    );
     this.projector.open();
     return this.broadcastLiveState();
   }

@@ -13,6 +13,13 @@ type Shape =
   | { readonly rect: readonly [number, number, number, number, number] };
 
 const ICONS = {
+  // The slide grid of the Show workspace: four slides.
+  show: [
+    { rect: [3, 4.5, 8, 6, 1.5] },
+    { rect: [13, 4.5, 8, 6, 1.5] },
+    { rect: [3, 13.5, 8, 6, 1.5] },
+    { rect: [13, 13.5, 8, 6, 1.5] },
+  ],
   songs: [
     { path: 'M9 18V5.5l11-2.5v12.5' },
     { circle: [6, 18, 3] },
@@ -43,6 +50,8 @@ const ICONS = {
     },
   ],
   stop: [{ rect: [6, 6, 12, 12, 2] }],
+  'chevron-up': [{ path: 'M6 15l6-6 6 6' }],
+  'chevron-down': [{ path: 'M6 9l6 6 6-6' }],
   'chevron-left': [{ path: 'M15 18l-6-6 6-6' }],
   'chevron-right': [{ path: 'M9 18l6-6-6-6' }],
   grip: [

@@ -547,7 +547,7 @@ const shownPlaylists = computed(() =>
             </span>
           </li>
           <li v-if="playlist.entries.length === 0" class="entries-empty">
-            Add songs from the Songs tab and passages from the Bible tab.
+            Add songs from the library in Show and passages from Bible.
           </li>
         </ol>
         <p class="visually-hidden" aria-live="polite">

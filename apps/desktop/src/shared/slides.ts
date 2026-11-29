@@ -2,11 +2,14 @@ import type { components } from './api/openapi';
 import type { ThemeLook } from './theme-look';
 
 export type Song = components['schemas']['SongResponseDto'];
+export type SongSectionKind = Song['sections'][number]['kind'];
 
 /** One screen of text on the projector. */
 export interface Slide {
   /** The section it comes from, e.g. "Chorus" — shown to the operator only. */
   readonly sectionLabel: string;
+  /** A song section's kind (verse, chorus…), which the operator sees as its colour. */
+  readonly sectionKind?: SongSectionKind;
   readonly text: string;
   /** Shown small beneath the text, e.g. a Bible reference and attribution. */
   readonly caption?: string;
@@ -85,6 +88,7 @@ export function buildSongSlides(
     splitIntoSlides(section.lyrics).forEach((text, position) => {
       slides.push({
         sectionLabel: section.label,
+        sectionKind: section.kind,
         text,
         isSectionStart: position === 0,
         isItemStart: slides.length === 0,

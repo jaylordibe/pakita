@@ -1,72 +1,302 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-13T05:52:27+00:00",
+  "generatedAt": "2026-11-29T05:08:20+00:00",
   "title": "Design System: Pakita Desktop",
   "extensions": {
     "colorMeta": {
       "brand-violet": {
         "role": "primary",
-        "displayName": "Brand Violet"
+        "displayName": "Brand Violet",
+        "tonalRamp": [
+          "#0d002c",
+          "#280068",
+          "#4700ac",
+          "#642ce1",
+          "#8258ff",
+          "#a37fff",
+          "#c4aeff",
+          "#e9dfff"
+        ]
       },
       "brand-indigo": {
         "role": "primary",
-        "displayName": "Brand Indigo"
+        "displayName": "Brand Indigo",
+        "tonalRamp": [
+          "#04042c",
+          "#121268",
+          "#2424ac",
+          "#3a45e1",
+          "#556cff",
+          "#7393ff",
+          "#9bbeff",
+          "#cde9ff"
+        ]
       },
       "accent": {
         "role": "primary",
-        "displayName": "Stage Violet"
+        "displayName": "Stage Violet",
+        "tonalRamp": [
+          "#0c0327",
+          "#270e5e",
+          "#451d9b",
+          "#643dcd",
+          "#8363f5",
+          "#a488ff",
+          "#c6b3ff",
+          "#ebe1ff"
+        ]
       },
       "brand-cyan": {
         "role": "tertiary",
-        "displayName": "Brand Cyan"
+        "displayName": "Brand Cyan",
+        "tonalRamp": [
+          "#001016",
+          "#002e3c",
+          "#005066",
+          "#00738c",
+          "#0096b0",
+          "#00bad5",
+          "#61ddf4",
+          "#b0fdff"
+        ]
       },
       "live": {
         "role": "secondary",
-        "displayName": "On-Air Red"
+        "displayName": "On-Air Red",
+        "tonalRamp": [
+          "#210002",
+          "#51000d",
+          "#87001d",
+          "#b70035",
+          "#e03c55",
+          "#ff6477",
+          "#ff97a1",
+          "#ffcfd2"
+        ]
       },
       "live-solid": {
         "role": "secondary",
-        "displayName": "On-Air Red (solid)"
+        "displayName": "On-Air Red (solid)",
+        "tonalRamp": [
+          "#210001",
+          "#520008",
+          "#890014",
+          "#b9002c",
+          "#e3384d",
+          "#ff626e",
+          "#ff959a",
+          "#ffcece"
+        ]
       },
       "bg": {
         "role": "neutral",
-        "displayName": "Booth Black"
+        "displayName": "Booth Black",
+        "tonalRamp": [
+          "#0b0b0f",
+          "#24242e",
+          "#404050",
+          "#5f5f72",
+          "#808094",
+          "#a3a3b7",
+          "#c7c7d9",
+          "#ededfa"
+        ]
       },
       "canvas": {
         "role": "neutral",
-        "displayName": "Console"
+        "displayName": "Console",
+        "tonalRamp": [
+          "#0a0a11",
+          "#232430",
+          "#404054",
+          "#5e5f77",
+          "#7f8099",
+          "#a2a2bd",
+          "#c6c7de",
+          "#ecedfe"
+        ]
       },
       "surface": {
         "role": "neutral",
-        "displayName": "Panel"
+        "displayName": "Panel",
+        "tonalRamp": [
+          "#0a0a12",
+          "#232333",
+          "#3f3f57",
+          "#5d5e7b",
+          "#7e7f9e",
+          "#a1a2c2",
+          "#c5c6e3",
+          "#ecedff"
+        ]
       },
       "surface-raised": {
         "role": "neutral",
-        "displayName": "Raised Panel"
+        "displayName": "Raised Panel",
+        "tonalRamp": [
+          "#0a0a13",
+          "#232335",
+          "#3f3e5b",
+          "#5d5d80",
+          "#7e7ea3",
+          "#a0a1c7",
+          "#c5c6e8",
+          "#ebecff"
+        ]
       },
       "field": {
         "role": "neutral",
-        "displayName": "Well"
+        "displayName": "Well",
+        "tonalRamp": [
+          "#0a0a11",
+          "#232430",
+          "#404053",
+          "#5e5f76",
+          "#7f8098",
+          "#a2a2bc",
+          "#c6c7de",
+          "#ecedfd"
+        ]
       },
       "border": {
         "role": "neutral",
-        "displayName": "Hairline"
+        "displayName": "Hairline",
+        "tonalRamp": [
+          "#0a0a15",
+          "#222239",
+          "#3e3d61",
+          "#5c5c87",
+          "#7d7daa",
+          "#9fa0cf",
+          "#c4c5ee",
+          "#eaecff"
+        ]
       },
       "border-strong": {
         "role": "neutral",
-        "displayName": "Edge"
+        "displayName": "Edge",
+        "tonalRamp": [
+          "#090918",
+          "#222140",
+          "#3d3b6c",
+          "#5a5995",
+          "#7b7bb9",
+          "#9d9ede",
+          "#c1c3fc",
+          "#e9ebff"
+        ]
       },
       "text": {
         "role": "neutral",
-        "displayName": "Paper White"
+        "displayName": "Paper White",
+        "tonalRamp": [
+          "#0b0b0f",
+          "#25242c",
+          "#41404d",
+          "#605f6e",
+          "#818090",
+          "#a4a3b4",
+          "#c8c7d6",
+          "#eeedf8"
+        ]
       },
       "text-muted": {
         "role": "neutral",
-        "displayName": "Hymnal Grey"
+        "displayName": "Hymnal Grey",
+        "tonalRamp": [
+          "#0b0a13",
+          "#242236",
+          "#413d5c",
+          "#5f5c81",
+          "#807da4",
+          "#a3a0c9",
+          "#c7c5e9",
+          "#edebff"
+        ]
       },
       "text-faint": {
         "role": "neutral",
-        "displayName": "Faint"
+        "displayName": "Faint",
+        "tonalRamp": [
+          "#0b0a14",
+          "#242237",
+          "#403d5f",
+          "#5f5c84",
+          "#807da7",
+          "#a29fcc",
+          "#c6c4ec",
+          "#ecebff"
+        ]
+      },
+      "section-verse": {
+        "role": "tertiary",
+        "displayName": "Verse Blue",
+        "tonalRamp": [
+          "#010727",
+          "#061d5d",
+          "#103599",
+          "#2755cb",
+          "#4679f3",
+          "#679eff",
+          "#93c6ff",
+          "#c9eeff"
+        ]
+      },
+      "section-chorus": {
+        "role": "tertiary",
+        "displayName": "Chorus Teal",
+        "tonalRamp": [
+          "#000f0c",
+          "#002e28",
+          "#004f46",
+          "#007266",
+          "#309488",
+          "#59b8ab",
+          "#8ddace",
+          "#c7fbf2"
+        ]
+      },
+      "section-bridge": {
+        "role": "tertiary",
+        "displayName": "Bridge Magenta",
+        "tonalRamp": [
+          "#1b0013",
+          "#450235",
+          "#74065b",
+          "#9f277f",
+          "#c54da2",
+          "#ed72c7",
+          "#ffa0e7",
+          "#ffd3ff"
+        ]
+      },
+      "section-intro": {
+        "role": "tertiary",
+        "displayName": "Intro Amber",
+        "tonalRamp": [
+          "#140800",
+          "#381f00",
+          "#603800",
+          "#855600",
+          "#a9772e",
+          "#ce9a53",
+          "#eec085",
+          "#ffe9c1"
+        ]
+      },
+      "section-other": {
+        "role": "tertiary",
+        "displayName": "Hymnal Indigo",
+        "tonalRamp": [
+          "#0a0916",
+          "#23213c",
+          "#3f3c65",
+          "#5d5a8c",
+          "#7d7cb0",
+          "#a09ed5",
+          "#c4c4f4",
+          "#ebebff"
+        ]
       }
     },
     "typographyMeta": {
@@ -84,7 +314,7 @@
       },
       "subtitle": {
         "displayName": "Subtitle",
-        "purpose": "Form-section headings."
+        "purpose": "Form-section headings; list-column and Show headings."
       },
       "body": {
         "displayName": "Body",
@@ -121,12 +351,14 @@
     ],
     "breakpoints": [
       {
-        "name": "icon-rail",
-        "value": "1100px"
+        "name": "live-compact",
+        "value": "1180px",
+        "purpose": "The live column narrows to 17rem and the Show sources to 13.5rem."
       },
       {
-        "name": "compact-dock",
-        "value": "1000px"
+        "name": "topbar-compact",
+        "value": "46rem (container width of the top bar)",
+        "purpose": "The top bar drops the wordmark and mode names."
       }
     ]
   },
@@ -172,12 +404,12 @@
       "css": ".ds-input{font:0.875rem var(--font-ui);height:var(--control-height);padding:0 0.7rem;color:var(--text);background:var(--field);border:1px solid var(--border);border-radius:var(--radius);transition:border-color 160ms var(--ease-out),box-shadow 160ms var(--ease-out);}.ds-input::placeholder{color:var(--text-faint);}.ds-input:hover{border-color:var(--border-strong);}.ds-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgb(139 108 255 / 0.22);}"
     },
     {
-      "name": "Sidebar Navigation",
+      "name": "Mode Bar",
       "kind": "nav",
-      "refersTo": "nav-item",
-      "description": "Icon and label; the current section is a filled violet pill.",
-      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\" aria-current=\"page\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9 18V5.5l11-2.5v12.5\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"17\" cy=\"15.5\" r=\"3\"/></svg> Songs</a><a class=\"ds-nav-item\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 4.5H8a4 4 0 0 1 4 4V21a3 3 0 0 0-3-3H2.5z\"/><path d=\"M21.5 4.5H16a4 4 0 0 0-4 4V21a3 3 0 0 1 3-3h6.5z\"/></svg> Bible</a></nav>",
-      "css": ".ds-nav{display:grid;gap:0.2rem;width:13rem;padding:0.5rem;background:var(--bg);}.ds-nav-item{display:flex;align-items:center;gap:0.75rem;height:2.5rem;padding:0 0.75rem;border-radius:var(--radius);font:500 0.9rem var(--font-ui);color:var(--text-muted);cursor:pointer;}.ds-nav-item:hover{background:var(--surface);color:var(--text);}.ds-nav-item[aria-current=page]{color:#fff;background:linear-gradient(135deg,rgb(122 77 255 / 0.9),rgb(77 98 255 / 0.75));box-shadow:inset 0 1px 0 rgb(255 255 255 / 0.14),0 8px 20px -10px rgb(98 72 255 / 0.95);}"
+      "refersTo": "mode-button",
+      "description": "Top-bar modes: an icon over a short name; the current mode is a filled violet pill.",
+      "html": "<nav class=\"ds-modes\"><button class=\"ds-mode\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"4.5\" width=\"8\" height=\"6\" rx=\"1.5\"/><rect x=\"13\" y=\"4.5\" width=\"8\" height=\"6\" rx=\"1.5\"/><rect x=\"3\" y=\"13.5\" width=\"8\" height=\"6\" rx=\"1.5\"/><rect x=\"13\" y=\"13.5\" width=\"8\" height=\"6\" rx=\"1.5\"/></svg><span>Show</span></button><button class=\"ds-mode\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 4.5H8a4 4 0 0 1 4 4V21a3 3 0 0 0-3-3H2.5z\"/><path d=\"M21.5 4.5H16a4 4 0 0 0-4 4V21a3 3 0 0 1 3-3h6.5z\"/></svg><span>Bible</span></button><button class=\"ds-mode\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 6h13M3 12h13M3 18h7\"/><path d=\"M15 14.5v6l5-3z\" fill=\"currentColor\"/></svg><span>Playlists</span></button></nav>",
+      "css": ".ds-modes{display:flex;gap:0.15rem;padding:0.35rem 0.6rem;background:var(--bg);border-bottom:1px solid var(--border);}.ds-mode{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0.2rem;min-width:3.9rem;height:2.7rem;padding:0 0.5rem;border:1px solid transparent;border-radius:var(--radius);background:transparent;color:var(--text-muted);font:500 0.7rem/1 var(--font-ui);cursor:pointer;transition:background-color 160ms var(--ease-out),color 160ms var(--ease-out);}.ds-mode:hover{background:var(--surface);color:var(--text);}.ds-mode:focus-visible{outline:2px solid var(--focus);outline-offset:2px;}.ds-mode[aria-current=page],.ds-mode[aria-current=page]:hover{color:#fff;background:var(--action-gradient);box-shadow:inset 0 1px 0 rgb(255 255 255 / 0.14),0 6px 16px -8px rgb(98 72 255 / 0.95);}"
     },
     {
       "name": "List Row",
@@ -194,15 +426,23 @@
       "description": "The on-air marker in the live dock.",
       "html": "<span class=\"ds-live\"><span class=\"ds-dot\"></span>Live</span>",
       "css": ".ds-live{display:inline-flex;align-items:center;gap:0.4rem;height:1.5rem;padding:0 0.6rem;border-radius:999px;font:700 0.68rem var(--font-ui);letter-spacing:0.08em;text-transform:uppercase;color:#fff;background:var(--live-solid);}.ds-dot{width:0.45rem;height:0.45rem;border-radius:50%;background:#fff;}"
+    },
+    {
+      "name": "Slide Card",
+      "kind": "card",
+      "refersTo": "slide-band-verse",
+      "description": "A Show grid slide: fitted text on black over its section band; the slide on screen is ringed in On-Air Red.",
+      "html": "<div class=\"ds-slides\"><button class=\"ds-slide\"><span class=\"ds-face\">Amazing grace, how sweet the sound<br>That saved a wretch like me</span><span class=\"ds-band ds-verse\"><b>1</b> Verse 1</span></button><button class=\"ds-slide\" aria-current=\"true\"><span class=\"ds-face\">My chains are gone<br>I've been set free</span><span class=\"ds-band ds-chorus\"><b>3</b> Chorus</span></button></div>",
+      "css": ".ds-slides{display:grid;grid-template-columns:repeat(2,12rem);gap:0.7rem;padding:0.75rem;background:var(--bg);}.ds-slide{display:grid;padding:0;border:1px solid var(--border);border-radius:var(--radius);background:#05050c;overflow:hidden;cursor:pointer;transition:border-color 160ms var(--ease-out),box-shadow 200ms var(--ease-out);}.ds-slide:hover{border-color:var(--border-strong);}.ds-slide:focus-visible{outline:2px solid var(--focus);outline-offset:2px;}.ds-face{display:grid;place-items:center;aspect-ratio:16/9;padding:0.7rem;color:#fff;text-align:center;font:500 0.72rem/1.3 var(--font-ui);}.ds-band{display:flex;align-items:center;gap:0.45rem;height:1.55rem;padding:0 0.55rem;color:#fff;font:600 0.72rem var(--font-ui);}.ds-band b{opacity:0.8;font-variant-numeric:tabular-nums;}.ds-verse{background:var(--section-verse);}.ds-chorus{background:var(--section-chorus);}.ds-slide[aria-current=true]{border-color:transparent;box-shadow:0 0 0 2px var(--live),0 10px 24px -10px rgb(255 90 110 / 0.6);}"
     }
   ],
   "narrative": {
     "northStar": "The Booth by Stage Light",
-    "overview": "Pakita's operator sits in a dim booth at the back of the sanctuary, beside a projector, during a live service. The interface is the dark booth: indigo-black surfaces, quiet text, nothing that glows for its own sake. The brand's stage light — the violet → indigo → cyan of the mark (`src/renderer/src/assets/pakita-mark.png`) — falls only on what the operator must act on: the current selection, the next action, and the on-air state.\n\nThe feel is calm and precise. Surfaces are flat and closely stepped; alignment is exact; density is that of a desktop tool, not a web page. One sans family carries the whole interface. The only expressive moments are the brand mark and wordmark, the stage-light glow behind the sign-in card, and the live dock when something is on screen.\n\nThe projector output is not part of this system: it is drawn by each church's theme (`src/shared/theme-look.ts`).",
+    "overview": "Pakita's operator sits in a dim booth at the back of the sanctuary, beside a projector, during a live service. The interface is the dark booth: indigo-black surfaces, quiet text, nothing that glows for its own sake. The brand's stage light — the violet → indigo → cyan of the mark (`src/renderer/src/assets/pakita-mark.png`) — falls only on what the operator must act on: the current selection, the next action, and the on-air state.\n\nThe feel is calm and precise. Surfaces are flat and closely stepped; alignment is exact; density is that of a desktop tool, not a web page. One sans family carries the whole interface. The only expressive moments are the brand mark and wordmark, the stage-light glow behind the sign-in card, and the live column when something is on screen.\n\nThe projector output is not part of this system: it is drawn by each church's theme (`src/shared/theme-look.ts`).",
     "keyCharacteristics": [
       "Dark-only, indigo-tinted neutrals; never neutral grey.",
       "Colour is spent on selection, the primary action and the live state — nothing else.",
-      "A left sidebar for the four content areas, a list column, a detail area, and a live dock that is always present.",
+      "A top bar of modes; the Show workspace (library over playlist, the slide grid, the media bin) for running a service; and a live column that is always present.",
       "Hand-drawn line icons on one 24-unit grid with a 1.75 stroke.",
       "State transitions of 120–240 ms on an exponential ease-out; no entrance choreography inside the app."
     ],
@@ -226,20 +466,25 @@
         "name": "The Recessed Field Rule",
         "body": "Inputs are darker than the surface they sit on; panels are lighter. Never invert this.",
         "section": "elevation"
+      },
+      {
+        "name": "The Click-to-Fire Rule",
+        "body": "while the focused item is what is live, a click puts a slide on screen and the one showing is ringed in On-Air Red; while it is not, a click does nothing and a double-click (or Go live) starts presenting it there. Browsing never puts anything in front of the congregation.",
+        "section": "components"
       }
     ],
     "dos": [
-      "Do take every colour, radius and easing from the `:root` tokens in `style.css`.",
-      "Do draw icons with `AppIcon` (24-unit grid, 1.75 stroke, round caps).",
-      "Do give every icon-only button an accessible name.",
-      "Do keep slide previews 16:9 and draw themed previews with `ThemePreview`, which shares the projector's drawing."
+      "**Do** take every colour, radius and easing from the `:root` tokens in `style.css`.",
+      "**Do** draw icons with `AppIcon` (24-unit grid, 1.75 stroke, round caps).",
+      "**Do** give every icon-only button an accessible name.",
+      "**Do** keep slide previews 16:9 and draw themed previews with `ThemePreview`, which shares the projector's drawing."
     ],
     "donts": [
-      "Don't use Unicode glyphs or emoji as icons.",
-      "Don't put white text on the cyan end of the brand gradient.",
-      "Don't use red for anything that is not on air.",
-      "Don't use gradient text, glass, or coloured left borders on rows or cards.",
-      "Don't add a light theme without a design decision: the booth is dark."
+      "**Don't** use Unicode glyphs or emoji as icons.",
+      "**Don't** put white text on the cyan end of the brand gradient.",
+      "**Don't** use red for anything that is not on air.",
+      "**Don't** use gradient text, glass, or coloured left borders on rows or cards.",
+      "**Don't** add a light theme without a design decision: the booth is dark."
     ]
   }
 }

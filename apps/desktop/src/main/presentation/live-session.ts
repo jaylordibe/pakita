@@ -1,4 +1,4 @@
-import type { LiveState, Slide } from '../../shared/ipc-contract';
+import type { LiveSource, LiveState, Slide } from '../../shared/ipc-contract';
 import {
   BLACK_BACKGROUND,
   type BackgroundLook,
@@ -26,9 +26,9 @@ export interface ChosenBackground {
  * screen only when the operator starts that song again. The changes made
  * while live are the operator's own:
  *
- * - `changeLook`, a theme chosen in the live bar, draws every slide (its own
+ * - `changeLook`, a theme chosen in the live column, draws every slide (its own
  *   slide themes included) until `stop`;
- * - `setBackground`, a background chosen (or cleared) in the live bar, stays
+ * - `setBackground`, a background chosen (or cleared) in the media bin, stays
  *   under the text until it is changed or the presentation stops, across
  *   slides and across another `start`. Until one is chosen, each `start`
  *   shows its theme's default background.
@@ -38,6 +38,7 @@ export interface ChosenBackground {
  */
 export class LiveSession {
   private title: string | null = null;
+  private source: LiveSource | null = null;
   private slides: readonly Slide[] = [];
   private index = 0;
   private isBlackout = false;
@@ -55,8 +56,10 @@ export class LiveSession {
    * `themeId`: the theme the look came from; null for the built-in one.
    * `defaultBackground`: that theme's default, shown unless the operator has
    * chosen a background live.
+   * `source`: what it was started from, for the operator's views.
    */
   start(
+    source: LiveSource,
     title: string,
     slides: readonly Slide[],
     look: ThemeLook,
@@ -64,6 +67,7 @@ export class LiveSession {
     defaultBackground: ChosenBackground,
   ): void {
     this.title = title;
+    this.source = Object.freeze({ ...source });
     this.look = Object.freeze({ ...look });
     this.themeId = themeId;
     this.isThemeChosenLive = false;
@@ -147,6 +151,7 @@ export class LiveSession {
 
   stop(): void {
     this.title = null;
+    this.source = null;
     this.slides = [];
     this.index = 0;
     this.isBlackout = false;
@@ -165,6 +170,7 @@ export class LiveSession {
   snapshot(projector: ProjectorStatus): LiveState {
     return {
       isLive: this.isLive,
+      source: this.source,
       title: this.title,
       slides: this.slides,
       index: this.index,

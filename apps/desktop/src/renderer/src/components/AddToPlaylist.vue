@@ -10,6 +10,7 @@ import AppIcon from './AppIcon.vue';
 
 // Appends one entry to a playlist chosen from the list (saved on the server).
 const props = defineProps<{ entry: PlaylistItemInput | null }>();
+const emit = defineEmits<{ added: [] }>();
 
 const playlists = ref<PlaylistSummary[]>([]);
 const message = ref<string | null>(null);
@@ -34,6 +35,7 @@ async function add(event: Event): Promise<void> {
       expectedSyncVersion: playlist.syncVersion,
     });
     message.value = `Added to ${playlist.name}.`;
+    emit('added');
   } catch (error) {
     message.value = messageOf(error);
     isError.value = true;

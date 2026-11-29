@@ -179,8 +179,12 @@ const pakita: PakitaApi = {
     start: (songId, arrangementId, slideIndex = 0) =>
       invoke(IpcChannel.liveStart, { songId, arrangementId, slideIndex }),
     startPassage: (passage) => invoke(IpcChannel.liveStartPassage, passage),
-    startPlaylist: (playlistId, entryIndex) =>
-      invoke(IpcChannel.liveStartPlaylist, { playlistId, entryIndex }),
+    startPlaylist: (playlistId, entryIndex, slideIndex = 0) =>
+      invoke(IpcChannel.liveStartPlaylist, {
+        playlistId,
+        entryIndex,
+        slideIndex,
+      }),
     next: () => invoke(IpcChannel.liveNext),
     previous: () => invoke(IpcChannel.livePrevious),
     goTo: (index) => invoke(IpcChannel.liveGoTo, index),
