@@ -166,7 +166,7 @@ test("arrives on a church's laptop with the next synchronisation", async () => {
   await expect(operator.getByTestId('bible-import-open')).toHaveCount(0);
 });
 
-test('finds a passage and presents it with its reference', async () => {
+test('finds a passage and presents the chosen verses together on one slide', async () => {
   await expect(operator.getByTestId('bible-verse-1')).toContainText(
     'In the beginning, God created the heavens and the earth.',
   );
@@ -178,33 +178,7 @@ test('finds a passage and presents it with its reference', async () => {
   );
   await operator.getByTestId('bible-go-live').click();
 
-  const projector = await findProjector(application);
-  await expect(projector.locator('#slide')).toHaveText(
-    '16 For God so loved the world, that he gave his one and only Son,',
-  );
-  await expect(projector.locator('#caption')).toHaveText(
-    'John 3:16 · World English Bible (Public Domain)',
-  );
-  // Drawn with the church's Bible style.
-  await expect(projector.locator('#stage')).toHaveCSS('font-family', /Oswald/);
-  await expect(projector.locator('#stage')).toHaveCSS(
-    'color',
-    'rgb(255, 238, 204)',
-  );
-  await operator.keyboard.press('ArrowRight');
-  await expect(projector.locator('#caption')).toHaveText(
-    'John 3:17 · World English Bible (Public Domain)',
-  );
-  await operator.getByTestId('live-stop').click();
-});
-
-test('puts several verses on a slide when chosen, and remembers the choice', async () => {
-  await operator.getByTestId('bible-search').fill('so lov');
-  await operator.getByTestId('bible-result-JHN-3-16').click();
-  await operator.getByTestId('bible-verse-17').click({ modifiers: ['Shift'] });
-  await operator.getByTestId('verses-per-slide-2').check();
-  await operator.getByTestId('bible-go-live').click();
-
+  // Both verses on one slide, numbered, captioned with their range.
   const projector = await findProjector(application);
   await expect(projector.locator('#slide')).toHaveText(
     '16 For God so loved the world, that he gave his one and only Son, 17 For God didn’t send his Son into the world to judge the world,',
@@ -212,23 +186,90 @@ test('puts several verses on a slide when chosen, and remembers the choice', asy
   await expect(projector.locator('#caption')).toHaveText(
     'John 3:16–17 · World English Bible (Public Domain)',
   );
-  // Both verses on screen are marked live here.
   for (const verse of [16, 17]) {
     await expect(operator.getByTestId(`bible-verse-${verse}`)).toHaveAttribute(
       'aria-current',
       'true',
     );
   }
+  // Drawn with the church's Bible style.
+  await expect(projector.locator('#stage')).toHaveCSS('font-family', /Oswald/);
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'color',
+    'rgb(255, 238, 204)',
+  );
   await operator.getByTestId('live-stop').click();
+});
 
-  // Remembered on this laptop; one verse a slide again for the tests after.
-  expect(
-    await operator.evaluate(() => window.pakita.app.getVersesPerSlide()),
-  ).toBe(2);
-  await operator.getByTestId('verses-per-slide-1').check();
-  await expect
-    .poll(() => operator.evaluate(() => window.pakita.app.getVersesPerSlide()))
-    .toBe(1);
+test('selects verses with Shift and the arrow keys, and ⌘ or Ctrl to add or leave one out', async () => {
+  await operator.getByTestId('bible-reference').fill('jn 3');
+  await operator.getByTestId('bible-reference').press('Enter');
+  const pressed = (verse: number) =>
+    operator.getByTestId(`bible-verse-${verse}`);
+
+  // Shift with ↓ grows the selection from the verse clicked; ↑ alone moves.
+  await pressed(16).click();
+  await operator.keyboard.press('Shift+ArrowDown');
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(
+    'John 3:16–17',
+  );
+  await operator.keyboard.press('ArrowUp');
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(
+    'John 3:16',
+  );
+  await expect(pressed(17)).toHaveAttribute('aria-pressed', 'false');
+
+  // ⌘ (Ctrl elsewhere) adds a verse, and takes it out again.
+  const add = process.platform === 'darwin' ? 'Meta' : 'Control';
+  await pressed(17).click({ modifiers: [add] });
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(
+    'John 3:16–17',
+  );
+  await pressed(16).click({ modifiers: [add] });
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(
+    'John 3:17',
+  );
+
+  // One verse alone is a slide of its own; Enter puts the selection live.
+  await operator.keyboard.press('Enter');
+  const projector = await findProjector(application);
+  await expect(projector.locator('#caption')).toHaveText(
+    'John 3:17 · World English Bible (Public Domain)',
+  );
+  await operator.getByTestId('live-stop').click();
+});
+
+test('shows a playlist’s reading as it was chosen: its verses together', async () => {
+  const [translation] = await api.adminRequest<Array<{ id: string }>>(
+    'GET',
+    '/api/bible-translations',
+  );
+  await api.request('POST', `/api/workspaces/${api.workspace.id}/playlists`, {
+    name: 'Reading',
+    items: [
+      {
+        kind: 'passage',
+        bibleTranslationId: translation!.id,
+        bookCode: 'JHN',
+        startChapter: 3,
+        startVerse: 16,
+        endChapter: 3,
+        endVerse: 17,
+      },
+    ],
+  });
+  await operator.getByTestId('sync-now').click();
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
+  await operator.getByTestId('tab-playlists').click();
+  await operator.getByTestId('playlist-Reading').click();
+  await operator.getByTestId('playlist-present').click();
+  const projector = await findProjector(application);
+  await expect(projector.locator('#caption')).toHaveText(
+    'John 3:16–17 · World English Bible (Public Domain)',
+  );
+  await expect(projector.locator('#slide')).toContainText('17 For God didn’t');
+  await operator.getByTestId('live-stop').click();
+  await operator.getByTestId('tab-bible').click();
 });
 
 test('goes to a typed reference and selects its verses', async () => {

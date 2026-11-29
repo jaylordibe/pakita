@@ -9,6 +9,7 @@ export default tseslint.config(
   {
     ignores: [
       'out/**',
+      'out-e2e/**',
       'release/**',
       'test-results/**',
       'playwright-report/**',

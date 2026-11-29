@@ -11,12 +11,7 @@ import type {
   SyncStatus,
 } from '../../../shared/ipc-contract';
 import { readReference } from '../../../shared/bible-reference';
-import {
-  DEFAULT_VERSES_PER_SLIDE,
-  formatReference,
-  VERSES_PER_SLIDE_CHOICES,
-  type VersesPerSlide,
-} from '../../../shared/slides';
+import { formatReference } from '../../../shared/slides';
 import { messageOf } from '../errors';
 import AddToPlaylist from './AddToPlaylist.vue';
 import AppIcon from './AppIcon.vue';
@@ -29,9 +24,12 @@ const books = ref<BibleBook[]>([]);
 const bookCode = ref<string | null>(null);
 const chapter = ref(1);
 const verses = ref<BibleVerse[]>([]);
-/** The selected verses: from `start` to `end` in this chapter. */
-const start = ref<number | null>(null);
-const end = ref<number | null>(null);
+/**
+ * The selected verses of this chapter, by number (gaps allowed), and the one
+ * a Shift-selection grows from.
+ */
+const chosen = ref(new Set<number>());
+const anchor = ref<number | null>(null);
 const search = ref('');
 const results = ref<BibleSearchHit[]>([]);
 const errorMessage = ref<string | null>(null);
@@ -49,24 +47,10 @@ const liveVerses = computed(() => {
     verse.translationId === translationId.value &&
     verse.bookCode === bookCode.value &&
     verse.chapter === chapter.value
-    ? { first: verse.verse, last: verse.lastVerse }
+    ? new Set(verse.verses)
     : null;
 });
-const isLiveVerse = (number: number) =>
-  !!liveVerses.value &&
-  liveVerses.value.first <= number &&
-  number <= liveVerses.value.last;
-
-/** Verses on each slide, as last chosen on this laptop. */
-const versesPerSlide = ref<VersesPerSlide>(DEFAULT_VERSES_PER_SLIDE);
-let isVersesPerSlideLoaded = false;
-void window.pakita.app.getVersesPerSlide().then((size) => {
-  versesPerSlide.value = size;
-  isVersesPerSlideLoaded = true;
-});
-watch(versesPerSlide, (size) => {
-  if (isVersesPerSlideLoaded) void window.pakita.app.setVersesPerSlide(size);
-});
+const isLiveVerse = (number: number) => !!liveVerses.value?.has(number);
 
 const book = computed(
   () =>
@@ -89,21 +73,22 @@ const referencePreview = computed(() => {
       : `:${startVerse}${endVerse === undefined ? '' : `–${endVerse}`}`;
   return `${found.name} ${number}${verses}`;
 });
-const selection = computed(() => {
-  if (start.value === null) return [];
-  const last = end.value ?? start.value;
-  const [low, high] = [
-    Math.min(start.value, last),
-    Math.max(start.value, last),
-  ];
-  return verses.value.filter(
-    (verse) => verse.verse >= low && verse.verse <= high,
-  );
-});
+const selection = computed(() =>
+  verses.value.filter((verse) => chosen.value.has(verse.verse)),
+);
+/** The selection has no gaps: a reading a playlist can hold. */
+const isContinuous = computed(() =>
+  selection.value.every(
+    (verse, index) =>
+      index === 0 || verse.verse === selection.value[index - 1]!.verse + 1,
+  ),
+);
 const passageEntry = computed(() => {
   const first = selection.value[0];
   const last = selection.value.at(-1);
   if (!translationId.value || !bookCode.value || !first || !last) return null;
+  // A playlist holds a reading from one verse to another, never with gaps.
+  if (!isContinuous.value) return null;
   return {
     kind: 'passage' as const,
     bibleTranslationId: translationId.value,
@@ -157,14 +142,68 @@ async function loadChapter(): Promise<void> {
       : [];
 }
 
-function chooseVerse(verse: number, isExtending: boolean): void {
-  if (isExtending && start.value !== null) {
-    end.value = verse;
-  } else {
-    start.value = verse;
-    end.value = null;
+/**
+ * Selects as a list does: `only` that verse; `range` every verse from the
+ * anchor to it; `toggle` adds or removes it (⌘ or Ctrl).
+ */
+function chooseVerse(verse: number, how: 'only' | 'range' | 'toggle'): void {
+  if (how === 'range' && anchor.value !== null) {
+    const [low, high] = [
+      Math.min(anchor.value, verse),
+      Math.max(anchor.value, verse),
+    ];
+    chosen.value = new Set(
+      verses.value
+        .map((candidate) => candidate.verse)
+        .filter((number) => number >= low && number <= high),
+    );
+    return;
   }
+  if (how === 'toggle') {
+    const next = new Set(chosen.value);
+    if (next.has(verse)) next.delete(verse);
+    else next.add(verse);
+    chosen.value = next;
+    anchor.value = verse;
+    return;
+  }
+  chosen.value = new Set([verse]);
+  anchor.value = verse;
 }
+
+function clickVerse(verse: number, event: MouseEvent): void {
+  const how = event.shiftKey
+    ? 'range'
+    : event.metaKey || event.ctrlKey
+      ? 'toggle'
+      : 'only';
+  chooseVerse(verse, how);
+}
+
+/**
+ * ↑ and ↓ move to the verse above or below; with Shift they grow or shrink
+ * the selection from where it started.
+ */
+async function stepVerse(
+  from: number,
+  offset: -1 | 1,
+  event: KeyboardEvent,
+): Promise<void> {
+  const numbers = verses.value.map((verse) => verse.verse);
+  const target = numbers[numbers.indexOf(from) + offset];
+  if (target === undefined) return;
+  event.preventDefault();
+  chooseVerse(target, event.shiftKey ? 'range' : 'only');
+  await nextTick();
+  const button = document.querySelector<HTMLElement>(
+    `[data-testid="bible-verse-${target}"]`,
+  );
+  button?.focus();
+  button?.scrollIntoView({ block: 'nearest' });
+}
+
+/** The key that adds a verse to the selection: ⌘ on a Mac, else Ctrl. */
+const ADD_KEY = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl';
 
 /** Commits a typed chapter number; anything outside the book puts back the current one. */
 function setChapter(event: Event): void {
@@ -193,8 +232,8 @@ async function goToReference(): Promise<void> {
   } = reading.reference;
   referenceProblem.value = null;
   // A new reference replaces the selection, even in the chapter already open.
-  start.value = null;
-  end.value = null;
+  chosen.value = new Set();
+  anchor.value = null;
   bookCode.value = found.code;
   chapter.value = number;
   await loadChapter();
@@ -207,8 +246,8 @@ async function goToReference(): Promise<void> {
     referenceProblem.value = `${found.name} ${number} has ${last} verses.`;
     return;
   }
-  chooseVerse(startVerse, false);
-  if (endVerse !== undefined) chooseVerse(endVerse, true);
+  chooseVerse(startVerse, 'only');
+  if (endVerse !== undefined) chooseVerse(endVerse, 'range');
   referenceText.value = '';
   await nextTick();
   document
@@ -220,26 +259,27 @@ async function openResult(result: BibleSearchHit): Promise<void> {
   bookCode.value = result.bookCode;
   chapter.value = result.chapter;
   await loadChapter();
-  chooseVerse(result.verse, false);
+  chooseVerse(result.verse, 'only');
 }
 
 /** Double-click: that verse alone, live at once. */
 async function goLiveWith(verse: number): Promise<void> {
-  chooseVerse(verse, false);
+  chooseVerse(verse, 'only');
   await goLive();
 }
 
 async function goLive(): Promise<void> {
-  const first = selection.value[0];
-  const last = selection.value.at(-1);
-  if (!translationId.value || !bookCode.value || !first || !last) return;
+  if (!translationId.value || !bookCode.value || selection.value.length === 0) {
+    return;
+  }
   errorMessage.value = null;
   try {
+    // The selected verses together on one slide; the chapter reads on.
     await window.pakita.live.startPassage({
       translationId: translationId.value,
       bookCode: bookCode.value,
-      start: { chapter: first.chapter, verse: first.verse },
-      end: { chapter: last.chapter, verse: last.verse },
+      chapter: chapter.value,
+      verses: selection.value.map((verse) => verse.verse),
     });
   } catch (error) {
     errorMessage.value = messageOf(error);
@@ -253,8 +293,8 @@ watch(translationId, async () => {
   search.value = '';
 });
 watch([bookCode, chapter], async () => {
-  start.value = null;
-  end.value = null;
+  chosen.value = new Set();
+  anchor.value = null;
   await loadChapter();
 });
 watch(search, async (term) => {
@@ -270,12 +310,12 @@ watch(bookCode, () => {
 });
 
 // Follows the projector: as Next and Previous move through the reading, the
-// verse on screen stays in view here.
+// verses on screen stay in view here.
 watch(liveVerses, async (verses) => {
-  if (verses === null) return;
+  if (verses === null || verses.size === 0) return;
   await nextTick();
   document
-    .querySelector(`[data-testid="bible-verse-${verses.first}"]`)
+    .querySelector(`[data-testid="bible-verse-${Math.min(...verses)}"]`)
     ?.scrollIntoView({ block: 'nearest' });
 });
 
@@ -413,37 +453,21 @@ onUnmounted(() => {
               {{ selectionLabel ?? `${book?.name ?? ''} ${chapter}` }}
             </h2>
             <p>
-              Click a verse; shift-click to select a range; double-click to put
-              a verse live.
+              Click a verse; Shift-click or Shift ↑↓ for a range;
+              {{ ADD_KEY }}-click to add or leave out one. Enter or Go live
+              shows them together; double-click shows one.
             </p>
           </div>
           <!-- The passage's actions stay together, wrapping as one. -->
           <div class="passage-actions">
-            <AddToPlaylist :entry="passageEntry" />
-            <!-- How many verses each slide holds; the text shrinks to fit. -->
-            <div
-              v-tooltip="'Verses on each slide: their text shrinks to fit'"
-              class="segmented size-sm per-slide"
-              role="radiogroup"
-              aria-label="Verses per slide"
-            >
-              <span class="per-slide-label" aria-hidden="true">Per slide</span>
-              <label
-                v-for="size in VERSES_PER_SLIDE_CHOICES"
-                :key="size"
-                :class="{ chosen: versesPerSlide === size }"
-              >
-                <input
-                  v-model="versesPerSlide"
-                  type="radio"
-                  name="verses-per-slide"
-                  :value="size"
-                  :aria-label="`${size} ${size === 1 ? 'verse' : 'verses'} per slide`"
-                  :data-testid="`verses-per-slide-${size}`"
-                />
-                {{ size }}
-              </label>
-            </div>
+            <AddToPlaylist
+              v-tooltip="
+                selection.length > 0 && !isContinuous
+                  ? 'A playlist takes verses without gaps'
+                  : ''
+              "
+              :entry="passageEntry"
+            />
             <button
               class="go-live"
               data-testid="bible-go-live"
@@ -467,8 +491,11 @@ onUnmounted(() => {
               :aria-pressed="selection.includes(verse)"
               :aria-current="isLiveVerse(verse.verse) ? 'true' : undefined"
               :data-testid="`bible-verse-${verse.verse}`"
-              @click="chooseVerse(verse.verse, $event.shiftKey)"
+              @click="clickVerse(verse.verse, $event)"
               @dblclick="goLiveWith(verse.verse)"
+              @keydown.enter.prevent="goLive"
+              @keydown.up="stepVerse(verse.verse, -1, $event)"
+              @keydown.down="stepVerse(verse.verse, 1, $event)"
             >
               <sup>{{ verse.verse }}</sup>
               <span>{{ verse.text }}</span>
@@ -501,18 +528,6 @@ onUnmounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-/* "Per slide", then the counts: one control, read as a phrase. */
-.per-slide {
-  align-items: center;
-}
-
-.per-slide-label {
-  padding: 0 0.45rem 0 0.35rem;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  cursor: default;
 }
 
 .reference {

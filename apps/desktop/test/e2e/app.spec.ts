@@ -9,10 +9,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
-// Runs the BUILT app (out/), the same main, preload and renderer bundles a
-// package contains, against a throwaway profile.
+import { BUILT_APP } from './support/launch';
+
+// Runs the BUILT app (`BUILT_APP`), the same main, preload and renderer
+// bundles a package contains, against a throwaway profile.
 
 let application: ElectronApplication;
 let operatorPage: Page;
@@ -21,7 +23,7 @@ let userDataDirectory: string;
 test.beforeAll(async () => {
   userDataDirectory = mkdtempSync(join(tmpdir(), 'pakita-e2e-'));
   application = await electron.launch({
-    args: [resolve(__dirname, '../../out/main/index.js')],
+    args: [BUILT_APP],
     env: {
       ...process.env,
       PAKITA_TEST_USER_DATA_DIRECTORY: userDataDirectory,

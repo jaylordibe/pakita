@@ -31,8 +31,6 @@ const pakita: PakitaApi = {
     readClipboard: () => invoke(IpcChannel.appReadClipboard),
     getLinesPerSlide: () => invoke(IpcChannel.appGetLinesPerSlide),
     setLinesPerSlide: (size) => invoke(IpcChannel.appSetLinesPerSlide, size),
-    getVersesPerSlide: () => invoke(IpcChannel.appGetVersesPerSlide),
-    setVersesPerSlide: (size) => invoke(IpcChannel.appSetVersesPerSlide, size),
     onUpdateAvailable: (listener) =>
       subscribe(IpcEvent.updateAvailable, listener),
   },

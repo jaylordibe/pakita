@@ -69,7 +69,8 @@ import {
   buildPassageSlides,
   buildSongSlides,
   formatReference,
-  type VersesPerSlide,
+  groupAroundChosen,
+  type PassageVerse,
 } from '../shared/slides';
 import {
   BLACK_BACKGROUND,
@@ -319,14 +320,6 @@ export class AppController {
 
   setLinesPerSlide(size: LinesPerSlide): void {
     this.settings.update({ linesPerSlide: size });
-  }
-
-  getVersesPerSlide(): VersesPerSlide {
-    return this.settings.get().versesPerSlide;
-  }
-
-  setVersesPerSlide(size: VersesPerSlide): void {
-    this.settings.update({ versesPerSlide: size });
   }
 
   async openUpdate(): Promise<void> {
@@ -1478,47 +1471,40 @@ export class AppController {
   }
 
   /**
-   * Presents a passage from the laptop's copy of a translation. A range is
-   * presented as chosen. A single verse is presented with its whole chapter,
-   * opened at that verse, so Next and Previous carry on through the reading.
+   * Presents verses chosen in a chapter, from the laptop's copy of a
+   * translation: together on one slide, the rest of the chapter around them
+   * in steps of as many verses, so Next and Previous read on
+   * (`groupAroundChosen`).
    */
   async startPassage(passage: PassageRequest): Promise<LiveState> {
-    const isSingleVerse =
-      passage.start.chapter === passage.end.chapter &&
-      passage.start.verse === passage.end.verse;
-    const chapter = passage.start.chapter;
-    const loaded = await this.loadPassage(
-      isSingleVerse
-        ? {
-            ...passage,
-            start: { chapter, verse: 1 },
-            end: { chapter, verse: Number.MAX_SAFE_INTEGER },
-          }
-        : passage,
+    const loaded = await this.loadVerses({
+      translationId: passage.translationId,
+      bookCode: passage.bookCode,
+      start: { chapter: passage.chapter, verse: 1 },
+      end: { chapter: passage.chapter, verse: Number.MAX_SAFE_INTEGER },
+    });
+    const { groups, chosenAt } = groupAroundChosen(
+      loaded?.verses ?? [],
+      new Set(passage.verses),
     );
-    if (!loaded) {
+    const chosen = groups[chosenAt] ?? [];
+    if (
+      !loaded ||
+      !chosen.some((verse) => passage.verses.includes(verse.verse))
+    ) {
       throw new Error('That passage is not on this laptop.');
     }
     const styles = await this.resolveStyles();
     this.live.start(
       { kind: 'passage' },
-      `${loaded.reference} (${loaded.translationCode})`,
-      this.withSlideLooks(loaded.slides, styles),
+      `${formatReference(loaded.book.name, chosen)} (${loaded.translation.code})`,
+      this.withSlideLooks(
+        buildPassageSlides(loaded.translation, loaded.book, groups),
+        styles,
+      ),
       styles.bible,
     );
-    if (isSingleVerse) {
-      this.live.goTo(
-        Math.max(
-          0,
-          loaded.slides.findIndex(
-            (slide) =>
-              slide.verse !== undefined &&
-              slide.verse.verse <= passage.start.verse &&
-              passage.start.verse <= slide.verse.lastVerse,
-          ),
-        ),
-      );
-    }
+    this.live.goTo(chosenAt);
     this.projector.open();
     return this.broadcastLiveState();
   }
@@ -1866,35 +1852,54 @@ export class AppController {
     return isHeld ? { kind: media.kind, url: this.mediaUrlOf(media) } : null;
   }
 
-  private async loadPassage(
-    passage: PassageRequest,
-  ): Promise<LoadedPassage | null> {
+  /** A range of verses from the laptop's copy, with its translation and book. */
+  private async loadVerses(range: {
+    readonly translationId: string;
+    readonly bookCode: string;
+    readonly start: { readonly chapter: number; readonly verse: number };
+    readonly end: { readonly chapter: number; readonly verse: number };
+  }) {
     if (!this.database) return null;
     const translation = (await this.database.listBibleTranslations()).find(
-      (candidate) => candidate.id === passage.translationId,
+      (candidate) => candidate.id === range.translationId,
     );
     const book = translation
       ? (await this.database.listBibleBooks(translation.id)).find(
-          (candidate) => candidate.code === passage.bookCode,
+          (candidate) => candidate.code === range.bookCode,
         )
       : undefined;
     if (!translation || !book) return null;
     const verses = await this.database.getBiblePassage(
       translation.id,
       book.code,
-      passage.start,
-      passage.end,
+      range.start,
+      range.end,
     );
-    if (verses.length === 0) return null;
+    return verses.length === 0 ? null : { translation, book, verses };
+  }
+
+  /**
+   * A playlist's reading: its whole range on one slide (a slide a chapter),
+   * as it showed when its verses were chosen and presented together.
+   */
+  private async loadPassage(
+    range: Parameters<AppController['loadVerses']>[0],
+  ): Promise<LoadedPassage | null> {
+    const loaded = await this.loadVerses(range);
+    if (!loaded) return null;
+    const byChapter = new Map<number, PassageVerse[]>();
+    for (const verse of loaded.verses) {
+      byChapter.set(verse.chapter, [
+        ...(byChapter.get(verse.chapter) ?? []),
+        verse,
+      ]);
+    }
     return {
-      reference: formatReference(book.name, verses),
-      translationCode: translation.code,
-      slides: buildPassageSlides(
-        translation,
-        book,
-        verses,
-        this.settings.get().versesPerSlide,
-      ),
+      reference: formatReference(loaded.book.name, loaded.verses),
+      translationCode: loaded.translation.code,
+      slides: buildPassageSlides(loaded.translation, loaded.book, [
+        ...byChapter.values(),
+      ]),
     };
   }
 

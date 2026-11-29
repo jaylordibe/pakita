@@ -75,10 +75,8 @@ export interface SlideVerse {
   readonly translationId: string;
   readonly bookCode: string;
   readonly chapter: number;
-  /** The first verse on the slide. */
-  readonly verse: number;
-  /** The last verse on the slide, in the same chapter (`verse` when one). */
-  readonly lastVerse: number;
+  /** The verses on the slide, in order (one chapter; gaps possible). */
+  readonly verses: readonly number[];
 }
 
 /**
@@ -141,7 +139,10 @@ export interface PassageVerse {
   readonly text: string;
 }
 
-/** "John 3:16", "John 3:16–18" or "John 3:16–4:2". */
+/**
+ * "John 3:16", "John 3:16–18", "John 3:16–4:2", or with gaps in one chapter
+ * "John 3:16–18, 20".
+ */
 export function formatReference(
   bookName: string,
   verses: readonly PassageVerse[],
@@ -149,63 +150,92 @@ export function formatReference(
   const first = verses[0];
   const last = verses.at(-1);
   if (!first || !last) return bookName;
-  const start = `${bookName} ${first.chapter}:${first.verse}`;
-  if (first === last) return start;
-  return first.chapter === last.chapter
-    ? `${start}–${last.verse}`
-    : `${start}–${last.chapter}:${last.verse}`;
+  if (first.chapter !== last.chapter) {
+    return `${bookName} ${first.chapter}:${first.verse}–${last.chapter}:${last.verse}`;
+  }
+  // Runs of consecutive verses: 16–18, 20.
+  const runs: Array<[number, number]> = [];
+  for (const { verse } of verses) {
+    const run = runs.at(-1);
+    if (run && verse === run[1] + 1) run[1] = verse;
+    else runs.push([verse, verse]);
+  }
+  const numbers = runs
+    .map(([low, high]) => (low === high ? `${low}` : `${low}–${high}`))
+    .join(', ');
+  return `${bookName} ${first.chapter}:${numbers}`;
 }
 
-/** How many verses a passage's slide may hold, as the operator chooses. */
-export const VERSES_PER_SLIDE_CHOICES = [1, 2, 3, 4] as const;
-export type VersesPerSlide = (typeof VERSES_PER_SLIDE_CHOICES)[number];
-export const DEFAULT_VERSES_PER_SLIDE: VersesPerSlide = 1;
-
 /**
- * A passage's slides: `versesPerSlide` verses each (a chapter always starts a
- * slide), each verse numbered inline, each slide captioned with its reference
- * and the translation's attribution (which its licence may require on
- * screen). However many verses a slide holds, its text shrinks to fit the
+ * A passage's slides, one per group of verses (each group within one
+ * chapter), each verse numbered inline, each slide captioned with its
+ * reference and the translation's attribution (which its licence may require
+ * on screen). However many verses a slide holds, its text shrinks to fit the
  * Bible style's box, as every slide's does.
  */
 export function buildPassageSlides(
   translation: { readonly id: string; readonly attribution: string },
   book: { readonly code: string; readonly name: string },
-  verses: readonly PassageVerse[],
-  versesPerSlide: VersesPerSlide = DEFAULT_VERSES_PER_SLIDE,
+  groups: ReadonlyArray<readonly PassageVerse[]>,
 ): Slide[] {
-  const groups: PassageVerse[][] = [];
-  for (const verse of verses) {
-    const group = groups.at(-1);
-    if (
-      group &&
-      group.length < versesPerSlide &&
-      group[0]!.chapter === verse.chapter
-    ) {
-      group.push(verse);
-    } else {
-      groups.push([verse]);
-    }
-  }
-  return groups.map((group, position) => {
-    const first = group[0]!;
+  return groups.flatMap((group, position) => {
+    const first = group[0];
+    if (!first) return [];
     const reference = formatReference(book.name, group);
     // A passage is one section: its first slide.
-    return {
-      isSectionStart: position === 0,
-      isItemStart: position === 0,
-      sectionLabel: reference,
-      text: group.map((verse) => `${verse.verse} ${verse.text}`).join(' '),
-      caption: `${reference} · ${translation.attribution}`,
-      verse: {
-        translationId: translation.id,
-        bookCode: book.code,
-        chapter: first.chapter,
-        verse: first.verse,
-        lastVerse: group.at(-1)!.verse,
+    return [
+      {
+        isSectionStart: position === 0,
+        isItemStart: position === 0,
+        sectionLabel: reference,
+        text: group.map((verse) => `${verse.verse} ${verse.text}`).join(' '),
+        caption: `${reference} · ${translation.attribution}`,
+        verse: {
+          translationId: translation.id,
+          bookCode: book.code,
+          chapter: first.chapter,
+          verses: group.map((verse) => verse.verse),
+        },
       },
-    };
+    ];
   });
+}
+
+/** One verse a slide: a reading in a playlist. */
+export const oneVerseEach = (
+  verses: readonly PassageVerse[],
+): PassageVerse[][] => verses.map((verse) => [verse]);
+
+/**
+ * A chapter as read from verses chosen in it: the chosen verses together on
+ * one slide, and the rest of the chapter in steps of as many verses — before
+ * them counting back from them, after them counting on — so Previous and Next
+ * read on in the same rhythm. Verses left out between chosen ones are not
+ * shown. `chosenAt` is the slide of the chosen verses.
+ */
+export function groupAroundChosen(
+  chapter: readonly PassageVerse[],
+  chosen: ReadonlySet<number>,
+): { groups: PassageVerse[][]; chosenAt: number } {
+  const picked = chapter.filter((verse) => chosen.has(verse.verse));
+  const first = picked[0];
+  const last = picked.at(-1);
+  if (!first || !last) return { groups: oneVerseEach(chapter), chosenAt: 0 };
+  const size = picked.length;
+  const before = chapter.filter((verse) => verse.verse < first.verse);
+  const after = chapter.filter((verse) => verse.verse > last.verse);
+  const groupsBefore: PassageVerse[][] = [];
+  for (let end = before.length; end > 0; end -= size) {
+    groupsBefore.unshift(before.slice(Math.max(0, end - size), end));
+  }
+  const groupsAfter: PassageVerse[][] = [];
+  for (let start = 0; start < after.length; start += size) {
+    groupsAfter.push(after.slice(start, start + size));
+  }
+  return {
+    groups: [...groupsBefore, picked, ...groupsAfter],
+    chosenAt: groupsBefore.length,
+  };
 }
 
 /** The most sections the number keys reach: 1–9, then 0 for the 10th. */

@@ -298,7 +298,7 @@ Laid out as a slide editor's normal view: the song's slides in a column down the
 
 ### Bible
 
-The side column picks the translation, goes to a typed reference, picks a book and chapter, and searches; with no translation on this laptop it is empty and the page says why. The chapter reads as numbered verses: click one, shift-click a range, double-click to put one live (with its chapter, so Next and Previous read on). Beside Go live, **Per slide** (1–4, remembered on this laptop, like Lines per slide for pasted lyrics) sets how many verses each slide holds — numbered inline, captioned with their range, their text shrinking to fit the Bible style's box. While live, every verse on the slide on screen is marked.
+The side column picks the translation, goes to a typed reference, picks a book and chapter, and searches; with no translation on this laptop it is empty and the page says why. The chapter reads as numbered verses, selected as any list is: click one, Shift-click or Shift ↑↓ for a range, ⌘-click (Ctrl-click) to add or leave out one. **Enter or Go live shows the selected verses together on one slide**, numbered inline and captioned with their reference ("John 3:16–18, 20"), their text shrinking to fit the Bible style's box; double-click shows one verse alone. Next and Previous read on through the chapter in steps of as many verses. **Add to playlist** keeps the selection as a reading (without gaps), and a playlist shows a reading the same way: its verses together. While live, every verse on the slide on screen is marked.
 
 ### Styles
 

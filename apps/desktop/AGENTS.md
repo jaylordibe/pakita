@@ -16,7 +16,7 @@ root).
 | Type check | `pnpm typecheck` | Main + preload, renderer (`vue-tsc`), and the e2e tests |
 | Lint / format check | `pnpm lint` | Evidence is `lint`, never `lint:fix`; Prettier runs inside it |
 | Unit tests | `pnpm test` | Pure code only (vitest) |
-| App tests | `pnpm test:e2e` | Builds, then drives the real app with Playwright against a real API (see below) |
+| App tests | `pnpm test:e2e` | Builds into `out-e2e/` (never `out/`, which a running `pnpm dev` loads from), then drives the real app with Playwright against a real API (see below) |
 | API types | `pnpm generate:api` | Regenerates `src/shared/api/openapi.ts`, `enums.ts` and `constraints.ts` from `apps/api/openapi.json`; CI fails when stale |
 | Package (unpacked) | `pnpm package:dir` | Proves packaging; publishes nothing, never signs |
 | Packaged smoke test | `pnpm smoke:package` | Launches the package from `package:dir` and waits for its database |

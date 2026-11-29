@@ -5,7 +5,7 @@
 
 import type { components } from './api/openapi';
 import type { LinesPerSlide } from './lyrics-import';
-import type { Slide, SlideStyle, Song, VersesPerSlide } from './slides';
+import type { Slide, SlideStyle, Song } from './slides';
 import type { BackgroundLook, ThemeLook } from './theme-look';
 
 export type { Slide, Song };
@@ -26,8 +26,6 @@ export const IpcChannel = {
   appReadClipboard: 'app:read-clipboard',
   appGetLinesPerSlide: 'app:get-lines-per-slide',
   appSetLinesPerSlide: 'app:set-lines-per-slide',
-  appGetVersesPerSlide: 'app:get-verses-per-slide',
-  appSetVersesPerSlide: 'app:set-verses-per-slide',
   databaseGetHealth: 'database:get-health',
   serverConnect: 'server:connect',
   accountSignIn: 'account:sign-in',
@@ -364,12 +362,16 @@ export interface VersePosition {
   readonly verse: number;
 }
 
-/** A passage within one book, from `start` to `end` inclusive. */
+/**
+ * Verses chosen in one chapter, to present together on one slide (the rest of
+ * the chapter follows in steps of as many verses).
+ */
 export interface PassageRequest {
   readonly translationId: string;
   readonly bookCode: string;
-  readonly start: VersePosition;
-  readonly end: VersePosition;
+  readonly chapter: number;
+  /** The chosen verse numbers; gaps allowed. */
+  readonly verses: readonly number[];
 }
 
 /** What an administrator states about a translation they import. */
@@ -633,9 +635,6 @@ export interface PakitaApi {
     /** Lines per slide for pasted lyrics, as last chosen on this laptop. */
     getLinesPerSlide(): Promise<LinesPerSlide>;
     setLinesPerSlide(size: LinesPerSlide): Promise<void>;
-    /** Verses on each Bible slide, as last chosen on this laptop. */
-    getVersesPerSlide(): Promise<VersesPerSlide>;
-    setVersesPerSlide(size: VersesPerSlide): Promise<void>;
     onUpdateAvailable(listener: (update: AvailableUpdate) => void): () => void;
   };
   readonly database: {

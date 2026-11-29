@@ -5,12 +5,18 @@ import {
 } from '@playwright/test';
 import { resolve } from 'node:path';
 
-/** Launches the BUILT app (out/) against the given profile folder. */
+/**
+ * The app as `pnpm test:e2e` builds it: into its own folder, never `out/`,
+ * which a running `pnpm dev` loads from.
+ */
+export const BUILT_APP = resolve(__dirname, '../../../out-e2e/main/index.js');
+
+/** Launches the BUILT app (`BUILT_APP`) against the given profile folder. */
 export async function launchApp(
   userDataDirectory: string,
 ): Promise<{ application: ElectronApplication; operator: Page }> {
   const application = await electron.launch({
-    args: [resolve(__dirname, '../../../out/main/index.js')],
+    args: [BUILT_APP],
     env: {
       ...process.env,
       PAKITA_TEST_USER_DATA_DIRECTORY: userDataDirectory,

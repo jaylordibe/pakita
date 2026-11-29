@@ -4,6 +4,7 @@ import {
   buildPassageSlides,
   buildSongSlides,
   formatReference,
+  groupAroundChosen,
   shortcutKeysAround,
   sectionStartsAround,
   type Song,
@@ -145,31 +146,13 @@ describe('buildSongSlides', () => {
   });
 });
 
-describe('formatReference', () => {
-  const verse = (chapter: number, number: number) => ({
-    chapter,
-    verse: number,
-    text: 'x',
-  });
-
-  it('names one verse, a range in a chapter, and a range across chapters', () => {
-    expect(formatReference('John', [verse(3, 16)])).toBe('John 3:16');
-    expect(formatReference('John', [verse(3, 16), verse(3, 18)])).toBe(
-      'John 3:16–18',
-    );
-    expect(formatReference('John', [verse(3, 36), verse(4, 2)])).toBe(
-      'John 3:36–4:2',
-    );
-  });
-});
-
 describe('buildPassageSlides', () => {
-  it('makes one numbered, captioned slide per verse', () => {
+  it('makes one numbered, captioned slide per group of verses', () => {
     expect(
       buildPassageSlides(
         { id: 't1', attribution: 'WEB (public domain)' },
         { code: 'JHN', name: 'John' },
-        [{ chapter: 3, verse: 16, text: 'For God so loved the world,' }],
+        [[{ chapter: 3, verse: 16, text: 'For God so loved the world,' }]],
       ),
     ).toEqual([
       {
@@ -180,8 +163,7 @@ describe('buildPassageSlides', () => {
           translationId: 't1',
           bookCode: 'JHN',
           chapter: 3,
-          verse: 16,
-          lastVerse: 16,
+          verses: [16],
         },
         isSectionStart: true,
         isItemStart: true,
@@ -189,60 +171,89 @@ describe('buildPassageSlides', () => {
     ]);
   });
 
-  it('makes the passage one section, starting at its first verse', () => {
+  it('puts a group’s verses together, numbered inline, the passage one section', () => {
     const slides = buildPassageSlides(
       { id: 't1', attribution: 'WEB' },
-      { code: 'JHN', name: 'John' },
+      { code: 'PSA', name: 'Psalms' },
       [
-        { chapter: 3, verse: 16, text: 'For God' },
-        { chapter: 3, verse: 17, text: 'For God sent' },
+        [
+          { chapter: 23, verse: 1, text: 'The Lord' },
+          { chapter: 23, verse: 2, text: 'He makes' },
+          { chapter: 23, verse: 4, text: 'Even though' },
+        ],
+        [{ chapter: 23, verse: 5, text: 'You prepare' }],
       ],
     );
     expect(
-      slides.map((slide) => [slide.isSectionStart, slide.isItemStart]),
+      slides.map((slide) => [
+        slide.text,
+        slide.caption,
+        slide.verse?.verses,
+        slide.isSectionStart,
+      ]),
     ).toEqual([
-      [true, true],
-      [false, false],
+      [
+        '1 The Lord 2 He makes 4 Even though',
+        'Psalms 23:1–2, 4 · WEB',
+        [1, 2, 4],
+        true,
+      ],
+      ['5 You prepare', 'Psalms 23:5 · WEB', [5], false],
     ]);
   });
+});
 
-  it('puts several verses on a slide, numbered inline, a chapter starting a slide', () => {
-    const slides = buildPassageSlides(
-      { id: 't1', attribution: 'WEB' },
-      { code: 'JHN', name: 'John' },
-      [
-        { chapter: 3, verse: 34, text: 'For he' },
-        { chapter: 3, verse: 35, text: 'The Father' },
-        { chapter: 3, verse: 36, text: 'One who' },
-        { chapter: 4, verse: 1, text: 'Therefore' },
-        { chapter: 4, verse: 2, text: 'although' },
-      ],
-      2,
+describe('groupAroundChosen', () => {
+  const chapter = [1, 2, 3, 4, 5, 6, 7, 8].map((verse) => ({
+    chapter: 23,
+    verse,
+    text: `v${verse}`,
+  }));
+  const numbers = (groups: ReadonlyArray<ReadonlyArray<{ verse: number }>>) =>
+    groups.map((group) => group.map((verse) => verse.verse));
+
+  it('puts the chosen verses on one slide, the rest in steps of as many', () => {
+    const { groups, chosenAt } = groupAroundChosen(chapter, new Set([5, 6, 7]));
+    // Counting back from the chosen verses: what is left over comes first.
+    expect(numbers(groups)).toEqual([[1], [2, 3, 4], [5, 6, 7], [8]]);
+    expect(chosenAt).toBe(2);
+  });
+
+  it('reads one verse at a time from one chosen verse', () => {
+    const { groups, chosenAt } = groupAroundChosen(chapter, new Set([3]));
+    expect(numbers(groups)).toEqual([[1], [2], [3], [4], [5], [6], [7], [8]]);
+    expect(chosenAt).toBe(2);
+  });
+
+  it('leaves out the verses skipped between chosen ones', () => {
+    const { groups, chosenAt } = groupAroundChosen(chapter, new Set([1, 3]));
+    expect(numbers(groups)).toEqual([[1, 3], [4, 5], [6, 7], [8]]);
+    expect(chosenAt).toBe(0);
+  });
+});
+
+describe('formatReference', () => {
+  const verse = (chapter: number, number: number) => ({
+    chapter,
+    verse: number,
+    text: '',
+  });
+  it('names a verse, a range, a range across chapters and gaps', () => {
+    expect(formatReference('John', [verse(3, 16)])).toBe('John 3:16');
+    expect(
+      formatReference('John', [verse(3, 16), verse(3, 17), verse(3, 18)]),
+    ).toBe('John 3:16–18');
+    expect(formatReference('John', [verse(3, 36), verse(4, 1)])).toBe(
+      'John 3:36–4:1',
     );
     expect(
-      slides.map((slide) => [slide.text, slide.caption, slide.verse]),
-    ).toEqual([
-      [
-        '34 For he 35 The Father',
-        'John 3:34–35 · WEB',
-        expect.objectContaining({ chapter: 3, verse: 34, lastVerse: 35 }),
-      ],
-      [
-        '36 One who',
-        'John 3:36 · WEB',
-        expect.objectContaining({ chapter: 3, verse: 36, lastVerse: 36 }),
-      ],
-      [
-        '1 Therefore 2 although',
-        'John 4:1–2 · WEB',
-        expect.objectContaining({ chapter: 4, verse: 1, lastVerse: 2 }),
-      ],
-    ]);
-    expect(slides.map((slide) => slide.isSectionStart)).toEqual([
-      true,
-      false,
-      false,
-    ]);
+      formatReference('John', [
+        verse(3, 16),
+        verse(3, 17),
+        verse(3, 18),
+        verse(3, 20),
+      ]),
+    ).toBe('John 3:16–18, 20');
   });
 });
 

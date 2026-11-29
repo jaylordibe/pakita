@@ -22,7 +22,7 @@ import {
   MAX_PASTE_LENGTH,
 } from '../shared/lyrics-import';
 import { slideStyleSchema, textBoxSchema } from './api/api-schemas';
-import { SHORTCUT_KEY, VERSES_PER_SLIDE_CHOICES } from '../shared/slides';
+import { SHORTCUT_KEY } from '../shared/slides';
 import { AppController } from './app-controller';
 import { showDevelopmentDockIcon, windowIcon } from './app-icon';
 import { bibleTranslationInputSchema } from './bible/bible-translation-input';
@@ -173,9 +173,7 @@ const songInputSchema = z
 
 const bookCode = z.enum(bibleBookCodeValues);
 const chapterNumber = z.number().int().min(1).max(200);
-const versePosition = z
-  .object({ chapter: chapterNumber, verse: z.number().int().min(1).max(200) })
-  .strict();
+const verseNumber = z.number().int().min(1).max(200);
 
 const hexColour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const defaultStyleInputSchema = z
@@ -290,14 +288,6 @@ async function start(): Promise<void> {
     IpcChannel.appSetLinesPerSlide,
     z.union(LINES_PER_SLIDE_CHOICES.map((size) => z.literal(size))),
     (size) => controller.setLinesPerSlide(size),
-  );
-  handle(IpcChannel.appGetVersesPerSlide, noPayload, () =>
-    controller.getVersesPerSlide(),
-  );
-  handle(
-    IpcChannel.appSetVersesPerSlide,
-    z.union(VERSES_PER_SLIDE_CHOICES.map((size) => z.literal(size))),
-    (size) => controller.setVersesPerSlide(size),
   );
   // Read only when the operator asks, to paste a song's lyrics: the text,
   // and the HTML that keeps a web page's stanza breaks.
@@ -655,8 +645,8 @@ async function start(): Promise<void> {
       .object({
         translationId: uuid,
         bookCode,
-        start: versePosition,
-        end: versePosition,
+        chapter: chapterNumber,
+        verses: z.array(verseNumber).min(1).max(200),
       })
       .strict(),
     (passage) => controller.startPassage(passage),
