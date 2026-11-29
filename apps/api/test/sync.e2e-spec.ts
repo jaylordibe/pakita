@@ -201,7 +201,7 @@ describe('Public desktop endpoints (e2e)', () => {
     expect(response.body).toEqual({
       product: 'pakita',
       serverVersion: expect.stringMatching(/^\d+\.\d+\.\d+/),
-      apiLevel: 12,
+      apiLevel: 13,
       minimumDesktopVersion: expect.any(String),
     });
   });

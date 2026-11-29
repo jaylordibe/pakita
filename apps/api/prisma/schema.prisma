@@ -674,6 +674,10 @@ model SongSection {
   /// entry, is the song's theme. A theme deleted since stays named and
   /// laptops fall back. JSON, as a Postgres list cannot hold the nulls.
   slideThemeIds Json     @default("[]") @map("slide_theme_ids")
+  /// Each slide's own text box and alignment, by slide position: an array of
+  /// `{ textBox, textAlign }` objects or nulls; null, or no entry, follows the
+  /// slide's theme. JSON, like `slideThemeIds`.
+  slideLayouts  Json     @default("[]") @map("slide_layouts")
   position      Int
 
   song  Song                  @relation(fields: [songId], references: [id], onDelete: Cascade)

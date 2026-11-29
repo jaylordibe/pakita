@@ -392,4 +392,109 @@ describe('Backgrounds and slide themes (e2e)', () => {
       expect(copy.sections[0]?.slideThemeIds).toEqual([]);
     });
   });
+  describe('slide layouts', () => {
+    const LOWER_THIRD = {
+      textBox: {
+        left: 5,
+        top: 70,
+        width: 90,
+        height: 25,
+        verticalAlign: 'bottom',
+      },
+      textAlign: 'left',
+    };
+    interface LayoutSongBody {
+      id: string;
+      sections: Array<{ id: string; slideLayouts: unknown[] }>;
+    }
+    const song = (slideLayouts?: unknown[], key = 'v1') => ({
+      title: 'Evening',
+      sections: [
+        {
+          key,
+          kind: 'verse',
+          label: 'Verse 1',
+          lyrics: 'One\n\nTwo\n\nThree',
+          ...(slideLayouts && { slideLayouts }),
+        },
+      ],
+    });
+
+    it('sets a slide its own text box and alignment, by position', async () => {
+      const saved = (
+        await as(owner)
+          .post(url('songs'), song([null, LOWER_THIRD, null]))
+          .expect(201)
+      ).body as LayoutSongBody;
+      expect(saved.sections[0]?.slideLayouts).toEqual([null, LOWER_THIRD]);
+
+      const plain = (await as(owner).post(url('songs'), song()).expect(201))
+        .body as LayoutSongBody;
+      expect(plain.sections[0]?.slideLayouts).toEqual([]);
+    });
+
+    it('refuses a layout a theme’s text box would not allow', async () => {
+      const box = LOWER_THIRD.textBox;
+      for (const layout of [
+        { ...LOWER_THIRD, textBox: { ...box, left: 95 } },
+        { ...LOWER_THIRD, textBox: { ...box, left: 50, width: 60 } },
+        { ...LOWER_THIRD, textBox: { ...box, verticalAlign: 'sideways' } },
+        { ...LOWER_THIRD, textAlign: 'justify' },
+        { ...LOWER_THIRD, textColor: '#ff0000' },
+        { textAlign: 'left' },
+        'lower third',
+      ]) {
+        const response = await as(owner)
+          .post(url('songs'), song([layout]))
+          .expect(400);
+        expect((response.body as ErrorBody).errorCode).toBe(
+          'VALIDATION_FAILED',
+        );
+      }
+    });
+
+    it('keeps the layouts when an update leaves them out, and clears them on request', async () => {
+      const saved = (
+        await as(owner)
+          .post(url('songs'), song([LOWER_THIRD]))
+          .expect(201)
+      ).body as LayoutSongBody;
+      const sectionId = saved.sections[0]!.id;
+      // A client that does not know the field sends the section without it.
+      const kept = (
+        await as(owner)
+          .patch(url(`songs/${saved.id}`), song(undefined, sectionId))
+          .expect(200)
+      ).body as LayoutSongBody;
+      expect(kept.sections[0]?.slideLayouts).toEqual([LOWER_THIRD]);
+
+      const cleared = (
+        await as(owner)
+          .patch(url(`songs/${saved.id}`), song([], kept.sections[0]!.id))
+          .expect(200)
+      ).body as LayoutSongBody;
+      expect(cleared.sections[0]?.slideLayouts).toEqual([]);
+    });
+
+    it('takes the layouts along when a song is copied to another church', async () => {
+      const second = await createWorkspaceWithOwner(
+        app,
+        owner.id,
+        'third-branch',
+      );
+      const saved = (
+        await as(owner)
+          .post(url('songs'), song([LOWER_THIRD]))
+          .expect(201)
+      ).body as LayoutSongBody;
+      const copy = (
+        await as(owner)
+          .post(url(`songs/${saved.id}/copy`), {
+            targetWorkspaceId: second.id,
+          })
+          .expect(201)
+      ).body as LayoutSongBody;
+      expect(copy.sections[0]?.slideLayouts).toEqual([LOWER_THIRD]);
+    });
+  });
 });

@@ -1,4 +1,8 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiExtraModels,
+  ApiPropertyOptional,
+  getSchemaPath,
+} from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -15,6 +19,7 @@ import {
 } from 'class-validator';
 import { IsUuidOrNullArray } from '../../../common/decorators/is-uuid-or-null-array.decorator';
 import { SongSectionKind } from '../../../common/enums/song-section-kind.enum';
+import { IsSlideLayoutOrNullArray, SlideLayoutDto } from './slide-layout.dto';
 
 export const MAX_SONG_SECTIONS = 100;
 export const MAX_SONG_ARRANGEMENTS = 20;
@@ -31,6 +36,7 @@ const trim = ({ value }: { value: unknown }): unknown =>
 const normaliseLyrics = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : value;
 
+@ApiExtraModels(SlideLayoutDto)
 export class SongSectionInputDto {
   /**
    * A client-chosen name for this section, unique within the request, that
@@ -73,6 +79,27 @@ export class SongSectionInputDto {
   @ArrayMaxSize(MAX_SLIDE_THEMES)
   @IsUuidOrNullArray()
   slideThemeIds?: Array<string | null>;
+
+  /**
+   * Each slide's own text box and alignment, by slide position, or null to
+   * follow its theme. Entries past the last slide are ignored. Omitted on an
+   * update: the section whose id is this section's `key` keeps the layouts
+   * it has (so a client that does not know this field never erases them);
+   * an empty array clears them.
+   */
+  @ApiPropertyOptional({
+    type: 'array',
+    items: { nullable: true, allOf: [{ $ref: getSchemaPath(SlideLayoutDto) }] },
+    maxItems: MAX_SLIDE_THEMES,
+  })
+  // Plain objects: implicit conversion would otherwise turn each layout
+  // into an array (the property is one); the decorator below checks every
+  // entry itself.
+  @Type(() => Object)
+  @IsOptional()
+  @ArrayMaxSize(MAX_SLIDE_THEMES)
+  @IsSlideLayoutOrNullArray()
+  slideLayouts?: Array<SlideLayoutDto | null>;
 }
 
 export class SongArrangementInputDto {

@@ -38,7 +38,9 @@ import { resolve } from 'node:path';
 //    sync feed); a theme names `defaultBackgroundId` (its `background`,
 //    `backgroundColor` and `backgroundMediaId` are computed from it, read
 //    only, for older desktops); `slideThemeIds` on song sections.
-export const API_LEVEL = 12;
+// 13: `slideLayouts` on song sections (each slide's own text box and
+//    alignment). Omitted on an update, a section keeps the layouts it has.
+export const API_LEVEL = 13;
 export const MINIMUM_DESKTOP_VERSION = '0.0.0';
 
 // This package's version, read once from its package.json: three levels up

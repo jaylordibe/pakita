@@ -17,6 +17,7 @@ import {
   SongArrangementInputDto,
   SongSectionInputDto,
 } from './dto/song-content.dto';
+import type { SlideLayoutDto } from './dto/slide-layout.dto';
 import { SongListQueryDto } from './dto/song-list-query.dto';
 import type { SongWithContent } from './dto/song-response.dto';
 import { UpdateSongDto } from './dto/update-song.dto';
@@ -67,7 +68,7 @@ export class SongsService {
           updatedBy: actorId,
         },
       });
-      await writeContent(transaction, song.id, dto.sections, arrangements);
+      await writeContent(transaction, song.id, dto.sections, arrangements, []);
       return song.id;
     });
     return this.loadById(workspaceId, songId);
@@ -180,7 +181,13 @@ export class SongsService {
         // the two are only ever consistent when written together.
         await transaction.songArrangement.deleteMany({ where: { songId } });
         await transaction.songSection.deleteMany({ where: { songId } });
-        await writeContent(transaction, songId, dto.sections, arrangements);
+        await writeContent(
+          transaction,
+          songId,
+          dto.sections,
+          arrangements,
+          existing.sections,
+        );
       }
     });
     return this.loadById(workspaceId, songId);
@@ -224,6 +231,9 @@ export class SongsService {
         kind: section.kind as SongSectionKind,
         label: section.label,
         lyrics: section.lyrics,
+        // A layout belongs to the slide, not the church: it goes along.
+        // Themes are this church's own, so slide themes do not.
+        slideLayouts: storedSlideLayouts(section),
       }));
     const arrangements = [...source.arrangements]
       .sort((first, second) => first.position - second.position)
@@ -422,12 +432,20 @@ export function resolveArrangements(
   return arrangements.map((arrangement) => ({ ...arrangement }));
 }
 
+/**
+ * Writes a song's sections and arrangements. `heldSections` are the ones
+ * being replaced: a section that omits `slideLayouts` keeps the layouts of
+ * the held section whose id is its key, so a client that does not know the
+ * field never erases them.
+ */
 async function writeContent(
   transaction: Prisma.TransactionClient,
   songId: string,
   sections: readonly SongSectionInputDto[],
   arrangements: readonly ResolvedArrangement[],
+  heldSections: readonly SongSection[],
 ): Promise<void> {
+  const heldById = new Map(heldSections.map((held) => [held.id, held]));
   const sectionIdByKey = new Map(
     sections.map((section) => [section.key, randomUUID()]),
   );
@@ -439,6 +457,11 @@ async function writeContent(
       label: section.label,
       lyrics: section.lyrics,
       slideThemeIds: withoutTrailingGaps(section.slideThemeIds ?? []),
+      slideLayouts: (section.slideLayouts === undefined
+        ? storedSlideLayouts(heldById.get(section.key))
+        : withoutTrailingGaps(
+            section.slideLayouts.map(slideLayoutOrNull),
+          )) as unknown as Prisma.InputJsonValue,
       position,
     })),
   });
@@ -473,11 +496,38 @@ function buildSearchFilter(search: string | undefined): Prisma.SongWhereInput {
   };
 }
 
-/** A slide-theme list without the nulls after its last theme. */
-function withoutTrailingGaps(
-  themeIds: ReadonlyArray<string | null>,
-): Array<string | null> {
-  const kept = [...themeIds];
+/** A by-slide list without the nulls after its last entry. */
+function withoutTrailingGaps<T>(
+  entries: ReadonlyArray<T | null>,
+): Array<T | null> {
+  const kept = [...entries];
   while (kept.length > 0 && kept.at(-1) === null) kept.pop();
   return kept;
+}
+
+/** A validated layout, stored with exactly its own fields. */
+function slideLayoutOrNull(
+  layout: SlideLayoutDto | null,
+): SlideLayoutDto | null {
+  if (layout === null) return null;
+  const { textBox, textAlign } = layout;
+  return {
+    textBox: {
+      left: textBox.left,
+      top: textBox.top,
+      width: textBox.width,
+      height: textBox.height,
+      verticalAlign: textBox.verticalAlign,
+    },
+    textAlign,
+  };
+}
+
+/** A stored section's layouts; none for a section that is not there. */
+function storedSlideLayouts(
+  section: SongSection | undefined,
+): Array<SlideLayoutDto | null> {
+  return section && Array.isArray(section.slideLayouts)
+    ? (section.slideLayouts as unknown as Array<SlideLayoutDto | null>)
+    : [];
 }

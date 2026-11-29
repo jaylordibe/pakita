@@ -1,4 +1,9 @@
-import { ApiHideProperty, ApiProperty } from '@nestjs/swagger';
+import {
+  ApiExtraModels,
+  ApiHideProperty,
+  ApiProperty,
+  getSchemaPath,
+} from '@nestjs/swagger';
 import { Exclude } from 'class-transformer';
 import type {
   Song,
@@ -7,12 +12,14 @@ import type {
   SongSection,
 } from '@prisma/client';
 import { SongSectionKind } from '../../../common/enums/song-section-kind.enum';
+import { SlideLayoutDto } from './slide-layout.dto';
 
 export type SongWithContent = Song & {
   sections: SongSection[];
   arrangements: Array<SongArrangement & { items: SongArrangementItem[] }>;
 };
 
+@ApiExtraModels(SlideLayoutDto)
 export class SongSectionResponseDto {
   id!: string;
   kind!: SongSectionKind;
@@ -28,6 +35,15 @@ export class SongSectionResponseDto {
     items: { type: 'string', format: 'uuid', nullable: true },
   })
   slideThemeIds!: Array<string | null>;
+  /**
+   * Each slide's own text box and alignment, by slide position; null, or no
+   * entry: the slide follows its theme's.
+   */
+  @ApiProperty({
+    type: 'array',
+    items: { nullable: true, allOf: [{ $ref: getSchemaPath(SlideLayoutDto) }] },
+  })
+  slideLayouts!: Array<SlideLayoutDto | null>;
   position!: number;
 
   constructor(row: SongSection) {
@@ -37,6 +53,9 @@ export class SongSectionResponseDto {
     this.lyrics = row.lyrics;
     this.slideThemeIds = Array.isArray(row.slideThemeIds)
       ? (row.slideThemeIds as Array<string | null>)
+      : [];
+    this.slideLayouts = Array.isArray(row.slideLayouts)
+      ? (row.slideLayouts as unknown as Array<SlideLayoutDto | null>)
       : [];
     this.position = row.position;
   }
