@@ -354,7 +354,7 @@ onMounted(() => void churchList.reload());
             }}
           </button>
           <p v-if="isDeleteArmed" class="muted">
-            Its people lose its songs, services and themes on every laptop.
+            Its people lose its songs, services and styles on every laptop.
             Press again to delete, or choose another church to keep it.
           </p>
         </div>

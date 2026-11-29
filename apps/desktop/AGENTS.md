@@ -137,16 +137,16 @@ test/fixtures/ shared test data (a tiny USFM translation)
   copied from the local database once, when it starts
   (`LiveSession`), and held in main-process memory; synchronisation writes
   only the database, so it can never change what is on screen. The operator
-  sees new content by starting the song again. The theme (and each slide's
-  own theme) is resolved at the same moment and held with the slides. The
-  background is a layer of its own: the theme's default background, until the
-  operator chooses another. The only changes while live are the operator's
-  own (a theme chosen in the live column or a background in its tiles,
-  read from the laptop's copy, kept until Stop and saved nowhere). A playlist
+  sees new content by starting the song again. Each slide's look (its
+  kind's default style, Songs or Bible, with its own style over it) and its
+  background are resolved at the same moment and held with the slides. The
+  background is a layer of its own: the slide's while it is on screen, until
+  the operator chooses another in the live tiles (read from the laptop's
+  copy, kept until Stop and saved nowhere), the only change made while live. A playlist
   is presented as one deck of every entry the laptop holds
   (`playlist-deck.ts`), and each entry shows whether it is ready before the
   service.
-- **A theme or background never loads anything remote.** Fonts are bundled
+- **A style or background never loads anything remote.** Fonts are bundled
   (`src/renderer/src/fonts.css`), colours and gradients are drawn in CSS, and
   images and videos come from the laptop's own copy (`src/shared/theme-look.ts`,
   the one definition the projector and the previews share). A new font must carry a licence compatible with AGPLv3

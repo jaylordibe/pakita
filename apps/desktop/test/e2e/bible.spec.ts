@@ -141,6 +141,19 @@ test('says when the short name is already published, before and after submitting
 });
 
 test("arrives on a church's laptop with the next synchronisation", async () => {
+  // The church draws Bible passages in their own style.
+  await api.request(
+    'PUT',
+    `/api/workspaces/${api.workspace.id}/default-styles/bible`,
+    {
+      textColor: '#ffeecc',
+      font: 'condensed',
+      textScale: 90,
+      textAlign: 'left',
+      textBox: { left: 5, top: 5, width: 90, height: 90, verticalAlign: 'top' },
+      backgroundId: null,
+    },
+  );
   await operator.getByTestId('account-menu').click();
   await operator.getByTestId('sign-out').click();
   await signIn(api.owner.identifier, api.owner.password);
@@ -172,6 +185,12 @@ test('finds a passage and presents it with its reference', async () => {
   );
   await expect(projector.locator('#caption')).toHaveText(
     'John 3:16 · World English Bible (Public Domain)',
+  );
+  // Drawn with the church's Bible style.
+  await expect(projector.locator('#stage')).toHaveCSS('font-family', /Oswald/);
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'color',
+    'rgb(255, 238, 204)',
   );
   await operator.keyboard.press('ArrowRight');
   await expect(projector.locator('#caption')).toHaveText(

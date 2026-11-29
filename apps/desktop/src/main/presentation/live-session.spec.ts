@@ -27,7 +27,7 @@ const slides = [
 describe('LiveSession', () => {
   it('starts on the first slide, not blacked out', () => {
     const session = new LiveSession();
-    session.start(SOURCE, 'Song', slides, look, 'theme-1', BLACK);
+    session.start(SOURCE, 'Song', slides, look, BLACK);
     expect(session.snapshot('showing')).toMatchObject({
       isLive: true,
       source: SOURCE,
@@ -42,7 +42,7 @@ describe('LiveSession', () => {
 
   it('clamps navigation at both ends', () => {
     const session = new LiveSession();
-    session.start(SOURCE, 'Song', slides, look, 'theme-1', BLACK);
+    session.start(SOURCE, 'Song', slides, look, BLACK);
     session.previous();
     expect(session.snapshot('showing').index).toBe(0);
     session.next();
@@ -58,7 +58,7 @@ describe('LiveSession', () => {
   it('keeps its own copy of the deck', () => {
     const session = new LiveSession();
     const mutableSlides = slides.map((slide) => ({ ...slide }));
-    session.start(SOURCE, 'Song', mutableSlides, look, 'theme-1', BLACK);
+    session.start(SOURCE, 'Song', mutableSlides, look, BLACK);
     mutableSlides[0]!.text = 'Changed after start';
     mutableSlides.push(slide('X', 'Added', true));
 
@@ -73,7 +73,7 @@ describe('LiveSession', () => {
     session.toggleBlackout();
     expect(session.snapshot('off').isBlackout).toBe(false);
 
-    session.start(SOURCE, 'Song', slides, look, 'theme-1', BLACK);
+    session.start(SOURCE, 'Song', slides, look, BLACK);
     session.toggleBlackout();
     expect(session.snapshot('showing').isBlackout).toBe(true);
     session.stop();
@@ -86,8 +86,6 @@ describe('LiveSession', () => {
       isBlackout: false,
       isTextHidden: false,
       look: DEFAULT_THEME_LOOK,
-      themeId: null,
-      isThemeChosenLive: false,
       background: BLACK_BACKGROUND,
       backgroundId: null,
       projector: 'off',
@@ -99,10 +97,9 @@ describe('LiveSession', () => {
     session.toggleTextHidden();
     expect(session.snapshot('off').isTextHidden).toBe(false);
 
-    session.start(SOURCE, 'Song', slides, look, 'theme-1', BLACK);
+    session.start(SOURCE, 'Song', slides, look, BLACK);
     session.toggleTextHidden();
     session.toggleBlackout();
-    session.changeLook(look, 'theme-2');
     expect(session.snapshot('showing')).toMatchObject({
       isTextHidden: true,
       isBlackout: true,
@@ -114,13 +111,13 @@ describe('LiveSession', () => {
 
     session.toggleTextHidden();
     session.stop();
-    session.start(SOURCE, 'Song', slides, look, 'theme-1', BLACK);
+    session.start(SOURCE, 'Song', slides, look, BLACK);
     expect(session.snapshot('showing').isTextHidden).toBe(false);
   });
 
   it('shows the text again on another slide, not at either end', () => {
     const session = new LiveSession();
-    session.start(SOURCE, 'Song', slides, look, 'theme-1', BLACK);
+    session.start(SOURCE, 'Song', slides, look, BLACK);
     session.toggleTextHidden();
     session.previous();
     expect(session.snapshot('showing').isTextHidden).toBe(true);
@@ -139,32 +136,7 @@ describe('LiveSession', () => {
     expect(session.snapshot('showing').isTextHidden).toBe(false);
   });
 
-  it('changes the theme on the same slide, only while live, until stop', () => {
-    const session = new LiveSession();
-    const evening = { ...DEFAULT_THEME_LOOK, font: 'rounded' as const };
-    session.changeLook(evening, 'theme-2');
-    expect(session.snapshot('off').themeId).toBeNull();
-
-    session.start(SOURCE, 'Song', slides, look, 'theme-1', BLACK);
-    session.goTo(2);
-    session.toggleBlackout();
-    session.changeLook(evening, 'theme-2');
-    expect(session.snapshot('showing')).toMatchObject({
-      index: 2,
-      isBlackout: true,
-      look: evening,
-      themeId: 'theme-2',
-    });
-
-    session.stop();
-    session.start(SOURCE, 'Song', slides, look, 'theme-1', BLACK);
-    expect(session.snapshot('showing')).toMatchObject({
-      look,
-      themeId: 'theme-1',
-    });
-  });
-
-  it('shows the theme’s default background until one is chosen live', () => {
+  it('shows the default background until one is chosen live', () => {
     const session = new LiveSession();
     const dusk = {
       look: {
@@ -181,7 +153,7 @@ describe('LiveSession', () => {
     session.setBackground(navy);
     expect(session.snapshot('off').backgroundId).toBeNull();
 
-    session.start(SOURCE, 'Song', slides, look, 'theme-1', dusk);
+    session.start(SOURCE, 'Song', slides, look, dusk);
     expect(session.snapshot('showing')).toMatchObject({
       background: dusk.look,
       backgroundId: 'dusk',
@@ -197,7 +169,7 @@ describe('LiveSession', () => {
     });
     // It stays across slides, and across another song started live.
     session.next();
-    session.start(SOURCE, 'Next song', slides, look, 'theme-1', dusk);
+    session.start(SOURCE, 'Next song', slides, look, dusk);
     expect(session.snapshot('showing').backgroundId).toBe('navy');
 
     // Cleared to black, still chosen; Stop ends it.
@@ -207,33 +179,17 @@ describe('LiveSession', () => {
       backgroundId: null,
     });
     session.stop();
-    session.start(SOURCE, 'Song', slides, look, 'theme-1', dusk);
+    session.start(SOURCE, 'Song', slides, look, dusk);
     expect(session.snapshot('showing').backgroundId).toBe('dusk');
   });
 
-  it('draws slides with their own theme until a theme is chosen live', () => {
+  it('draws a slide with its own style over the look it carries', () => {
     const session = new LiveSession();
     const lowerThird = { ...DEFAULT_THEME_LOOK, font: 'condensed' as const };
-    const themed = slides.map((slide, index) =>
-      index === 1 ? { ...slide, themeId: 'lower', look: lowerThird } : slide,
-    );
-    session.start(SOURCE, 'Song', themed, look, 'theme-1', BLACK);
-    session.goTo(1);
-    const state = session.snapshot('showing');
-    expect(lookOfSlide(state, state.slides[1])).toEqual(lowerThird);
-    expect(lookOfSlide(state, state.slides[0])).toEqual(look);
-
-    const evening = { ...DEFAULT_THEME_LOOK, font: 'rounded' as const };
-    session.changeLook(evening, 'theme-2');
-    const chosen = session.snapshot('showing');
-    expect(chosen.isThemeChosenLive).toBe(true);
-    expect(lookOfSlide(chosen, chosen.slides[1])).toEqual(evening);
-  });
-
-  it('draws a slide with its own text box and alignment, over its theme, until a theme is chosen live', () => {
-    const session = new LiveSession();
-    const lowerThird = { ...DEFAULT_THEME_LOOK, font: 'condensed' as const };
-    const layout = {
+    const style = {
+      font: 'serif' as const,
+      textScale: 150,
+      textColor: '#ffcc00',
       textBox: {
         left: 5,
         top: 70,
@@ -243,32 +199,54 @@ describe('LiveSession', () => {
       },
       textAlign: 'left' as const,
     };
-    const laidOut = slides.map((slide, index) =>
+    const styled = slides.map((slide, index) =>
       index === 1
-        ? { ...slide, themeId: 'lower', look: lowerThird, layout }
+        ? { ...slide, look: lowerThird, style }
         : index === 2
-          ? { ...slide, layout }
+          ? { ...slide, style: { textColor: '#ffcc00' } }
           : slide,
     );
-    session.start(SOURCE, 'Song', laidOut, look, 'theme-1', BLACK);
+    session.start(SOURCE, 'Song', styled, look, BLACK);
     const state = session.snapshot('showing');
-    // Its own theme's font, its own box and alignment.
+    // The look it carries (its kind's default style), its own style over it.
     expect(lookOfSlide(state, state.slides[1])).toEqual({
       ...lowerThird,
-      textBox: layout.textBox,
-      textAlign: 'left',
+      ...style,
     });
-    // No theme of its own: the presentation's, with its own box.
+    // Carrying no look: the presentation's, with only what it sets.
     expect(lookOfSlide(state, state.slides[2])).toEqual({
       ...look,
-      textBox: layout.textBox,
-      textAlign: 'left',
+      textColor: '#ffcc00',
     });
     expect(lookOfSlide(state, state.slides[0])).toEqual(look);
+  });
 
-    const evening = { ...DEFAULT_THEME_LOOK, font: 'rounded' as const };
-    session.changeLook(evening, 'theme-2');
-    const chosen = session.snapshot('showing');
-    expect(lookOfSlide(chosen, chosen.slides[2])).toEqual(evening);
+  it('shows a slide’s own background while it is on screen, until one is chosen live', () => {
+    const session = new LiveSession();
+    const dusk = {
+      look: { ...BLACK_BACKGROUND, kind: 'gradient' as const },
+      backgroundId: 'dusk',
+    };
+    const navy = {
+      look: { ...BLACK_BACKGROUND, color: '#102030' },
+      backgroundId: 'navy',
+    };
+    const own = slides.map((slide, index) =>
+      index === 1 ? { ...slide, background: BLACK } : slide,
+    );
+    session.start(SOURCE, 'Song', own, look, dusk);
+    expect(session.snapshot('showing').backgroundId).toBe('dusk');
+    session.goTo(1);
+    expect(session.snapshot('showing')).toMatchObject({
+      background: BLACK_BACKGROUND,
+      backgroundId: null,
+    });
+    session.next();
+    expect(session.snapshot('showing').backgroundId).toBe('dusk');
+
+    // The operator's choice wins over the slide's own, until Stop.
+    session.setBackground(navy);
+    session.goTo(1);
+    expect(session.snapshot('showing').backgroundId).toBe('navy');
   });
 });

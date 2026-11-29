@@ -20,7 +20,7 @@ const parts = [
     kind: 'chorus' as const,
     label: 'Chorus',
     lyrics: 'Sing',
-    slideThemeIds: ['theme-1'],
+    slideStyles: [{ textColor: '#ffcc00' }],
     slideShortcutKeys: ['C'],
   },
 ];
@@ -39,7 +39,10 @@ describe('slidesInOrder', () => {
       'Sing',
       'Sing',
     ]);
-    expect(slides[2]).toMatchObject({ themeId: 'theme-1', shortcutKey: 'C' });
+    expect(slides[2]).toMatchObject({
+      style: { textColor: '#ffcc00' },
+      shortcutKey: 'C',
+    });
     expect(new Set(slides.map((slide) => slide.uid)).size).toBe(4);
     expect(isCopyOf(slides[2]!, slides[3]!)).toBe(true);
     expect(isCopyOf(slides[0]!, slides[1]!)).toBe(false);

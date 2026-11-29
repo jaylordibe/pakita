@@ -14,7 +14,6 @@ import type {
   SongSummary,
   SyncPage,
   SyncState,
-  ThemeSummary,
 } from './content-store';
 import {
   BibleBooksResult,
@@ -24,7 +23,6 @@ import {
   DatabaseHealthResult,
   MediaHashesResult,
   PlaylistSummaryResult,
-  ThemeSummaryResult,
   type DatabaseWorkerRequestInput,
   DatabaseWorkerResponse,
   SongSummaryResult,
@@ -93,7 +91,7 @@ export class DatabaseClient {
       epoch: page.epoch,
       nextCursor: page.nextCursor,
       songs: [...page.songs],
-      themes: [...page.themes],
+      defaultStyles: [...page.defaultStyles],
       backgrounds: [...page.backgrounds],
       media: [...page.media],
       playlists: [...page.playlists],
@@ -128,20 +126,9 @@ export class DatabaseClient {
     return this.request({ type: 'getSong', workspaceId, songId });
   }
 
-  async listThemes(workspaceId: string): Promise<ThemeSummary[]> {
-    return ThemeSummaryResult.parse(
-      await this.request({ type: 'listThemes', workspaceId }),
-    );
-  }
-
-  /** The theme as the server sent it (validate before use), or null. */
-  async getTheme(workspaceId: string, themeId: string): Promise<unknown> {
-    return this.request({ type: 'getTheme', workspaceId, themeId });
-  }
-
-  /** The default theme as the server sent it (validate before use), or null. */
-  async getDefaultTheme(workspaceId: string): Promise<unknown> {
-    return this.request({ type: 'getDefaultTheme', workspaceId });
+  /** A default style as the server sent it (validate before use), or null. */
+  async getDefaultStyle(workspaceId: string, kind: string): Promise<unknown> {
+    return this.request({ type: 'getDefaultStyle', workspaceId, kind });
   }
 
   /** The saved backgrounds as the server sent them (validate before use). */

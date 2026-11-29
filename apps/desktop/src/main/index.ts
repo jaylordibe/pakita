@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { apiConstraints } from '../shared/api/constraints';
 import {
   bibleBookCodeValues,
+  defaultStyleKindValues,
   themeBackgroundValues,
   themeFontValues,
   themeTextAlignValues,
@@ -20,7 +21,7 @@ import {
   MAX_PASTE_HTML_LENGTH,
   MAX_PASTE_LENGTH,
 } from '../shared/lyrics-import';
-import { slideLayoutSchema, textBoxSchema } from './api/api-schemas';
+import { slideStyleSchema, textBoxSchema } from './api/api-schemas';
 import { SHORTCUT_KEY } from '../shared/slides';
 import { AppController } from './app-controller';
 import { showDevelopmentDockIcon, windowIcon } from './app-icon';
@@ -133,19 +134,11 @@ const songInputSchema = z
             ]),
             label: z.string().min(1).max(60),
             lyrics: z.string().min(1).max(10_000),
-            // Each slide's theme by position; null: the song's theme.
-            slideThemeIds: z
-              .array(uuid.nullable())
+            // How each slide looks where it differs from the song style; null: as it.
+            slideStyles: z
+              .array(slideStyleSchema.nullable())
               .max(
-                apiConstraints.SongSectionInputDto.slideThemeIds.maxItems ??
-                  Infinity,
-              )
-              .optional(),
-            // Each slide's own text box and alignment; null: its theme's.
-            slideLayouts: z
-              .array(slideLayoutSchema.nullable())
-              .max(
-                apiConstraints.SongSectionInputDto.slideLayouts.maxItems ??
+                apiConstraints.SongSectionInputDto.slideStyles.maxItems ??
                   Infinity,
               )
               .optional(),
@@ -185,16 +178,14 @@ const versePosition = z
   .strict();
 
 const hexColour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
-const themeInputSchema = z
+const defaultStyleInputSchema = z
   .object({
-    name: z.string().trim().min(1).max(60),
     textColor: hexColour,
     font: z.enum(themeFontValues),
     textScale: z.number().int().min(50).max(200),
     textAlign: z.enum(themeTextAlignValues),
-    textBox: textBoxSchema.optional(),
-    defaultBackgroundId: uuid.nullable(),
-    isDefault: z.boolean(),
+    textBox: textBoxSchema,
+    backgroundId: uuid.nullable(),
   })
   .strict();
 const backgroundInputSchema = z
@@ -232,7 +223,6 @@ const playlistInputSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
     serviceDate: z.iso.date().nullable(),
-    themeId: uuid.nullable(),
     items: z.array(playlistItemInputSchema).max(100),
     expectedSyncVersion: z.number().int().positive().optional(),
   })
@@ -501,10 +491,18 @@ async function start(): Promise<void> {
   handle(IpcChannel.bibleListServerTranslations, noPayload, () =>
     controller.listServerBibleTranslations(),
   );
-  handle(IpcChannel.themesList, noPayload, () => controller.listThemes());
-  handle(IpcChannel.themesGet, uuid, (themeId) => controller.getTheme(themeId));
-  handle(IpcChannel.themesCreate, themeInputSchema, (input) =>
-    controller.createTheme(input),
+  handle(IpcChannel.defaultStylesGet, noPayload, () =>
+    controller.getDefaultStyles(),
+  );
+  handle(
+    IpcChannel.defaultStylesSave,
+    z
+      .object({
+        kind: z.enum(defaultStyleKindValues),
+        input: defaultStyleInputSchema,
+      })
+      .strict(),
+    ({ kind, input }) => controller.saveDefaultStyle(kind, input),
   );
   handle(IpcChannel.mediaList, noPayload, () => controller.listMedia());
   handle(IpcChannel.mediaPick, noPayload, () => controller.pickMedia());
@@ -602,14 +600,6 @@ async function start(): Promise<void> {
       .strict(),
     ({ sha256, webp }) => controller.saveMediaPoster(sha256, webp),
   );
-  handle(
-    IpcChannel.themesUpdate,
-    z.object({ themeId: uuid, input: themeInputSchema }).strict(),
-    ({ themeId, input }) => controller.updateTheme(themeId, input),
-  );
-  handle(IpcChannel.themesDelete, uuid, (themeId) =>
-    controller.deleteTheme(themeId),
-  );
   handle(IpcChannel.backgroundsList, noPayload, () =>
     controller.listBackgrounds(),
   );
@@ -689,9 +679,6 @@ async function start(): Promise<void> {
   );
   handle(IpcChannel.liveSetBackground, uuid.nullable(), (backgroundId) =>
     controller.setLiveBackground(backgroundId),
-  );
-  handle(IpcChannel.liveSetTheme, uuid, (themeId) =>
-    controller.setLiveTheme(themeId),
   );
   handle(IpcChannel.liveStop, noPayload, () => controller.stopLive());
   handle(

@@ -80,6 +80,7 @@ test('gives the renderer no Node.js or Electron access', async () => {
       'backgrounds',
       'bible',
       'database',
+      'defaultStyles',
       'displays',
       'invitations',
       'library',
@@ -90,7 +91,6 @@ test('gives the renderer no Node.js or Electron access', async () => {
       'server',
       'songs',
       'sync',
-      'themes',
       'workspaces',
     ],
   });

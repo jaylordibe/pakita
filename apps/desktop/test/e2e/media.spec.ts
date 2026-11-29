@@ -71,23 +71,18 @@ test.afterAll(async () => {
   }
 });
 
-/** A theme showing a saved background by default, made the church's default. */
-async function makeDefaultTheme(
+/** The church's song style, showing a saved background. */
+async function showUnderSongs(
   operator: Page,
-  name: string,
   background: string,
 ): Promise<void> {
-  await operator.getByTestId('tab-themes').click();
-  await operator.getByTestId('theme-new').click();
-  await operator.getByTestId('theme-name').fill(name);
-  await operator.getByTestId('theme-default').check();
+  await operator.getByTestId('tab-styles').click();
+  await operator.getByTestId('style-song').click();
   await operator
-    .getByTestId('theme-default-background')
+    .getByTestId('style-background')
     .selectOption({ label: background });
-  await operator.getByTestId('theme-save').click();
-  await expect(operator.getByTestId(`theme-${name}`)).toContainText(
-    '(default)',
-  );
+  await operator.getByTestId('style-save').click();
+  await expect(operator.getByTestId('style-saved')).toBeVisible();
 }
 
 test('uploads a video from one laptop and makes it the default background', async () => {
@@ -117,7 +112,7 @@ test('uploads a video from one laptop and makes it the default background', asyn
   await expect(operator.getByTestId('background-Moving')).toContainText(
     'Video',
   );
-  await makeDefaultTheme(operator, 'Moving', 'Moving');
+  await showUnderSongs(operator, 'Moving');
 
   const media = await api.request<{
     data: Array<{ id: string; sha256: string; contentType: string }>;
@@ -292,7 +287,7 @@ test('shows a still image as the background, uploaded through the API', async ()
   ).toBeVisible();
   await operator.getByTestId('background-save').click();
   await expect(operator.getByTestId('background-saved')).toBeVisible();
-  await makeDefaultTheme(operator, 'Still', 'Still');
+  await showUnderSongs(operator, 'Still');
   await operator.getByTestId('live-stop').click();
 
   // The other laptop is still presenting from the test above: it waits, and

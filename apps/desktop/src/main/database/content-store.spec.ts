@@ -30,14 +30,14 @@ describe('ContentStore', () => {
     nextCursor: number,
     songs: SyncPage['songs'],
     extras: Partial<
-      Pick<SyncPage, 'themes' | 'backgrounds' | 'media' | 'playlists'>
+      Pick<SyncPage, 'defaultStyles' | 'backgrounds' | 'media' | 'playlists'>
     > = {},
   ) =>
     store.applySyncPage(workspaceId, {
       epoch,
       nextCursor,
       songs,
-      themes: [],
+      defaultStyles: [],
       backgrounds: [],
       media: [],
       playlists: [],
@@ -173,16 +173,9 @@ describe('ContentStore', () => {
     expect(store.getSyncState('workspace')).toBeNull();
   });
 
-  const theme = (
-    id: string,
-    version: number,
-    name: string,
-    isDefault = false,
-  ) => ({
-    id,
+  const style = (kind: string, version: number, font: string) => ({
     syncVersion: version,
-    isDeleted: false,
-    theme: { id, name, isDefault, background: 'solid' },
+    defaultStyle: { workspaceId: 'workspace', kind, font },
   });
   const playlist = (
     id: string,
@@ -195,52 +188,56 @@ describe('ContentStore', () => {
     playlist: { id, name: `Service ${id}`, serviceDate, items: [] },
   });
 
-  it('keeps themes and playlists, finds the default theme, and lists services newest first', () => {
+  it('keeps each default style and playlists, and lists services newest first', () => {
     apply('workspace', 'epoch-1', 4, [], {
-      themes: [theme('t1', 1, 'Sunday', true), theme('t2', 2, 'Evening')],
+      defaultStyles: [style('song', 1, 'serif'), style('bible', 2, 'sans')],
       playlists: [
         playlist('p1', 3, '2026-11-08'),
         playlist('p2', 4, '2026-11-15'),
         playlist('p3', 5, null),
       ],
     });
-    expect(store.listThemes('workspace').map((row) => row.name)).toEqual([
-      'Evening',
-      'Sunday',
-    ]);
-    expect(store.getDefaultTheme('workspace')).toMatchObject({ id: 't1' });
+    expect(store.getDefaultStyle('workspace', 'song')).toMatchObject({
+      font: 'serif',
+    });
+    expect(store.getDefaultStyle('workspace', 'bible')).toMatchObject({
+      font: 'sans',
+    });
+    expect(store.getDefaultStyle('other', 'song')).toBeNull();
     expect(store.listPlaylists('workspace').map((row) => row.id)).toEqual([
       'p2',
       'p1',
       'p3',
     ]);
 
+    // A newer change replaces it; a page applied again changes nothing.
     apply('workspace', 'epoch-1', 6, [], {
-      themes: [{ id: 't1', syncVersion: 6, isDeleted: true, theme: null }],
+      defaultStyles: [style('song', 6, 'rounded')],
     });
-    expect(store.getDefaultTheme('workspace')).toBeNull();
-    expect(store.getTheme('workspace', 't1')).toBeNull();
+    apply('workspace', 'epoch-1', 6, [], {
+      defaultStyles: [style('song', 1, 'serif')],
+    });
+    expect(store.getDefaultStyle('workspace', 'song')).toMatchObject({
+      font: 'rounded',
+    });
   });
 
-  it('takes the later default while a default switch is half-synchronised', () => {
-    apply('workspace', 'epoch-1', 2, [], {
-      themes: [theme('old', 1, 'Old', true), theme('new', 2, 'New', true)],
-    });
-    expect(store.getDefaultTheme('workspace')).toMatchObject({ id: 'new' });
-  });
-
-  it('removes themes and playlists the new history lacks when a resync finishes', () => {
-    apply('workspace', 'old', 2, [], {
-      themes: [theme('kept', 1, 'Kept'), theme('gone', 2, 'Gone')],
+  it('forgets a default style and playlists the new history lacks when a resync finishes', () => {
+    apply('workspace', 'old', 3, [], {
+      defaultStyles: [style('song', 1, 'serif'), style('bible', 2, 'serif')],
       playlists: [playlist('gone-playlist', 3, null)],
     });
     store.beginResync('workspace', 'new');
-    apply('workspace', 'new', 1, [], { themes: [theme('kept', 1, 'Kept')] });
-    expect(store.listThemes('workspace')).toHaveLength(2);
+    apply('workspace', 'new', 1, [], {
+      defaultStyles: [style('song', 1, 'rounded')],
+    });
+    // The old copy stays presentable until the new history is complete.
+    expect(store.getDefaultStyle('workspace', 'bible')).not.toBeNull();
     store.finishResync('workspace');
-    expect(store.listThemes('workspace').map((row) => row.id)).toEqual([
-      'kept',
-    ]);
+    expect(store.getDefaultStyle('workspace', 'song')).toMatchObject({
+      font: 'rounded',
+    });
+    expect(store.getDefaultStyle('workspace', 'bible')).toBeNull();
     expect(store.listPlaylists('workspace')).toEqual([]);
   });
 

@@ -51,10 +51,11 @@ import {
   type Background,
   type BackgroundInput,
   type BackgroundItem,
+  type DefaultStyle,
+  type DefaultStyleInput,
+  type DefaultStyleKind,
+  type DefaultStyles,
   type Slide,
-  type Theme,
-  type ThemeInput,
-  type ThemeSummary,
   type ServerBibleTranslation,
   type ServerConnection,
   type Song,
@@ -65,6 +66,7 @@ import {
 } from '../shared/ipc-contract';
 import type { LinesPerSlide } from '../shared/lyrics-import';
 import {
+  BLACK_SLIDE_BACKGROUND,
   buildPassageSlides,
   buildSongSlides,
   formatReference,
@@ -72,6 +74,7 @@ import {
 import {
   BLACK_BACKGROUND,
   backgroundLookOf,
+  type ChosenBackground,
   DEFAULT_THEME_LOOK,
   type LocalMedia,
   lookOf,
@@ -100,7 +103,7 @@ import {
   songSchema,
   syncChangesSchema,
   backgroundSchema,
-  themeSchema,
+  defaultStyleSchema,
   userPageSchema,
   userPermissionsSchema,
   type userSchema,
@@ -137,10 +140,7 @@ import {
   uploadPickedVideo,
 } from './media/media-upload';
 import { putFile } from './media/put-file';
-import {
-  type ChosenBackground,
-  LiveSession,
-} from './presentation/live-session';
+import { LiveSession } from './presentation/live-session';
 import {
   buildDeck,
   type LoadedPassage,
@@ -975,33 +975,27 @@ export class AppController {
     await this.syncNow();
   }
 
-  // ── Themes and playlists (offline) and editing them (online) ─────────
+  // ── Default styles (offline) and editing them (online) ───────────────
 
-  async listThemes(): Promise<ThemeSummary[]> {
-    const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return [];
-    return this.database.listThemes(workspaceId);
+  /** Both default styles: as last synchronised, else the built-in look. */
+  async getDefaultStyles(): Promise<DefaultStyles> {
+    const [song, bible] = await Promise.all([
+      this.loadDefaultStyle('song'),
+      this.loadDefaultStyle('bible'),
+    ]);
+    return { song, bible };
   }
 
-  async getTheme(themeId: string): Promise<Theme | null> {
-    const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return null;
-    const parsed = themeSchema.safeParse(
-      await this.database.getTheme(workspaceId, themeId),
+  async saveDefaultStyle(
+    kind: DefaultStyleKind,
+    input: DefaultStyleInput,
+  ): Promise<DefaultStyle> {
+    return this.writeOnline(
+      'PUT',
+      `default-styles/${kind}`,
+      defaultStyleSchema,
+      input,
     );
-    return parsed.success ? parsed.data : null;
-  }
-
-  async createTheme(input: ThemeInput): Promise<Theme> {
-    return this.writeOnline('POST', 'themes', themeSchema, input);
-  }
-
-  async updateTheme(themeId: string, input: ThemeInput): Promise<Theme> {
-    return this.writeOnline('PATCH', `themes/${themeId}`, themeSchema, input);
-  }
-
-  async deleteTheme(themeId: string): Promise<void> {
-    await this.writeOnline('DELETE', `themes/${themeId}`);
   }
 
   // ── Saved backgrounds (offline) and editing them (online) ────────────
@@ -1150,7 +1144,7 @@ export class AppController {
     const listed = (await this.listMedia()).find(
       (item) => item.id === media.id,
     );
-    if (!listed) throw new Error('The video was added; synchronise to see it.');
+    if (!listed) throw new Error('The video was added; sync to see it.');
     return listed;
   }
 
@@ -1254,7 +1248,7 @@ export class AppController {
     const listed = (await this.listMedia()).find(
       (item) => item.id === media.id,
     );
-    if (!listed) throw new Error('The image was added; synchronise to see it.');
+    if (!listed) throw new Error('The image was added; sync to see it.');
     return listed;
   }
 
@@ -1368,7 +1362,6 @@ export class AppController {
       id: playlist.id,
       name: playlist.name,
       serviceDate: playlist.serviceDate,
-      themeId: playlist.themeId,
       syncVersion: playlist.syncVersion,
       entries: entries.map((entry) => ({
         kind: entry.kind,
@@ -1380,26 +1373,22 @@ export class AppController {
         slides: entry.slides,
         input: entry.input,
       })),
-      backgroundNote: await this.backgroundNoteFor(playlist.themeId),
+      backgroundNote: await this.backgroundNote(),
     };
   }
 
-  /** Why a service would show its theme's background without its file. */
-  private async backgroundNoteFor(
-    themeId: string | null,
-  ): Promise<string | null> {
-    const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return null;
-    for (const stored of [
-      themeId ? await this.database.getTheme(workspaceId, themeId) : null,
-      await this.database.getDefaultTheme(workspaceId),
-    ]) {
-      const parsed = themeSchema.safeParse(stored);
-      if (!parsed.success) continue;
-      const mediaId = (await this.loadBackgrounds()).find(
-        (background) => background.id === parsed.data.defaultBackgroundId,
+  /**
+   * Why a service would show a default style's background without its file:
+   * the first such style, songs before Bible.
+   */
+  private async backgroundNote(): Promise<string | null> {
+    const styles = await this.getDefaultStyles();
+    const backgrounds = await this.loadBackgrounds();
+    for (const style of [styles.song, styles.bible]) {
+      const mediaId = backgrounds.find(
+        (background) => background.id === style.backgroundId,
       )?.mediaId;
-      if (!mediaId || (await this.localMediaOf(mediaId))) return null;
+      if (!mediaId || (await this.localMediaOf(mediaId))) continue;
       const state = this.mediaSync
         ?.getStates()
         .find((candidate) => candidate.mediaId === mediaId);
@@ -1413,7 +1402,8 @@ export class AppController {
         'image'
           ? 'image'
           : 'video';
-      return `The theme’s background ${kind} is still downloading${percent}. Until it arrives, the background’s colour shows instead.`;
+      const owner = style.kind === 'song' ? 'songs’' : 'Bible’s';
+      return `The ${owner} background ${kind} is still downloading${percent}. Until it arrives, the background’s color shows instead.`;
     }
     return null;
   }
@@ -1498,14 +1488,13 @@ export class AppController {
     if (slides.length === 0) {
       throw new Error('That version of the song has no slides.');
     }
-    const theme = await this.resolveTheme(null);
+    const styles = await this.resolveStyles();
     this.live.start(
       { kind: 'song', songId: song.id, arrangementId: arrangement.id },
       song.title,
-      await this.withSlideLooks(slides),
-      theme.look,
-      theme.themeId,
-      await this.resolveBackground(theme.defaultBackgroundId),
+      await this.withSlideLooks(slides, styles),
+      styles.song.look,
+      styles.song.background,
     );
     // Straight to the chosen slide: the first is never shown on the way.
     this.live.goTo(slideIndex);
@@ -1535,14 +1524,13 @@ export class AppController {
     if (!loaded) {
       throw new Error('That passage is not on this laptop.');
     }
-    const theme = await this.resolveTheme(null);
+    const styles = await this.resolveStyles();
     this.live.start(
       { kind: 'passage' },
       `${loaded.reference} (${loaded.translationCode})`,
-      loaded.slides,
-      theme.look,
-      theme.themeId,
-      await this.resolveBackground(theme.defaultBackgroundId),
+      await this.withSlideLooks(loaded.slides, styles),
+      styles.bible.look,
+      styles.bible.background,
     );
     if (isSingleVerse) {
       this.live.goTo(
@@ -1562,7 +1550,7 @@ export class AppController {
    * Presents a whole playlist as one deck, from the entry chosen (at its
    * slide `slideIndex`). Every
    * entry the laptop holds is in the deck, fixed at this moment with the
-   * playlist's theme; an entry it lacks is left out.
+   * default styles; an entry it lacks is left out.
    */
   async startPlaylist(
     playlistId: string,
@@ -1581,14 +1569,13 @@ export class AppController {
         entries[entryIndex]?.note ?? 'That entry cannot be presented.',
       );
     }
-    const theme = await this.resolveTheme(playlist.themeId);
+    const styles = await this.resolveStyles();
     this.live.start(
       { kind: 'playlist', playlistId, entryStarts: deck.startIndexes },
       playlist.name,
-      await this.withSlideLooks(deck.slides),
-      theme.look,
-      theme.themeId,
-      await this.resolveBackground(theme.defaultBackgroundId),
+      await this.withSlideLooks(deck.slides, styles),
+      styles.song.look,
+      styles.song.background,
     );
     // Straight to the chosen slide of that entry, never past its end.
     this.live.goTo(
@@ -1620,28 +1607,6 @@ export class AppController {
 
   toggleTextHidden(): LiveState {
     this.live.toggleTextHidden();
-    return this.broadcastLiveState();
-  }
-
-  /**
-   * Draws what is live with another theme the operator chose, from the
-   * laptop's copy (never the network), at the same slide. It lasts until the
-   * presentation stops, and is saved nowhere.
-   */
-  async setLiveTheme(themeId: string): Promise<LiveState> {
-    if (!this.live.isLive) {
-      throw new Error('Nothing is being presented.');
-    }
-    const { workspaceId } = this.settings.get();
-    const parsed = themeSchema.safeParse(
-      this.database && workspaceId
-        ? await this.database.getTheme(workspaceId, themeId)
-        : null,
-    );
-    if (!parsed.success) {
-      throw new Error('That theme is no longer on this laptop.');
-    }
-    this.live.changeLook(lookOf(parsed.data), parsed.data.id);
     return this.broadcastLiveState();
   }
 
@@ -1804,7 +1769,7 @@ export class AppController {
    * shows the change as every other laptop will receive it.
    */
   private async writeOnline<Result>(
-    method: 'POST' | 'PATCH' | 'DELETE',
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     schema?: z.ZodType<Result>,
     body?: unknown,
@@ -1830,60 +1795,76 @@ export class AppController {
     return parsed.success ? parsed.data : null;
   }
 
-  /**
-   * A theme by id, else the workspace default, else white text: the look to
-   * draw with, the theme it came from (null for the built-in one), and its
-   * default background.
-   */
-  private async resolveTheme(themeId: string | null): Promise<{
-    look: ThemeLook;
-    themeId: string | null;
-    defaultBackgroundId: string | null;
-  }> {
+  /** A default style as last synchronised, else the built-in look. */
+  private async loadDefaultStyle(
+    kind: DefaultStyleKind,
+  ): Promise<DefaultStyle> {
     const { workspaceId } = this.settings.get();
-    const builtIn = {
-      look: DEFAULT_THEME_LOOK,
-      themeId: null,
-      defaultBackgroundId: null,
+    const parsed = defaultStyleSchema.safeParse(
+      this.database && workspaceId
+        ? await this.database.getDefaultStyle(workspaceId, kind)
+        : null,
+    );
+    if (parsed.success) return parsed.data;
+    return {
+      workspaceId: workspaceId ?? '',
+      kind,
+      ...DEFAULT_THEME_LOOK,
+      textBox: { ...DEFAULT_THEME_LOOK.textBox },
+      backgroundId: null,
+      syncVersion: 0,
     };
-    if (!this.database || !workspaceId) return builtIn;
-    for (const stored of [
-      themeId ? await this.database.getTheme(workspaceId, themeId) : null,
-      await this.database.getDefaultTheme(workspaceId),
-    ]) {
-      const parsed = themeSchema.safeParse(stored);
-      if (parsed.success) {
-        return {
-          look: lookOf(parsed.data),
-          themeId: parsed.data.id,
-          defaultBackgroundId: parsed.data.defaultBackgroundId,
-        };
-      }
-    }
-    return builtIn;
+  }
+
+  /** Each default style as the deck is drawn with it: its look, its background. */
+  private async resolveStyles(): Promise<
+    Record<DefaultStyleKind, { look: ThemeLook; background: ChosenBackground }>
+  > {
+    const styles = await this.getDefaultStyles();
+    const resolve = async (style: DefaultStyle) => ({
+      look: lookOf(style),
+      background: await this.resolveBackground(style.backgroundId),
+    });
+    return {
+      song: await resolve(styles.song),
+      bible: await resolve(styles.bible),
+    };
   }
 
   /**
-   * Each slide with its own theme's look, from the laptop's copy, so the
-   * deck carries it for the whole presentation. A theme the laptop no longer
-   * holds (deleted since) leaves the slide to the presentation's theme.
+   * Each slide with its look and background, from the laptop's copy, so the
+   * deck carries them for the whole presentation: its kind's default style
+   * (Bible for a verse, songs otherwise), and its own background over it. A
+   * background the laptop no longer holds is drawn black.
    */
-  private async withSlideLooks(slides: readonly Slide[]): Promise<Slide[]> {
-    const { workspaceId } = this.settings.get();
-    const looks = new Map<string, ThemeLook | null>();
-    for (const themeId of new Set(
-      slides.flatMap((slide) => (slide.themeId ? [slide.themeId] : [])),
+  private async withSlideLooks(
+    slides: readonly Slide[],
+    styles: Record<
+      DefaultStyleKind,
+      { look: ThemeLook; background: ChosenBackground }
+    >,
+  ): Promise<Slide[]> {
+    const backgrounds = new Map<string, ChosenBackground>();
+    for (const backgroundId of new Set(
+      slides.flatMap((slide) =>
+        slide.style?.backgroundId ? [slide.style.backgroundId] : [],
+      ),
     )) {
-      const parsed = themeSchema.safeParse(
-        this.database && workspaceId
-          ? await this.database.getTheme(workspaceId, themeId)
-          : null,
+      backgrounds.set(
+        backgroundId,
+        await this.resolveBackground(
+          backgroundId === BLACK_SLIDE_BACKGROUND ? null : backgroundId,
+        ),
       );
-      looks.set(themeId, parsed.success ? lookOf(parsed.data) : null);
     }
     return slides.map((slide) => {
-      const look = slide.themeId ? looks.get(slide.themeId) : null;
-      return look ? { ...slide, look } : slide;
+      const style = slide.verse ? styles.bible : styles.song;
+      const own = slide.style?.backgroundId;
+      return {
+        ...slide,
+        look: style.look,
+        background: (own && backgrounds.get(own)) || style.background,
+      };
     });
   }
 

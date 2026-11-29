@@ -6,11 +6,11 @@ import type {
   syncedMediaChangeSchema,
   syncedPlaylistChangeSchema,
   syncedSongChangeSchema,
-  syncedThemeChangeSchema,
+  syncedDefaultStyleChangeSchema,
 } from './worker-protocol';
 
 type SyncedSongChange = z.infer<typeof syncedSongChangeSchema>;
-type SyncedThemeChange = z.infer<typeof syncedThemeChangeSchema>;
+type SyncedDefaultStyleChange = z.infer<typeof syncedDefaultStyleChangeSchema>;
 type SyncedBackgroundChange = z.infer<typeof syncedBackgroundChangeSchema>;
 type SyncedMediaChange = z.infer<typeof syncedMediaChangeSchema>;
 type SyncedPlaylistChange = z.infer<typeof syncedPlaylistChangeSchema>;
@@ -19,7 +19,7 @@ export interface SyncPage {
   readonly epoch: string;
   readonly nextCursor: number;
   readonly songs: readonly SyncedSongChange[];
-  readonly themes: readonly SyncedThemeChange[];
+  readonly defaultStyles: readonly SyncedDefaultStyleChange[];
   readonly backgrounds: readonly SyncedBackgroundChange[];
   readonly media: readonly SyncedMediaChange[];
   readonly playlists: readonly SyncedPlaylistChange[];
@@ -39,20 +39,14 @@ export interface SongSummary {
   readonly isArchived: boolean;
 }
 
-export interface ThemeSummary {
-  readonly id: string;
-  readonly name: string;
-  readonly isDefault: boolean;
-}
-
 export interface PlaylistSummary {
   readonly id: string;
   readonly name: string;
   readonly serviceDate: string | null;
 }
 
-type ContentKind = 'song' | 'theme' | 'background' | 'media' | 'playlist';
-type ContentTable = 'songs' | 'themes' | 'backgrounds' | 'media' | 'playlists';
+type ContentKind = 'song' | 'background' | 'media' | 'playlist';
+type ContentTable = 'songs' | 'backgrounds' | 'media' | 'playlists';
 
 /** Lower-cased title and artist, for a simple case-insensitive search. */
 const searchTextOf = (title: string, artist: string | null) =>
@@ -61,8 +55,8 @@ const searchTextOf = (title: string, artist: string | null) =>
 const escapeLike = (term: string) => term.replace(/[\\%_]/g, '\\$&');
 
 /**
- * The laptop's copy of a workspace's content — songs, themes, background
- * videos and playlists.
+ * The laptop's copy of a workspace's content — songs, default styles,
+ * backgrounds, background videos and playlists.
  * Runs in the database worker thread; every write is one transaction, so an
  * interrupted synchronisation leaves the last complete page — and its cursor
  * — behind, never half a page.
@@ -124,16 +118,13 @@ export class ContentStore {
       WHERE songs.workspace_id = excluded.workspace_id
         AND (@isResyncing = 1 OR excluded.sync_version > songs.sync_version)
     `);
-    const upsertTheme = this.database.prepare(`
-      INSERT INTO themes (id, workspace_id, sync_version, name, is_default, payload)
-      VALUES (@id, @workspaceId, @syncVersion, @name, @isDefault, @payload)
-      ON CONFLICT (id) DO UPDATE SET
+    const upsertDefaultStyle = this.database.prepare(`
+      INSERT INTO default_styles (workspace_id, kind, sync_version, payload)
+      VALUES (@workspaceId, @kind, @syncVersion, @payload)
+      ON CONFLICT (workspace_id, kind) DO UPDATE SET
         sync_version = excluded.sync_version,
-        name = excluded.name,
-        is_default = excluded.is_default,
         payload = excluded.payload
-      WHERE themes.workspace_id = excluded.workspace_id
-        AND (@isResyncing = 1 OR excluded.sync_version > themes.sync_version)
+      WHERE @isResyncing = 1 OR excluded.sync_version > default_styles.sync_version
     `);
     const upsertBackground = this.database.prepare(`
       INSERT INTO backgrounds (id, workspace_id, sync_version, name, payload)
@@ -174,7 +165,6 @@ export class ContentStore {
       );
     const remove = {
       song: removeFrom('songs'),
-      theme: removeFrom('themes'),
       background: removeFrom('backgrounds'),
       media: removeFrom('media'),
       playlist: removeFrom('playlists'),
@@ -230,15 +220,17 @@ export class ContentStore {
           }),
         );
       }
-      for (const change of page.themes) {
-        apply('theme', change, change.theme, () =>
-          upsertTheme.run({
-            ...common(change),
-            name: change.theme!.name,
-            isDefault: change.theme!.isDefault ? 1 : 0,
-            payload: JSON.stringify(change.theme),
-          }),
-        );
+      // Never deleted: a style changes in place, one per kind.
+      for (const change of page.defaultStyles) {
+        const { kind } = change.defaultStyle;
+        upsertDefaultStyle.run({
+          workspaceId,
+          kind,
+          isResyncing,
+          syncVersion: change.syncVersion,
+          payload: JSON.stringify(change.defaultStyle),
+        });
+        if (isResyncing) markSeen.run(workspaceId, 'defaultStyle', kind);
       }
       for (const change of page.backgrounds) {
         apply('background', change, change.background, () =>
@@ -286,7 +278,6 @@ export class ContentStore {
     this.database.transaction(() => {
       for (const [table, kind] of [
         ['songs', 'song'],
-        ['themes', 'theme'],
         ['backgrounds', 'background'],
         ['media', 'media'],
         ['playlists', 'playlist'],
@@ -298,6 +289,13 @@ export class ContentStore {
           )
           .run(workspaceId, workspaceId, kind);
       }
+      // A kind the new history never set is the built-in look again.
+      this.database
+        .prepare(
+          `DELETE FROM default_styles WHERE workspace_id = ? AND kind NOT IN
+             (SELECT id FROM resync_seen WHERE workspace_id = ? AND kind = 'defaultStyle')`,
+        )
+        .run(workspaceId, workspaceId);
       this.database
         .prepare('DELETE FROM resync_seen WHERE workspace_id = ?')
         .run(workspaceId);
@@ -335,33 +333,16 @@ export class ContentStore {
     return this.payloadOf('songs', workspaceId, songId);
   }
 
-  listThemes(workspaceId: string): ThemeSummary[] {
-    const rows = this.database
-      .prepare(
-        `SELECT id, name, is_default AS isDefault FROM themes
-         WHERE workspace_id = ? ORDER BY name COLLATE NOCASE`,
-      )
-      .all(workspaceId) as Array<
-      Omit<ThemeSummary, 'isDefault'> & { isDefault: number }
-    >;
-    return rows.map((row) => ({ ...row, isDefault: row.isDefault === 1 }));
-  }
-
-  /** The theme as the server sent it, or null. */
-  getTheme(workspaceId: string, themeId: string): unknown {
-    return this.payloadOf('themes', workspaceId, themeId);
-  }
-
-  /** The workspace's default theme as the server sent it, or null. */
-  getDefaultTheme(workspaceId: string): unknown {
+  /**
+   * The workspace's default style of a kind as the server sent it, or null
+   * when it never set one (the built-in look).
+   */
+  getDefaultStyle(workspaceId: string, kind: string): unknown {
     const row = this.database
       .prepare(
-        // Mid-sync, the new default can arrive before the old one is cleared:
-        // the later change wins.
-        `SELECT payload FROM themes WHERE workspace_id = ? AND is_default = 1
-         ORDER BY sync_version DESC LIMIT 1`,
+        'SELECT payload FROM default_styles WHERE workspace_id = ? AND kind = ?',
       )
-      .get(workspaceId) as { payload: string } | undefined;
+      .get(workspaceId, kind) as { payload: string } | undefined;
     return row ? (JSON.parse(row.payload) as unknown) : null;
   }
 

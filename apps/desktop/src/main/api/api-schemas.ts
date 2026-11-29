@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
-import { SHORTCUT_KEY } from '../../shared/slides';
+import { BLACK_SLIDE_BACKGROUND, SHORTCUT_KEY } from '../../shared/slides';
 import { apiConstraints } from '../../shared/api/constraints';
 import {
   bibleBookCodeValues,
+  defaultStyleKindValues,
   playlistItemKindValues,
   themeBackgroundValues,
   themeFontValues,
@@ -246,15 +247,10 @@ const songSectionSchema: z.ZodType<Schemas['SongSectionResponseDto']> =
       ),
     label: z.string(),
     lyrics: z.string().max(10_000),
-    // A section stored before slide themes existed has none.
-    slideThemeIds: z
-      .array(z.uuid().nullable())
-      .max(200)
-      .catch(() => []),
-    // A section stored before slide layouts existed (or one this build
-    // cannot read) has none: every slide follows its theme.
-    slideLayouts: z
-      .array(z.lazy(() => slideLayoutSchema).nullable())
+    // A section stored before slide styles existed (or one this build
+    // cannot read) has none: every slide follows the song style.
+    slideStyles: z
+      .array(z.lazy(() => slideStyleSchema).nullable())
       .max(200)
       .catch(() => []),
     // Likewise each slide's shortcut key; one this build cannot read: none.
@@ -291,16 +287,16 @@ const HEX_COLOUR = /^#[0-9a-f]{6}$/;
 
 // A choice added on the server after this build falls back to the plainest
 // one, so an older desktop keeps synchronising and presenting.
-// A theme's text box, with the limits the API publishes, and on the screen.
-// The same rules check what the operator saves (src/main/index.ts).
-const textBoxLimits = apiConstraints.ThemeTextBoxDto;
+// A text box, with the limits the API publishes, and on the screen. The same
+// rules check what the operator saves (src/main/index.ts).
+const textBoxLimits = apiConstraints.TextBoxDto;
 const percent = (limits: { minimum?: number; maximum?: number }) =>
   z
     .number()
     .int()
     .min(limits.minimum ?? 0)
     .max(limits.maximum ?? 100);
-export const textBoxSchema: z.ZodType<Schemas['ThemeTextBoxDto']> = z
+export const textBoxSchema: z.ZodType<Schemas['TextBoxDto']> = z
   .object({
     left: percent(textBoxLimits.left),
     top: percent(textBoxLimits.top),
@@ -318,35 +314,33 @@ export const textBoxSchema: z.ZodType<Schemas['ThemeTextBoxDto']> = z
     message: 'The text box must stay on the screen.',
   });
 
-/** One slide's own text box and alignment (`SlideLayoutDto`). */
-export const slideLayoutSchema: z.ZodType<Schemas['SlideLayoutDto']> = z
+/** How one slide looks where it differs from its default style (`SlideStyleDto`). */
+export const slideStyleSchema: z.ZodType<Schemas['SlideStyleDto']> = z
   .object({
-    textBox: textBoxSchema,
-    textAlign: z.enum(themeTextAlignValues),
+    font: z.enum(themeFontValues).optional(),
+    textScale: z.number().int().min(50).max(200).optional(),
+    textColor: z.string().regex(HEX_COLOUR).optional(),
+    textAlign: z.enum(themeTextAlignValues).optional(),
+    textBox: textBoxSchema.optional(),
+    backgroundId: z
+      .union([z.uuid(), z.literal(BLACK_SLIDE_BACKGROUND)])
+      .optional(),
   })
   .strict();
 
-export const themeSchema: z.ZodType<Schemas['ThemeResponseDto']> = z.object({
-  id: z.uuid(),
-  workspaceId: z.string(),
-  name: z.string().max(60),
-  background: z.enum(themeBackgroundValues).catch('solid'),
-  backgroundColor: z.string().regex(HEX_COLOUR).catch('#000000'),
-  textColor: z.string().regex(HEX_COLOUR).catch('#ffffff'),
-  font: z.enum(themeFontValues).catch('sans'),
-  textScale: z.number().int().min(50).max(200).catch(100),
-  textAlign: z.enum(themeTextAlignValues).catch('center'),
-  // A theme stored before text boxes existed has none: the whole screen.
-  textBox: textBoxSchema.catch({ ...FULL_SCREEN_TEXT_BOX }),
-  // A theme stored before saved backgrounds existed has none: black.
-  defaultBackgroundId: z.uuid().nullable().catch(null),
-  // Computed by the server for older desktops; never read by this one.
-  backgroundMediaId: z.uuid().nullable().catch(null),
-  isDefault: z.boolean(),
-  syncVersion: z.number().int().positive(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-});
+/** A default style: how a kind of slide looks where it sets nothing. */
+export const defaultStyleSchema: z.ZodType<Schemas['DefaultStyleResponseDto']> =
+  z.object({
+    workspaceId: z.string(),
+    kind: z.enum(defaultStyleKindValues),
+    textColor: z.string().regex(HEX_COLOUR).catch('#ffffff'),
+    font: z.enum(themeFontValues).catch('sans'),
+    textScale: z.number().int().min(50).max(200).catch(100),
+    textAlign: z.enum(themeTextAlignValues).catch('center'),
+    textBox: textBoxSchema.catch({ ...FULL_SCREEN_TEXT_BOX }),
+    backgroundId: z.uuid().nullable().catch(null),
+    syncVersion: z.number().int().nonnegative(),
+  });
 
 export const backgroundSchema: z.ZodType<Schemas['BackgroundResponseDto']> =
   z.object({
@@ -422,7 +416,6 @@ export const playlistSchema: z.ZodType<Schemas['PlaylistResponseDto']> =
     workspaceId: z.string(),
     name: z.string().max(120),
     serviceDate: z.iso.date().nullable(),
-    themeId: z.uuid().nullable(),
     syncVersion: z.number().int().positive(),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -462,7 +455,18 @@ export const syncChangesSchema: z.ZodType<Schemas['SyncChangesResponseDto']> =
     nextCursor: z.number().int().nonnegative(),
     hasMore: z.boolean(),
     songs: z.array(change('song', songSchema)),
-    themes: z.array(change('theme', themeSchema)),
+    // A kind added on the server after this build is left out.
+    defaultStyles: z.array(z.unknown()).transform((changes) =>
+      changes.flatMap((candidate) => {
+        const parsed = z
+          .object({
+            syncVersion: z.number().int().positive(),
+            defaultStyle: defaultStyleSchema,
+          })
+          .safeParse(candidate);
+        return parsed.success ? [parsed.data] : [];
+      }),
+    ),
     backgrounds: z.array(change('background', backgroundSchema)),
     media: z.array(change('media', mediaSchema)),
     playlists: z.array(change('playlist', playlistSchema)),

@@ -3,23 +3,25 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 
 import type {
   BackgroundItem,
+  DefaultStyle,
   Song,
   SongInput,
-  Theme,
-  ThemeSummary,
 } from '../../../shared/ipc-contract';
 import type { LyricsImport } from '../../../shared/lyrics-import';
 import {
   SHORTCUT_KEY,
-  type SlideLayout,
+  type SlideStyle,
   splitIntoSlides,
-  withLayout,
+  withStyle,
 } from '../../../shared/slides';
 import {
   BLACK_BACKGROUND,
+  type BackgroundLook,
   DEFAULT_THEME_LOOK,
   lookOf,
+  swatchStyle,
   textStyle,
+  type ThemeLook,
   type ThemeTextBox,
 } from '../../../shared/theme-look';
 import {
@@ -37,19 +39,21 @@ import {
   type EditorVersion,
   isCopyOf,
   nextSlideUid,
+  plainStyle,
   slidesInOrder,
   songContentOf,
   wordsOf,
 } from '../song-slides';
 import AppIcon from './AppIcon.vue';
 import TextBoxEditor from './TextBoxEditor.vue';
+import StyleBar from './StyleBar.vue';
 import ThemePreview from './ThemePreview.vue';
 import { vTooltip } from '../tooltip';
 
 // The song editor works as a presentation editor does: the song is its
 // slides, in the order they are sung, each standing on its own. Click one to
 // open it large and edit it — its words on the slide itself, its box, its
-// alignment, its theme, its shortcut key. Drag slides to reorder them. Each
+// look (font, size, colour, alignment, background), its shortcut key. Drag slides to reorder them. Each
 // slide names the part of the song it is in (Verse 1, Chorus…), which colours
 // it; on save, neighbouring slides of a part are stored together, and a part
 // sung twice is stored once (song-slides.ts).
@@ -134,21 +138,15 @@ function review(): void {
 const errorMessage = ref<string | null>(null);
 const isSaving = ref(false);
 
-// The themes in full and the saved backgrounds, to draw the open slide as it
-// will look: its own theme's text over the song theme's background (the
-// church's default theme, as a song is presented).
-const themes = ref<ThemeSummary[]>([]);
-const fullThemes = ref(new Map<string, Theme>());
+// The church's song style and saved backgrounds, to draw each slide as it
+// will look: the song style, with the slide's own style over it.
+const songStyle = ref<DefaultStyle | null>(null);
 const backgrounds = ref<BackgroundItem[]>([]);
 void (async () => {
-  themes.value = await window.pakita.themes.list();
-  const loaded = await Promise.all(
-    themes.value.map((theme) => window.pakita.themes.get(theme.id)),
-  );
-  fullThemes.value = new Map(
-    loaded.flatMap((theme) => (theme ? [[theme.id, theme] as const] : [])),
-  );
-  backgrounds.value = await window.pakita.backgrounds.list();
+  [songStyle.value, backgrounds.value] = await Promise.all([
+    window.pakita.defaultStyles.get().then((styles) => styles.song),
+    window.pakita.backgrounds.list(),
+  ]);
 })();
 
 // ---------- The slides down the side; the open one beside them ----------
@@ -218,7 +216,7 @@ function duplicateSlide(): void {
   active.value.slides.splice(openAt.value + 1, 0, {
     ...slide,
     uid: nextSlideUid(),
-    layout: slide.layout ? { ...slide.layout } : null,
+    style: plainStyle(slide.style),
     shortcutKey: null,
   });
   openSlide(openAt.value + 1);
@@ -261,7 +259,7 @@ async function stepMove(at: number, offset: -1 | 1): Promise<void> {
   );
 }
 
-// ---------- The open slide's part, theme, layout and shortcut key ----------
+// ---------- The open slide's part, style and shortcut key ----------
 
 /**
  * The open slide's part: it and its neighbours of the same name and kind.
@@ -295,63 +293,76 @@ function changeKind(event: Event): void {
   }
 }
 
-const defaultThemeId = computed(
-  () => themes.value.find((theme) => theme.isDefault)?.id ?? null,
+/** The song style: what a slide sets nothing of looks like. */
+const songLook = computed(() =>
+  songStyle.value ? lookOf(songStyle.value) : DEFAULT_THEME_LOOK,
 );
-/** The open slide's theme, before its own layout. */
-const themeLook = computed(() => {
-  const themeId = current.value?.themeId ?? defaultThemeId.value;
-  const theme = themeId ? fullThemes.value.get(themeId) : undefined;
-  return theme ? lookOf(theme) : DEFAULT_THEME_LOOK;
-});
-const previewLook = computed(() =>
-  withLayout(themeLook.value, current.value?.layout),
-);
-const previewBackground = computed(() => {
-  const songTheme = defaultThemeId.value
-    ? fullThemes.value.get(defaultThemeId.value)
-    : undefined;
-  return (
-    backgrounds.value.find(
-      (background) => background.id === songTheme?.defaultBackgroundId,
-    )?.look ?? BLACK_BACKGROUND
-  );
-});
-
-function setLayout(layout: SlideLayout | null): void {
-  if (current.value) current.value.layout = layout;
+/** How a slide is drawn: the song style, with its own style over it. */
+function lookOfEditorSlide(slide: EditorSlide | null): ThemeLook {
+  return withStyle(songLook.value, slide?.style);
 }
-/** The text box being dragged: the slide's own, else its theme's to start. */
+/** The song style's background, as a slide without its own shows it. */
+const songBackground = computed(() =>
+  backgrounds.value.find(
+    (background) => background.id === songStyle.value?.backgroundId,
+  ),
+);
+/** A slide's background: its own (black when gone), else the song style's. */
+function backgroundOfEditorSlide(slide: EditorSlide | null): BackgroundLook {
+  const backgroundId = slide?.style?.backgroundId;
+  if (!backgroundId) return songBackground.value?.look ?? BLACK_BACKGROUND;
+  return (
+    backgrounds.value.find((background) => background.id === backgroundId)
+      ?.look ?? BLACK_BACKGROUND
+  );
+}
+/** A thumbnail drawn as its slide is: its background, its words' look. */
+function thumbStyle(slide: EditorSlide): Record<string, string> {
+  const text = textStyle(lookOfEditorSlide(slide));
+  return {
+    ...swatchStyle(backgroundOfEditorSlide(slide)),
+    color: text.color,
+    fontFamily: text.fontFamily,
+    textAlign: text.textAlign,
+  };
+}
+const previewLook = computed(() => lookOfEditorSlide(current.value));
+const previewBackground = computed(() =>
+  backgroundOfEditorSlide(current.value),
+);
+/** What the open slide's unset settings follow, for the format bar. */
+const styleBase = computed(() => ({
+  look: songLook.value,
+  backgroundName: songBackground.value?.name ?? 'Black',
+}));
+
+/**
+ * Sets (or, with undefined, clears) some of the open slide's own style; what
+ * it leaves unset follows the song style. A slide with repeats is offered
+ * the change for them too.
+ */
+function setStyle(change: Partial<Record<keyof SlideStyle, unknown>>): void {
+  const slide = current.value;
+  if (!slide) return;
+  const style: Record<string, unknown> = { ...slide.style };
+  for (const [field, value] of Object.entries(change)) {
+    if (value === undefined) delete style[field];
+    else style[field] = value;
+  }
+  slide.style = plainStyle(style as SlideStyle);
+  offerStyleToCopies(slide);
+}
+function resetStyle(): void {
+  const slide = current.value;
+  if (!slide?.style) return;
+  slide.style = null;
+  offerStyleToCopies(slide);
+}
+/** The text box being dragged: the slide's own, else the song style's. */
 const slideTextBox = computed<ThemeTextBox>({
   get: () => previewLook.value.textBox,
-  set: (textBox) =>
-    setLayout({ textBox, textAlign: previewLook.value.textAlign }),
+  set: (textBox) => setStyle({ textBox }),
 });
-function setTextAlign(textAlign: SlideLayout['textAlign']): void {
-  setLayout({ textBox: previewLook.value.textBox, textAlign });
-}
-function setVerticalAlign(verticalAlign: ThemeTextBox['verticalAlign']): void {
-  setLayout({
-    textBox: { ...previewLook.value.textBox, verticalAlign },
-    textAlign: previewLook.value.textAlign,
-  });
-}
-const TEXT_ALIGNS: ReadonlyArray<{
-  value: SlideLayout['textAlign'];
-  label: string;
-}> = [
-  { value: 'left', label: 'Left' },
-  { value: 'center', label: 'Centre' },
-];
-const VERTICAL_ALIGNS: ReadonlyArray<{
-  value: ThemeTextBox['verticalAlign'];
-  label: string;
-}> = [
-  { value: 'top', label: 'Top' },
-  { value: 'middle', label: 'Middle' },
-  { value: 'bottom', label: 'Bottom' },
-];
-
 /** Why the key typed cannot be used; null when it can (or is empty). */
 const keyProblem = ref<string | null>(null);
 /**
@@ -419,7 +430,19 @@ async function startTextEdit(): Promise<void> {
  * Offered after a slide's words change while it has repeats: change them
  * too. Each slide stands on its own until the operator says so.
  */
-const copyOffer = ref<{ copies: EditorSlide[]; text: string } | null>(null);
+const copyOffer = ref<{
+  copies: EditorSlide[];
+  /** What changed: the words, or the look. */
+  change: 'words' | 'style';
+  from: EditorSlide;
+} | null>(null);
+
+/** Offers a slide's new look to its repeats, when it has any. */
+function offerStyleToCopies(slide: EditorSlide): void {
+  const copies = copiesOf(slide);
+  copyOffer.value =
+    copies.length > 0 ? { copies, change: 'style', from: slide } : null;
+}
 
 /**
  * Keeps the words typed. A blank line starts another slide in the same part,
@@ -450,14 +473,17 @@ function commitTextEdit(): void {
   );
   copyOffer.value =
     copies.length > 0 && texts.length === 1
-      ? { copies, text: slide.text }
+      ? { copies, change: 'words', from: slide }
       : null;
 }
 
 function changeCopiesToo(): void {
   const offer = copyOffer.value;
   if (!offer) return;
-  for (const copy of offer.copies) copy.text = offer.text;
+  for (const copy of offer.copies) {
+    if (offer.change === 'words') copy.text = offer.from.text;
+    else copy.style = plainStyle(offer.from.style);
+  }
   copyOffer.value = null;
 }
 
@@ -804,7 +830,7 @@ async function save(): Promise<void> {
             @keydown.up="stepFrom(at, -1, $event)"
             @keydown.down="stepFrom(at, 1, $event)"
           >
-            <span class="thumb-face">
+            <span class="thumb-face" :style="thumbStyle(slide)">
               <span v-if="!slide.text.trim()" class="empty-words">
                 No words yet
               </span>
@@ -814,9 +840,7 @@ async function save(): Promise<void> {
             </span>
             <span class="thumb-band">
               <span class="thumb-part">{{ slide.label || 'Unnamed' }}</span>
-              <span v-if="slide.layout" class="thumb-own" title=""
-                >Own layout</span
-              >
+              <span v-if="slide.style" class="thumb-own">Own style</span>
               <span
                 v-if="slide.shortcutKey"
                 class="tile-key"
@@ -881,83 +905,41 @@ async function save(): Promise<void> {
         class="slide-view"
         :aria-label="`Slide ${openAt + 1} of ${active.slides.length}`"
       >
-        <div class="format-bar" role="toolbar" aria-label="Format this slide">
-          <button
-            type="button"
-            class="size-sm"
-            data-testid="slide-edit-text"
-            :aria-pressed="isEditingText"
-            @mousedown.prevent
-            @click="isEditingText ? commitTextEdit() : startTextEdit()"
-          >
-            <AppIcon name="text" />
-            {{ isEditingText ? 'Done' : 'Edit text' }}
-          </button>
-          <label v-if="themes.length" class="with-icon size-sm">
-            <AppIcon name="themes" />
-            <span class="visually-hidden">Theme of this slide</span>
-            <select
-              :value="current.themeId ?? ''"
-              data-testid="slide-theme"
-              @change="
-                current.themeId =
-                  ($event.target as HTMLSelectElement).value || null
-              "
+        <!-- The slide's format: what it does not set follows the song
+             style, and each choice can go back to it. -->
+        <StyleBar
+          :look="previewLook"
+          :chosen="current.style ?? {}"
+          :base="styleBase"
+          :backgrounds="backgrounds"
+          test-id="slide"
+          @change="setStyle"
+        >
+          <template #lead>
+            <button
+              type="button"
+              class="size-sm"
+              data-testid="slide-edit-text"
+              :aria-pressed="isEditingText"
+              @mousedown.prevent
+              @click="isEditingText ? commitTextEdit() : startTextEdit()"
             >
-              <option value="">Song’s theme</option>
-              <option v-for="theme in themes" :key="theme.id" :value="theme.id">
-                {{ theme.name }}
-              </option>
-            </select>
-          </label>
-          <div class="segmented size-sm" role="radiogroup" aria-label="Align">
-            <label
-              v-for="align in TEXT_ALIGNS"
-              :key="align.value"
-              :class="{ chosen: previewLook.textAlign === align.value }"
+              <AppIcon name="text" />
+              {{ isEditingText ? 'Done' : 'Edit text' }}
+            </button>
+          </template>
+          <template #trail>
+            <button
+              v-if="current.style"
+              type="button"
+              class="size-sm ghost"
+              data-testid="slide-style-reset"
+              @click="resetStyle"
             >
-              <input
-                type="radio"
-                name="slide-align"
-                :checked="previewLook.textAlign === align.value"
-                :data-testid="`slide-align-${align.value}`"
-                @change="setTextAlign(align.value)"
-              />
-              {{ align.label }}
-            </label>
-          </div>
-          <div
-            class="segmented size-sm"
-            role="radiogroup"
-            aria-label="Place in the box"
-          >
-            <label
-              v-for="align in VERTICAL_ALIGNS"
-              :key="align.value"
-              :class="{
-                chosen: previewLook.textBox.verticalAlign === align.value,
-              }"
-            >
-              <input
-                type="radio"
-                name="slide-vertical-align"
-                :checked="previewLook.textBox.verticalAlign === align.value"
-                :data-testid="`slide-valign-${align.value}`"
-                @change="setVerticalAlign(align.value)"
-              />
-              {{ align.label }}
-            </label>
-          </div>
-          <button
-            v-if="current.layout"
-            type="button"
-            class="size-sm ghost"
-            data-testid="slide-layout-reset"
-            @click="setLayout(null)"
-          >
-            Reset to theme
-          </button>
-        </div>
+              Reset to default
+            </button>
+          </template>
+        </StyleBar>
 
         <div
           ref="canvas"
@@ -1004,7 +986,11 @@ async function save(): Promise<void> {
                 ? 'other slide has'
                 : 'other slides have'
             }}
-            the words this slide had.
+            {{
+              copyOffer.change === 'words'
+                ? 'the words this slide had.'
+                : 'these words, without this look.'
+            }}
           </span>
           <button
             type="button"
@@ -1490,12 +1476,9 @@ textarea {
   overflow-y: auto;
 }
 
-.slide-bar,
-.format-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
+.slide-bar {
+  display: grid;
+  gap: 0.4rem;
 }
 
 .slide-where {

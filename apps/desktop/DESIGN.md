@@ -153,7 +153,7 @@ Pakita's operator sits in a dim booth at the back of the sanctuary, beside a pro
 
 The feel is calm and precise. Surfaces are flat and closely stepped; alignment is exact; density is that of a desktop tool, not a web page. One sans family carries the whole interface. The only expressive moments are the brand mark and wordmark, the stage-light glow behind the sign-in card, and the live column when something is on screen.
 
-The projector output is not part of this system: it is drawn by each church's theme (`src/shared/theme-look.ts`).
+The projector output is not part of this system: it is drawn in each church's default styles and each slide's own (`src/shared/theme-look.ts`).
 
 **Key Characteristics:**
 
@@ -209,7 +209,7 @@ Indigo-black surfaces stepped by small lightness changes, one violet accent fami
 ### Hierarchy
 
 - **Headline** (`headline`): screen titles on the sign-in screens.
-- **Title** (`title`): the selected item in a detail area — a song, a passage, a playlist, a theme.
+- **Title** (`title`): the selected item in a detail area — a song, a passage, a playlist, a style.
 - **Subtitle** (`subtitle`): form-section headings (Sections, Arrangements); list-column headings use 1.05rem, the Show sources' strip names 0.7rem, and the Show stage's title 1.15rem.
 - **Body** (`body`): everything else. Bible verses read at 1rem with 1.7 line height; prose stays under 65ch.
 - **Label** (`label`): field labels in Hymnal Grey above their input.
@@ -228,7 +228,7 @@ Slide previews are always 16:9. The Show grid's minimum card width is the operat
 
 ## Elevation & Depth
 
-Depth is tonal first: each layer is a small lightness step up from Booth Black. Shadows are rare and always offset and soft — the sign-in card (`--shadow-lg`), the theme preview (`--shadow`), and a coloured under-glow on filled actions, the current mode and whatever is on screen. No zero-offset halos, no glass.
+Depth is tonal first: each layer is a small lightness step up from Booth Black. Shadows are rare and always offset and soft — the sign-in card (`--shadow-lg`), the slide preview (`--shadow`), and a coloured under-glow on filled actions, the current mode and whatever is on screen. No zero-offset halos, no glass.
 
 **The Recessed Field Rule.** Inputs are darker than the surface they sit on; panels are lighter. Never invert this.
 
@@ -281,7 +281,7 @@ Gently rounded and consistent: 6px for small controls and thumbnails, 9px for bu
 ### Live column (signature)
 
 - Not live: "Not presenting", a black monitor reading "Nothing on screen", the projector choice, and one line on how to start.
-- Live: a LIVE pill, the title and Stop; the monitor — the current slide in the presentation's theme with an On-Air Red ring — with the projector note and the projector choice under it; Previous and Next (`md`, Next primary), Blackout (B) and Hide text (T). The live theme choice sits at the very bottom of the column, away from the controls used every slide: a one-off override for when the planned look fails in the room.
+- Live: a LIVE pill, the title and Stop; the monitor — the current slide as the projector draws it, with an On-Air Red ring — with the projector note and the projector choice under it; Previous and Next (`md`, Next primary), Blackout (B) and Hide text (T). The live theme choice sits at the very bottom of the column, away from the controls used every slide: a one-off override for when the planned look fails in the room.
 - **Its lower part:** in Show, where the grid shows the slides, the saved backgrounds as 16:9 tiles two to a row (Black first; a click sets the live background layer, ringed in red; disabled while nothing is live). In every other mode, every slide of the deck as a list, the current one in a red tint and in view, each section's number key shown.
 
 ### Song editor
@@ -289,12 +289,16 @@ Gently rounded and consistent: 6px for small controls and thumbnails, 9px for bu
 Laid out as a slide editor's normal view: the song's slides in a column down the side, the open slide large beside it. Each slide stands on its own.
 
 - **Header (pinned):** the song's title and artist edited in place (`.editable`), then Versions, Cancel and Save. What stops a save is said under it.
-- **The slide list (11rem, scrolled on its own):** numbered thumbnails in the order the song is sung, each the slide's fitted words on black over its part's band (part name, a dot for its own layout, its shortcut key as a key cap); the open one ringed in Stage Violet. Click one, or ↑ ↓, to open it; drag it, or its step buttons, to move it; the round "+" in the gap below a slide adds one after it; "Add slide" at the end starts a new part.
-- **The open slide (always one):** drawn as the projector draws it, with its text box dragged and resized (`TextBoxEditor`, keyboard too). Above: Edit text, its theme, its alignment and its place in the box, Reset to theme. **The On-Slide Rule:** a slide's words are typed where they are drawn, in its own font, colour, size and alignment; a blank line starts another slide; ⌘ Enter or Done keeps them, Escape leaves them as they were. Below: its **part** (name and kind — changing either changes every slide of the part), its **shortcut key**, Add slide after, Duplicate and Delete.
-- **Repeats are copies:** a slide whose words change while other slides have the same words offers "Change them too". On save, neighbouring slides of a part are stored together, and a part sung again unchanged is stored once (`song-slides.ts`).
+- **The slide list (11rem, scrolled on its own):** numbered thumbnails in the order the song is sung, each drawn as its slide is (its background, its words' font, color and alignment) over its part's band (part name, "Own style" when it has one, its shortcut key as a key cap); the open one ringed in Stage Violet. Click one, or ↑ ↓, to open it; drag it, or its step buttons, to move it; the round "+" in the gap below a slide adds one after it; "Add slide" at the end starts a new part.
+- **The open slide (always one):** drawn as the projector draws it, with its text box dragged and resized (`TextBoxEditor`, keyboard too). Above, the format bar (`StyleBar`, shared with Styles) in two rows, as a presentation app's ribbon groups them: **words** (Edit text, font, size, color, alignment, place in the box), then **background** (a saved one or Black) and Reset to default. What the slide does not set follows the song style: the font, size and background pickers start with "Default · …" naming what that is, and an own color has a × to go back to the default. **The On-Slide Rule:** a slide's words are typed where they are drawn, in its own font, color, size and alignment; a blank line starts another slide; ⌘ Enter or Done keeps them, Escape leaves them as they were. Below: its **part** (name and kind — changing either changes every slide of the part), its **shortcut key**, Add slide after, Duplicate and Delete.
+- **Repeats are copies:** a slide whose words or look change while other slides have the same words offers "Change them too"; Duplicate copies the look. On save, neighbouring slides of a part are stored together, and a part sung again unchanged is stored once (`song-slides.ts`).
 - **Shortcut keys:** any slide can have one (1–9, 0, or a letter but B and T); a key is on one slide (its repeats aside) — given again, it moves. Live, a song with keys of its own answers them; a song without keeps 1–0 for its parts in order.
 - **Versions:** opened from the header; each is its own list of slides, a new one a copy of the version shown.
 - **Narrow (editor under 36rem):** the list becomes a strip above the open slide, and the editor scrolls as one.
+
+### Styles
+
+The church's two default styles, **Songs** and **Bible**: how every slide of that kind looks unless it sets its own. The list column names the two; the detail area edits the chosen one as a slide is edited — the same format bar (`StyleBar`, every setting set, so no "Default ·" choices) over a large sample slide with its text box dragged and resized. Save is enabled only with a change, "Undo changes" puts back the saved style, and "Saved" shows until the next change. A style synchronised from elsewhere never replaces unsaved edits.
 
 ### Tooltips
 
@@ -311,7 +315,7 @@ Laid out as a slide editor's normal view: the song's slides in a column down the
 - **Do** take every colour, radius and easing from the `:root` tokens in `style.css`.
 - **Do** draw icons with `AppIcon` (24-unit grid, 1.75 stroke, round caps).
 - **Do** give every icon-only button an accessible name.
-- **Do** keep slide previews 16:9 and draw themed previews with `ThemePreview`, which shares the projector's drawing.
+- **Do** keep slide previews 16:9 and draw them with `ThemePreview`, which shares the projector's drawing; draw a background swatch or thumbnail with `swatchStyle`, which covers it with the image or still frame.
 
 ### Don't:
 

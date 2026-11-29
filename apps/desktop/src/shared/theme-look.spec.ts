@@ -12,6 +12,7 @@ import {
   DEFAULT_THEME_LOOK,
   FULL_SCREEN_TEXT_BOX,
   stillOf,
+  swatchStyle,
   textBoxStyle,
   textStyle,
 } from './theme-look';
@@ -156,5 +157,27 @@ describe('a saved background on this laptop', () => {
       ),
     ).toBe(`pakita-media://files/${sha}.webp`);
     expect(stillOf(BLACK_BACKGROUND)).toBeNull();
+  });
+});
+
+describe('swatchStyle', () => {
+  it('covers the swatch with the still frame, over the color', () => {
+    expect(
+      swatchStyle({
+        ...BLACK_BACKGROUND,
+        kind: 'image',
+        color: '#102030',
+        imageUrl: 'pakita-media://files/abc.png',
+      }),
+    ).toEqual({
+      background:
+        'url("pakita-media://files/abc.png") center / cover no-repeat, #102030',
+    });
+  });
+
+  it('is the color alone without a still frame', () => {
+    expect(swatchStyle({ ...BLACK_BACKGROUND, color: '#102030' })).toEqual({
+      background: '#102030',
+    });
   });
 });

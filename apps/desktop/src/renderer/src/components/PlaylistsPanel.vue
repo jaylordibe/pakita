@@ -14,7 +14,6 @@ import type {
   PlaylistSummary,
   PlaylistView,
   SyncStatus,
-  ThemeSummary,
 } from '../../../shared/ipc-contract';
 import { focusFirstEnabled, moveItem, useDragReorder } from '../drag-reorder';
 import { messageOf } from '../errors';
@@ -23,19 +22,17 @@ import AppIcon from './AppIcon.vue';
 import { vTooltip } from '../tooltip';
 
 const playlists = ref<PlaylistSummary[]>([]);
-const themes = ref<ThemeSummary[]>([]);
 // Replaced whole, never changed in place: its entries stay plain objects,
 // which IPC can send (a reactive proxy cannot be cloned).
 const playlist = shallowRef<PlaylistView | null>(null);
 const details = reactive({
   name: '',
   serviceDate: '',
-  themeId: '' as string,
 });
-// A new playlist is named (and optionally dated and themed) in the main
-// panel, as a new theme or background is, then opened to fill.
+// A new playlist is named (and optionally dated) in the main panel, as a new
+// background is, then opened to fill.
 const isCreating = ref(false);
-const newPlaylist = reactive({ name: '', serviceDate: '', themeId: '' });
+const newPlaylist = reactive({ name: '', serviceDate: '' });
 const isSaving = ref(false);
 const errorMessage = ref<string | null>(null);
 // Said beside Save once the details are saved (or saved but not received
@@ -51,16 +48,13 @@ watch(details, () => (savedNote.value = null), { deep: true });
 let hasUnsavedChange = false;
 
 async function loadLists(): Promise<void> {
-  [playlists.value, themes.value] = await Promise.all([
-    window.pakita.playlists.list(),
-    window.pakita.themes.list(),
-  ]);
+  playlists.value = await window.pakita.playlists.list();
 }
 
 // A write succeeded but the laptop has not received it yet (offline right
 // after saving): keep what is shown and say so.
 const NOT_YET_RECEIVED =
-  'Saved on the server. It appears here after the next synchronisation.';
+  'Saved on the server. It appears here after the next sync.';
 
 function show(view: PlaylistView | null): void {
   if (!view) {
@@ -70,7 +64,6 @@ function show(view: PlaylistView | null): void {
   playlist.value = view;
   details.name = view.name;
   details.serviceDate = view.serviceDate ?? '';
-  details.themeId = view.themeId ?? '';
 }
 
 async function open(playlistId: string): Promise<void> {
@@ -98,7 +91,6 @@ async function save(): Promise<void> {
       const view = await window.pakita.playlists.update(playlistId, {
         name: details.name.trim(),
         serviceDate: details.serviceDate || null,
-        themeId: details.themeId || null,
         items: shown.entries.map((entry) => entry.input),
         expectedSyncVersion: shown.syncVersion,
       });
@@ -146,7 +138,7 @@ async function saveDetails(): Promise<void> {
 
 const newNameField = ref<HTMLInputElement | null>(null);
 async function startNew(): Promise<void> {
-  Object.assign(newPlaylist, { name: '', serviceDate: '', themeId: '' });
+  Object.assign(newPlaylist, { name: '', serviceDate: '' });
   errorMessage.value = null;
   playlist.value = null;
   isCreating.value = true;
@@ -162,7 +154,6 @@ async function create(): Promise<void> {
     const created = await window.pakita.playlists.create({
       name,
       serviceDate: newPlaylist.serviceDate || null,
-      themeId: newPlaylist.themeId || null,
       items: [],
     });
     isCreating.value = false;
@@ -358,18 +349,6 @@ const shownPlaylists = computed(() =>
               data-testid="playlist-new-date"
             />
           </label>
-          <label>
-            Theme
-            <select
-              v-model="newPlaylist.themeId"
-              data-testid="playlist-new-theme"
-            >
-              <option value="">Church default theme</option>
-              <option v-for="theme in themes" :key="theme.id" :value="theme.id">
-                {{ theme.name }}
-              </option>
-            </select>
-          </label>
         </div>
         <div class="form-actions">
           <button type="button" @click="isCreating = false">Cancel</button>
@@ -413,23 +392,6 @@ const shownPlaylists = computed(() =>
                 aria-label="Service date"
                 data-testid="playlist-date"
               />
-            </label>
-            <label class="inline">
-              <span class="muted">Theme</span>
-              <select
-                v-model="details.themeId"
-                aria-label="Theme"
-                data-testid="playlist-theme"
-              >
-                <option value="">Church default theme</option>
-                <option
-                  v-for="theme in themes"
-                  :key="theme.id"
-                  :value="theme.id"
-                >
-                  {{ theme.name }}
-                </option>
-              </select>
             </label>
             <button type="submit" :disabled="isSaving">
               <AppIcon name="check" />

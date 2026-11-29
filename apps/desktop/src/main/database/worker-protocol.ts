@@ -28,14 +28,9 @@ export const syncedSongChangeSchema = z.object({
     .nullable(),
 });
 
-export const syncedThemeChangeSchema = z.object({
-  id: z.string().min(1),
+export const syncedDefaultStyleChangeSchema = z.object({
   syncVersion: z.number().int().positive(),
-  isDeleted: z.boolean(),
-  theme: z
-    .object({ name: z.string(), isDefault: z.boolean() })
-    .passthrough()
-    .nullable(),
+  defaultStyle: z.object({ kind: z.string().min(1) }).passthrough(),
 });
 
 export const syncedBackgroundChangeSchema = z.object({
@@ -76,7 +71,7 @@ export const DatabaseWorkerRequest = z.discriminatedUnion('type', [
     epoch: z.string().min(1),
     nextCursor: z.number().int().nonnegative(),
     songs: z.array(syncedSongChangeSchema),
-    themes: z.array(syncedThemeChangeSchema),
+    defaultStyles: z.array(syncedDefaultStyleChangeSchema),
     backgrounds: z.array(syncedBackgroundChangeSchema),
     media: z.array(syncedMediaChangeSchema),
     playlists: z.array(syncedPlaylistChangeSchema),
@@ -101,14 +96,12 @@ export const DatabaseWorkerRequest = z.discriminatedUnion('type', [
     workspaceId,
     songId: z.string().min(1),
   }),
-  z.object({ requestId, type: z.literal('listThemes'), workspaceId }),
   z.object({
     requestId,
-    type: z.literal('getTheme'),
+    type: z.literal('getDefaultStyle'),
     workspaceId,
-    themeId: z.string().min(1),
+    kind: z.string().min(1),
   }),
-  z.object({ requestId, type: z.literal('getDefaultTheme'), workspaceId }),
   z.object({ requestId, type: z.literal('listBackgrounds'), workspaceId }),
   z.object({ requestId, type: z.literal('listMedia'), workspaceId }),
   z.object({ requestId, type: z.literal('listMediaHashes') }),
@@ -216,10 +209,6 @@ export const BiblePassageResult = z.array(storedVerse);
 
 export const BibleSearchResult = z.array(
   storedVerse.extend({ bookName: z.string() }),
-);
-
-export const ThemeSummaryResult = z.array(
-  z.object({ id: z.string(), name: z.string(), isDefault: z.boolean() }),
 );
 
 /** Every workspace's video hashes: what the media folder may keep. */

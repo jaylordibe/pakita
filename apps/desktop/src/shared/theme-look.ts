@@ -1,25 +1,26 @@
 import type { components } from './api/openapi';
 
-type Theme = components['schemas']['ThemeResponseDto'];
-type Background = components['schemas']['BackgroundResponseDto'];
-export type ThemeBackground = Theme['background'];
+type Schemas = components['schemas'];
+type DefaultStyle = Schemas['DefaultStyleResponseDto'];
+type Background = Schemas['BackgroundResponseDto'];
+export type ThemeBackground = Schemas['ThemeBackground'];
 export type Gradient = Exclude<ThemeBackground, 'solid'>;
 export type BackgroundKind = Background['kind'];
-export type ThemeFont = Theme['font'];
-export type ThemeTextBox = Theme['textBox'];
+export type ThemeFont = Schemas['ThemeFont'];
+export type ThemeTextBox = Schemas['TextBoxDto'];
 
 /**
- * How a theme draws slide text. Resolved once when a presentation starts and
- * held with its slides, so a theme edited or deleted during a service never
- * changes what is on screen. What is drawn under the text is a
- * `BackgroundLook`, a layer of its own.
+ * How slide text is drawn: a default style, with a slide's own style over
+ * it. Resolved once when a presentation starts and held with its slides, so
+ * a style edited during a service never changes what is on screen. What is
+ * drawn under the text is a `BackgroundLook`, a layer of its own.
  */
 export interface ThemeLook {
   readonly textColor: string;
   readonly font: ThemeFont;
   /** Percent of the standard text size. */
   readonly textScale: number;
-  readonly textAlign: Theme['textAlign'];
+  readonly textAlign: Schemas['ThemeTextAlign'];
   /** Where the text is fitted on the screen, in percent of the screen. */
   readonly textBox: ThemeTextBox;
 }
@@ -38,6 +39,13 @@ export interface BackgroundLook {
   readonly imageUrl: string | null;
 }
 
+/** A background as it is drawn, and the saved one it came from. */
+export interface ChosenBackground {
+  readonly look: BackgroundLook;
+  /** Null: black (no background, or cleared). */
+  readonly backgroundId: string | null;
+}
+
 /** A background's image or video as this laptop holds it. */
 export interface LocalMedia {
   readonly kind: 'video' | 'image';
@@ -46,7 +54,7 @@ export interface LocalMedia {
 
 /**
  * The whole screen less a 5% margin, text in the middle: the box of the
- * built-in look, and of a stored theme that has none.
+ * built-in look, and of a stored style that has none.
  */
 export const FULL_SCREEN_TEXT_BOX: ThemeTextBox = Object.freeze({
   left: 5,
@@ -56,7 +64,10 @@ export const FULL_SCREEN_TEXT_BOX: ThemeTextBox = Object.freeze({
   verticalAlign: 'middle',
 });
 
-/** White text: used when the workspace has no default theme. */
+/**
+ * White sans text on black: a kind of slide whose default style the
+ * workspace never set (the API's `builtInStyle`).
+ */
 export const DEFAULT_THEME_LOOK: ThemeLook = Object.freeze({
   textColor: '#ffffff',
   font: 'sans',
@@ -100,7 +111,7 @@ export const GRADIENT_LABELS: Record<Gradient, string> = {
 };
 
 export const BACKGROUND_KIND_LABELS: Record<BackgroundKind, string> = {
-  solid: 'Colour',
+  solid: 'Color',
   gradient: 'Gradient',
   image: 'Image',
   video: 'Video',
@@ -113,13 +124,14 @@ export const FONT_LABELS: Record<ThemeFont, string> = {
   condensed: 'Condensed (Oswald)',
 };
 
-export function lookOf(theme: Theme): ThemeLook {
+/** How a default style draws slide text. */
+export function lookOf(style: DefaultStyle): ThemeLook {
   return Object.freeze({
-    textColor: theme.textColor,
-    font: theme.font,
-    textScale: theme.textScale,
-    textAlign: theme.textAlign,
-    textBox: Object.freeze({ ...theme.textBox }),
+    textColor: style.textColor,
+    font: style.font,
+    textScale: style.textScale,
+    textAlign: style.textAlign,
+    textBox: Object.freeze({ ...style.textBox }),
   });
 }
 
@@ -146,7 +158,7 @@ export function backgroundLookOf(
   });
 }
 
-/** The CSS a stage (projector or preview) applies to draw a theme's text. */
+/** The CSS a stage (projector or preview) applies to draw slide text. */
 export function textStyle(look: ThemeLook): {
   readonly color: string;
   readonly fontFamily: string;
@@ -214,18 +226,21 @@ export function stillOf(background: BackgroundLook): string | null {
 }
 
 /**
- * A small swatch of a background (lists, the live strip): its image or
- * video's still frame, else its gradient or colour. The image is only set
- * when there is one, so it never clears the gradient.
+ * A small swatch of a background (lists, the live strip, a slide's
+ * thumbnail): its image or video's still frame, covering the swatch over its
+ * color (shown while there is no frame), else its gradient or color.
  */
 export function swatchStyle(
   background: BackgroundLook,
 ): Record<string, string> {
   const still = stillOf(background);
-  return still
-    ? {
-        background: backgroundStyle(background),
-        backgroundImage: `url(${still})`,
-      }
-    : { background: backgroundStyle(background) };
+  return {
+    background: [
+      // The shorthand sets the size too: a swatch is always covered.
+      ...(still
+        ? [`url(${JSON.stringify(still)}) center / cover no-repeat`]
+        : []),
+      backgroundStyle(background),
+    ].join(', '),
+  };
 }

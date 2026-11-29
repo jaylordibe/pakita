@@ -1,5 +1,5 @@
 import {
-  type SlideLayout,
+  type SlideStyle,
   type SongSectionKind,
   splitIntoSlides,
 } from '../../shared/slides';
@@ -21,8 +21,7 @@ export interface EditorSlide {
   label: string;
   kind: SongSectionKind;
   text: string;
-  themeId: string | null;
-  layout: SlideLayout | null;
+  style: SlideStyle | null;
   /** One press, while the song is live, shows this slide. */
   shortcutKey: string | null;
 }
@@ -39,8 +38,7 @@ export interface SourcePart {
   readonly kind: SongSectionKind;
   readonly label: string;
   readonly lyrics: string;
-  readonly slideThemeIds?: ReadonlyArray<string | null>;
-  readonly slideLayouts?: ReadonlyArray<SlideLayout | null>;
+  readonly slideStyles?: ReadonlyArray<SlideStyle | null>;
   readonly slideShortcutKeys?: ReadonlyArray<string | null>;
 }
 
@@ -54,8 +52,7 @@ export function blankSlide(label: string, kind: SongSectionKind): EditorSlide {
     label,
     kind,
     text: '',
-    themeId: null,
-    layout: null,
+    style: null,
     shortcutKey: null,
   };
 }
@@ -74,8 +71,7 @@ export function slidesInOrder(
       label: part.label,
       kind: part.kind,
       text,
-      themeId: part.slideThemeIds?.[index] ?? null,
-      layout: part.slideLayouts?.[index] ?? null,
+      style: part.slideStyles?.[index] ?? null,
       shortcutKey: part.slideShortcutKeys?.[index] ?? null,
     }));
   });
@@ -102,8 +98,7 @@ export interface SongContent {
     kind: SongSectionKind;
     label: string;
     lyrics: string;
-    slideThemeIds: Array<string | null>;
-    slideLayouts: Array<SlideLayout | null>;
+    slideStyles: Array<SlideStyle | null>;
     slideShortcutKeys: Array<string | null>;
   }>;
   readonly arrangements: Array<{
@@ -142,16 +137,8 @@ export function songContentOf(
         kind,
         label,
         lyrics: run.map((slide) => wordsOf(slide.text)).join('\n\n'),
-        slideThemeIds: run.map((slide) => slide.themeId),
         // Plain copies: the editor's are reactive, which IPC cannot send.
-        slideLayouts: run.map((slide) =>
-          slide.layout
-            ? {
-                textBox: { ...slide.layout.textBox },
-                textAlign: slide.layout.textAlign,
-              }
-            : null,
-        ),
+        slideStyles: run.map((slide) => plainStyle(slide.style)),
         slideShortcutKeys: run.map((slide) => slide.shortcutKey),
       };
       const content = JSON.stringify(part);
@@ -182,6 +169,16 @@ export function songContentOf(
     })),
     duplicateKeys: [...duplicates],
   };
+}
+
+/** A slide's style as a plain object, or null when it sets nothing. */
+export function plainStyle(style: SlideStyle | null): SlideStyle | null {
+  if (!style) return null;
+  const plain: SlideStyle = {
+    ...style,
+    ...(style.textBox && { textBox: { ...style.textBox } }),
+  };
+  return Object.keys(plain).length > 0 ? plain : null;
 }
 
 /**

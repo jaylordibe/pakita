@@ -1,11 +1,15 @@
 import { apiConstraints } from './api/constraints';
 import type { components } from './api/openapi';
-import type { ThemeLook } from './theme-look';
+import type { ChosenBackground, ThemeLook } from './theme-look';
 
 export type Song = components['schemas']['SongResponseDto'];
 export type SongSectionKind = Song['sections'][number]['kind'];
-/** A slide's own text box and alignment, drawn instead of its theme's. */
-export type SlideLayout = components['schemas']['SlideLayoutDto'];
+/**
+ * How a slide looks where it differs from its default style: any of a
+ * style's settings, and a background (`backgroundId`: a saved one, or
+ * "black").
+ */
+export type SlideStyle = components['schemas']['SlideStyleDto'];
 
 /** One screen of text on the projector. */
 export interface Slide {
@@ -22,18 +26,24 @@ export interface Slide {
   readonly isSectionStart: boolean;
   /** The first slide of a song or passage, which a playlist deck joins up. */
   readonly isItemStart: boolean;
-  /** The slide's own theme (a song section's slide theme); null: none. */
-  readonly themeId?: string | null;
   /**
-   * That theme's look, resolved from the laptop's copy when the presentation
-   * starts; absent when it has none, or the laptop does not hold it.
+   * Its kind's default style (songs or Bible), resolved from the laptop's
+   * copy when the presentation starts; absent before then.
    */
   readonly look?: ThemeLook;
-  /** The slide's own text box and alignment; absent: its theme's. */
-  readonly layout?: SlideLayout;
+  /** How the slide looks where it differs from its default style. */
+  readonly style?: SlideStyle;
+  /**
+   * The background it shows, resolved when the presentation starts: its own
+   * (`style.backgroundId`), else its default style's.
+   */
+  readonly background?: ChosenBackground;
   /** The key that shows this slide while its song is live; absent: none. */
   readonly shortcutKey?: string;
 }
+
+/** A slide style's `backgroundId` for black, whatever its default's. */
+export const BLACK_SLIDE_BACKGROUND = 'black';
 
 /**
  * The keys a slide can be given — 1–9, 0 and the letters but B and T, which
@@ -44,29 +54,30 @@ export const SHORTCUT_KEY = new RegExp(
 );
 
 /**
- * How a live slide is drawn: a theme the operator chose live draws every
- * slide as it is; otherwise the slide's own theme, else the presentation's,
- * with the slide's own text box and alignment over it when it has them.
+ * How a live slide is drawn: its kind's default style (the presentation's
+ * when the slide carries none), with the slide's own style over it.
  */
 export function lookOfSlide(
-  state: {
-    readonly look: ThemeLook;
-    readonly isThemeChosenLive: boolean;
-  },
+  state: { readonly look: ThemeLook },
   slide: Slide | undefined,
 ): ThemeLook {
-  if (state.isThemeChosenLive) return state.look;
-  return withLayout(slide?.look ?? state.look, slide?.layout);
+  return withStyle(slide?.look ?? state.look, slide?.style);
 }
 
-/** A look with a slide's own text box and alignment, when it has them. */
-export function withLayout(
+/** A look with a slide's own style over it, where the slide sets one. */
+export function withStyle(
   look: ThemeLook,
-  layout: SlideLayout | null | undefined,
+  style: SlideStyle | null | undefined,
 ): ThemeLook {
-  return layout
-    ? { ...look, textBox: layout.textBox, textAlign: layout.textAlign }
-    : look;
+  if (!style) return look;
+  return {
+    ...look,
+    ...(style.font !== undefined && { font: style.font }),
+    ...(style.textScale !== undefined && { textScale: style.textScale }),
+    ...(style.textColor !== undefined && { textColor: style.textColor }),
+    ...(style.textAlign !== undefined && { textAlign: style.textAlign }),
+    ...(style.textBox !== undefined && { textBox: style.textBox }),
+  };
 }
 
 export interface SlideVerse {
@@ -118,9 +129,8 @@ export function buildSongSlides(
         text,
         isSectionStart: position === 0,
         isItemStart: slides.length === 0,
-        themeId: section.slideThemeIds[position] ?? null,
-        ...(section.slideLayouts[position]
-          ? { layout: section.slideLayouts[position] }
+        ...(section.slideStyles[position]
+          ? { style: section.slideStyles[position] }
           : {}),
         ...(section.slideShortcutKeys[position]
           ? { shortcutKey: section.slideShortcutKeys[position] }

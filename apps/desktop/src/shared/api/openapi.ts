@@ -1055,36 +1055,21 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/workspaces/{workspaceId}/themes': {
+  '/api/workspaces/{workspaceId}/default-styles/{kind}': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    get: operations['ThemesController_findPaginated'];
-    put?: never;
-    post: operations['ThemesController_create'];
+    get: operations['DefaultStylesController_findByKind'];
+    /** Replaces the style whole (the first write stores the built-in's). */
+    put: operations['DefaultStylesController_update'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
-    trace?: never;
-  };
-  '/api/workspaces/{workspaceId}/themes/{themeId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['ThemesController_findById'];
-    put?: never;
-    post?: never;
-    delete: operations['ThemesController_remove'];
-    options?: never;
-    head?: never;
-    patch: operations['ThemesController_update'];
     trace?: never;
   };
   '/api/workspaces/{workspaceId}/backgrounds': {
@@ -2007,10 +1992,12 @@ export interface components {
       minimumDesktopVersion: string;
     };
     /** @enum {string} */
+    ThemeFont: 'sans' | 'serif' | 'rounded' | 'condensed';
+    /** @enum {string} */
     ThemeTextAlign: 'center' | 'left';
     /** @enum {string} */
     ThemeTextVerticalAlign: 'top' | 'middle' | 'bottom';
-    ThemeTextBoxDto: {
+    TextBoxDto: {
       verticalAlign: components['schemas']['ThemeTextVerticalAlign'];
       /** @description The box's left edge, from the screen's left. */
       left: number;
@@ -2021,22 +2008,31 @@ export interface components {
       /** @description At most `100 - top`, so the box stays on the screen. */
       height: number;
     };
-    SlideLayoutDto: {
-      textAlign: components['schemas']['ThemeTextAlign'];
-      textBox: components['schemas']['ThemeTextBoxDto'];
+    SlideStyleDto: {
+      font?: components['schemas']['ThemeFont'];
+      textAlign?: components['schemas']['ThemeTextAlign'];
+      /**
+       * @description What is drawn under the slide's text while it is on screen: a saved
+       *     background of this workspace, or `black`. The operator's live choice
+       *     still wins.
+       * @example black
+       */
+      backgroundId?: string;
+      /** @description Text size as a percentage of the standard size. */
+      textScale?: number;
+      /** @description `#rrggbb`. */
+      textColor?: string;
+      /** @description Where the text is fitted, and where it sits in that box. */
+      textBox?: components['schemas']['TextBoxDto'];
     };
     SongSectionResponseDto: {
       /**
-       * @description The theme each slide of `lyrics` is drawn with, by slide position (a
-       *     blank line starts a slide); null, or no entry: the song's theme. A theme
-       *     deleted since may still be named: draw that slide with the song's theme.
+       * @description How each slide of `lyrics` looks where it differs from the workspace's
+       *     song style, by slide position (a blank line starts a slide); null, or
+       *     no entry: as the song style. A background deleted since may still be
+       *     named: draw that slide on black.
        */
-      slideThemeIds: (string | null)[];
-      /**
-       * @description Each slide's own text box and alignment, by slide position; null, or no
-       *     entry: the slide follows its theme's.
-       */
-      slideLayouts: (components['schemas']['SlideLayoutDto'] | null)[];
+      slideStyles: (components['schemas']['SlideStyleDto'] | null)[];
       /**
        * @description Each slide's shortcut key, by slide position (1–9, 0, or a letter other
        *     than B and T); null, or no entry: none.
@@ -2079,63 +2075,35 @@ export interface components {
       isDeleted: boolean;
       song: components['schemas']['SongResponseDto'] | null;
     };
-    /**
-     * @description Deprecated (API level 12): the default background as desktops before
-     *     0.3.0 read it. Computed from `defaultBackgroundId`, never stored.
-     * @enum {string}
-     */
-    ThemeBackground: 'solid' | 'dusk' | 'dawn' | 'ocean' | 'forest' | 'slate';
     /** @enum {string} */
-    ThemeFont: 'sans' | 'serif' | 'rounded' | 'condensed';
-    ThemeResponseDto: {
-      /**
-       * Format: uuid
-       * @description A saved background drawn under the text when the theme is presented,
-       *     until the operator chooses another live; null: black.
-       */
-      defaultBackgroundId: string | null;
-      /**
-       * @deprecated
-       * @description Deprecated (API level 12): the default background as desktops before
-       *     0.3.0 read it. Computed from `defaultBackgroundId`, never stored.
-       */
-      background: components['schemas']['ThemeBackground'];
-      /**
-       * @deprecated
-       * @description Deprecated (API level 12): see `background`.
-       */
-      backgroundColor: string;
-      /**
-       * Format: uuid
-       * @deprecated
-       * @description Deprecated (API level 12): see `background`.
-       */
-      backgroundMediaId: string | null;
+    DefaultStyleKind: 'song' | 'bible';
+    DefaultStyleResponseDto: {
+      kind: components['schemas']['DefaultStyleKind'];
       font: components['schemas']['ThemeFont'];
       textAlign: components['schemas']['ThemeTextAlign'];
-      id: string;
+      textBox: components['schemas']['TextBoxDto'];
+      /**
+       * Format: uuid
+       * @description A saved background drawn under the text; null: black.
+       */
+      backgroundId: string | null;
       workspaceId: string;
-      name: string;
       textColor: string;
       textScale: number;
-      textBox: components['schemas']['ThemeTextBoxDto'];
-      isDefault: boolean;
-      /** @description The workspace sync version of the theme's latest change. */
+      /**
+       * @description The workspace sync version of the style's latest change; 0 for the
+       *     built-in look, which the workspace has never changed.
+       */
       syncVersion: number;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
     };
-    SyncedThemeDto: {
-      id: string;
+    SyncedDefaultStyleDto: {
       syncVersion: number;
-      /** @description A deletion: remove the theme locally. `theme` is then null. */
-      isDeleted: boolean;
-      theme: components['schemas']['ThemeResponseDto'] | null;
+      defaultStyle: components['schemas']['DefaultStyleResponseDto'];
     };
     /** @enum {string} */
     BackgroundKind: 'solid' | 'gradient' | 'image' | 'video';
+    /** @enum {string} */
+    ThemeBackground: 'solid' | 'dusk' | 'dawn' | 'ocean' | 'forest' | 'slate';
     BackgroundResponseDto: {
       kind: components['schemas']['BackgroundKind'];
       gradient: components['schemas']['ThemeBackground'] | null;
@@ -2300,7 +2268,6 @@ export interface components {
       name: string;
       /** @description `YYYY-MM-DD`, or null. */
       serviceDate: string | null;
-      themeId: string | null;
       /** @description The workspace sync version of the playlist's latest change. */
       syncVersion: number;
       /** Format: date-time */
@@ -2323,8 +2290,11 @@ export interface components {
       nextCursor: number;
       hasMore: boolean;
       songs: components['schemas']['SyncedSongDto'][];
-      themes: components['schemas']['SyncedThemeDto'][];
-      /** @description Saved backgrounds. A theme names its default by `defaultBackgroundId`. */
+      defaultStyles: components['schemas']['SyncedDefaultStyleDto'][];
+      /**
+       * @description Saved backgrounds. A default style names one by `backgroundId`, a slide
+       *     by its style's `backgroundId`.
+       */
       backgrounds: components['schemas']['SyncedBackgroundDto'][];
       /**
        * @description Background images and videos. A background names one by `mediaId`; the
@@ -2335,19 +2305,14 @@ export interface components {
     };
     SongSectionInputDto: {
       /**
-       * @description The theme each slide is drawn with, by slide position: a theme of this
-       *     workspace, or null for the song's theme. Omitted: every slide uses the
-       *     song's theme. Entries past the last slide are ignored.
+       * @description How each slide looks where it differs from the workspace's song style,
+       *     by slide position: any of a style's settings, or null to look as the
+       *     song style. Entries past the last slide are ignored. Omitted on an update:
+       *     the section whose id is this section's `key` keeps the styles it has (so
+       *     a client that does not know this field never erases them); an empty
+       *     array clears them.
        */
-      slideThemeIds?: (string | null)[];
-      /**
-       * @description Each slide's own text box and alignment, by slide position, or null to
-       *     follow its theme. Entries past the last slide are ignored. Omitted on an
-       *     update: the section whose id is this section's `key` keeps the layouts
-       *     it has (so a client that does not know this field never erases them);
-       *     an empty array clears them.
-       */
-      slideLayouts?: (components['schemas']['SlideLayoutDto'] | null)[];
+      slideStyles?: (components['schemas']['SlideStyleDto'] | null)[];
       /**
        * @description Each slide's shortcut key, by slide position, or null for none: 1–9, 0,
        *     or a letter other than B and T (any case; stored in capitals). While the
@@ -2396,57 +2361,21 @@ export interface components {
        */
       targetWorkspaceId: string;
     };
-    CreateThemeDto: {
+    UpdateDefaultStyleDto: {
       font: components['schemas']['ThemeFont'];
       textAlign: components['schemas']['ThemeTextAlign'];
       /**
-       * @description Where the text is fitted on the screen. Omitted: the whole screen less a
-       *     5% margin, with the text in the middle.
-       */
-      textBox?: components['schemas']['ThemeTextBoxDto'];
-      /**
        * Format: uuid
-       * @description A saved background of this workspace, drawn under the text when the
-       *     theme is presented (the operator can choose another live). `null` (or
-       *     omitted): black.
+       * @description A saved background of this workspace, drawn under the text (the operator
+       *     can choose another live); `null`: black.
        */
-      defaultBackgroundId?: string | null;
-      /**
-       * @description Makes this the workspace's default theme (and the previous one not).
-       * @default false
-       */
-      isDefault: boolean;
-      name: string;
+      backgroundId: string | null;
       /** @description `#rrggbb`. */
       textColor: string;
       /** @description Text size as a percentage of the standard size. */
       textScale: number;
-    };
-    UpdateThemeDto: {
-      font?: components['schemas']['ThemeFont'];
-      textAlign?: components['schemas']['ThemeTextAlign'];
-      /**
-       * @description Where the text is fitted on the screen. Omitted: the whole screen less a
-       *     5% margin, with the text in the middle.
-       */
-      textBox?: components['schemas']['ThemeTextBoxDto'];
-      /**
-       * Format: uuid
-       * @description A saved background of this workspace, drawn under the text when the
-       *     theme is presented (the operator can choose another live). `null` (or
-       *     omitted): black.
-       */
-      defaultBackgroundId?: string | null;
-      /**
-       * @description Makes this the workspace's default theme (and the previous one not).
-       * @default false
-       */
-      isDefault: boolean;
-      name?: string;
-      /** @description `#rrggbb`. */
-      textColor?: string;
-      /** @description Text size as a percentage of the standard size. */
-      textScale?: number;
+      /** @description Where the text is fitted on the screen, and where it sits in the box. */
+      textBox: components['schemas']['TextBoxDto'];
     };
     CreateBackgroundDto: {
       kind: components['schemas']['BackgroundKind'];
@@ -2545,11 +2474,6 @@ export interface components {
       name: string;
       /** @description The service's date, `YYYY-MM-DD`; `null` for none. */
       serviceDate?: string | null;
-      /**
-       * Format: uuid
-       * @description The theme to present with; the workspace default when `null`.
-       */
-      themeId?: string | null;
       /** @description In presentation order. */
       items: components['schemas']['PlaylistItemInputDto'][];
     };
@@ -2557,11 +2481,6 @@ export interface components {
       name?: string;
       /** @description The service's date, `YYYY-MM-DD`; `null` for none. */
       serviceDate?: string | null;
-      /**
-       * Format: uuid
-       * @description The theme to present with; the workspace default when `null`.
-       */
-      themeId?: string | null;
       /** @description In presentation order. */
       items?: components['schemas']['PlaylistItemInputDto'][];
       /**
@@ -5930,19 +5849,13 @@ export interface operations {
       };
     };
   };
-  ThemesController_findPaginated: {
+  DefaultStylesController_findByKind: {
     parameters: {
-      query?: {
-        page?: number;
-        /** @description Values above 100 are clamped to 100. */
-        perPage?: number;
-        search?: string;
-        sortBy?: string;
-        sortOrder?: 'asc' | 'desc';
-      };
+      query?: never;
       header?: never;
       path: {
         workspaceId: string;
+        kind: string;
       };
       cookie?: never;
     };
@@ -5953,10 +5866,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': {
-            data: components['schemas']['ThemeResponseDto'][];
-            meta: components['schemas']['PaginationMeta'];
-          };
+          'application/json': components['schemas']['DefaultStyleResponseDto'];
         };
       };
       /** @description Missing, invalid, expired, or revoked access token */
@@ -5966,7 +5876,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Authenticated, but no permission grants `read` on `Theme` */
+      /** @description Authenticated, but no permission grants `read` on `DefaultStyle` */
       403: {
         headers: {
           [name: string]: unknown;
@@ -5975,128 +5885,19 @@ export interface operations {
       };
     };
   };
-  ThemesController_create: {
+  DefaultStylesController_update: {
     parameters: {
       query?: never;
       header?: never;
       path: {
         workspaceId: string;
+        kind: string;
       };
       cookie?: never;
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['CreateThemeDto'];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ThemeResponseDto'];
-        };
-      };
-      /** @description Missing, invalid, expired, or revoked access token */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Authenticated, but no permission grants `create` on `Theme` */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  ThemesController_findById: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspaceId: string;
-        themeId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ThemeResponseDto'];
-        };
-      };
-      /** @description Missing, invalid, expired, or revoked access token */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Authenticated, but no permission grants `read` on `Theme` */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  ThemesController_remove: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspaceId: string;
-        themeId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Missing, invalid, expired, or revoked access token */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Authenticated, but no permission grants `delete` on `Theme` */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  ThemesController_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspaceId: string;
-        themeId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UpdateThemeDto'];
+        'application/json': components['schemas']['UpdateDefaultStyleDto'];
       };
     };
     responses: {
@@ -6105,7 +5906,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ThemeResponseDto'];
+          'application/json': components['schemas']['DefaultStyleResponseDto'];
         };
       };
       /** @description Missing, invalid, expired, or revoked access token */
@@ -6115,7 +5916,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Authenticated, but no permission grants `update` on `Theme` */
+      /** @description Authenticated, but no permission grants `update` on `DefaultStyle` */
       403: {
         headers: {
           [name: string]: unknown;

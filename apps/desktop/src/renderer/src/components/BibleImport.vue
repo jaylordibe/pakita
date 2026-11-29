@@ -123,7 +123,7 @@ onUnmounted(() => unsubscribe?.());
     <p class="intro muted">
       Choose a folder of USFM files (for example, an unzipped download from
       eBible.org). The translation is published to everyone in this church once
-      it has been imported. Only import a translation its licence lets you
+      it has been imported. Only import a translation its license lets you
       share.
     </p>
 
@@ -231,7 +231,7 @@ onUnmounted(() => unsubscribe?.());
         </span>
       </label>
       <label class="wide">
-        Licence
+        License
         <textarea
           v-model="form.licence"
           required

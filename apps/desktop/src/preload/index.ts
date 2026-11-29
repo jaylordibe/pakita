@@ -119,13 +119,10 @@ const pakita: PakitaApi = {
     onImportProgress: (listener) =>
       subscribe(IpcEvent.bibleImportProgress, listener),
   },
-  themes: {
-    list: () => invoke(IpcChannel.themesList),
-    get: (themeId) => invoke(IpcChannel.themesGet, themeId),
-    create: (input) => invoke(IpcChannel.themesCreate, input),
-    update: (themeId, input) =>
-      invoke(IpcChannel.themesUpdate, { themeId, input }),
-    delete: (themeId) => invoke(IpcChannel.themesDelete, themeId),
+  defaultStyles: {
+    get: () => invoke(IpcChannel.defaultStylesGet),
+    save: (kind, input) =>
+      invoke(IpcChannel.defaultStylesSave, { kind, input }),
   },
   backgrounds: {
     list: () => invoke(IpcChannel.backgroundsList),
@@ -190,7 +187,6 @@ const pakita: PakitaApi = {
     goTo: (index) => invoke(IpcChannel.liveGoTo, index),
     toggleBlackout: () => invoke(IpcChannel.liveToggleBlackout),
     toggleTextHidden: () => invoke(IpcChannel.liveToggleTextHidden),
-    setTheme: (themeId) => invoke(IpcChannel.liveSetTheme, themeId),
     setBackground: (backgroundId) =>
       invoke(IpcChannel.liveSetBackground, backgroundId),
     stop: () => invoke(IpcChannel.liveStop),

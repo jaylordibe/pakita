@@ -5,7 +5,7 @@
 
 import type { components } from './api/openapi';
 import type { LinesPerSlide } from './lyrics-import';
-import type { Slide, SlideLayout, Song } from './slides';
+import type { Slide, SlideStyle, Song } from './slides';
 import type { BackgroundLook, ThemeLook } from './theme-look';
 
 export type { Slide, Song };
@@ -68,11 +68,8 @@ export const IpcChannel = {
   bibleChooseImportFolder: 'bible:choose-import-folder',
   bibleImport: 'bible:import',
   bibleListServerTranslations: 'bible:list-server-translations',
-  themesList: 'themes:list',
-  themesGet: 'themes:get',
-  themesCreate: 'themes:create',
-  themesUpdate: 'themes:update',
-  themesDelete: 'themes:delete',
+  defaultStylesGet: 'default-styles:get',
+  defaultStylesSave: 'default-styles:save',
   backgroundsList: 'backgrounds:list',
   backgroundsCreate: 'backgrounds:create',
   backgroundsUpdate: 'backgrounds:update',
@@ -102,7 +99,6 @@ export const IpcChannel = {
   liveGoTo: 'live:go-to',
   liveToggleBlackout: 'live:toggle-blackout',
   liveToggleTextHidden: 'live:toggle-text-hidden',
-  liveSetTheme: 'live:set-theme',
   liveSetBackground: 'live:set-background',
   liveStop: 'live:stop',
   liveGetState: 'live:get-state',
@@ -323,10 +319,8 @@ export interface SongInput {
     readonly kind: SongSectionKind;
     readonly label: string;
     readonly lyrics: string;
-    /** Each slide's theme by position; null: the song's theme. */
-    readonly slideThemeIds?: ReadonlyArray<string | null>;
-    /** Each slide's own text box and alignment; null: its theme's. */
-    readonly slideLayouts?: ReadonlyArray<SlideLayout | null>;
+    /** How each slide looks where it differs from the song style; null: as it. */
+    readonly slideStyles?: ReadonlyArray<SlideStyle | null>;
     /** Each slide's shortcut key; null: none. */
     readonly slideShortcutKeys?: ReadonlyArray<string | null>;
   }>;
@@ -411,8 +405,14 @@ export interface BibleImportProgress {
   readonly bookName: string;
 }
 
-export type Theme = components['schemas']['ThemeResponseDto'];
-export type ThemeInput = components['schemas']['CreateThemeDto'];
+export type DefaultStyle = components['schemas']['DefaultStyleResponseDto'];
+export type DefaultStyleKind = DefaultStyle['kind'];
+export type DefaultStyleInput = components['schemas']['UpdateDefaultStyleDto'];
+/**
+ * The workspace's default styles, one per kind of slide: as last
+ * synchronised, or the built-in look for a kind it never set.
+ */
+export type DefaultStyles = Readonly<Record<DefaultStyleKind, DefaultStyle>>;
 export type Background = components['schemas']['BackgroundResponseDto'];
 export type BackgroundInput = components['schemas']['CreateBackgroundDto'];
 
@@ -432,7 +432,7 @@ export interface MediaFileState {
   readonly message: string | null;
 }
 
-/** A theme background (a video or a still image), with what this laptop holds of it. */
+/** A background's media (a video or a still image), with what this laptop holds of it. */
 export interface MediaItem {
   readonly id: string;
   readonly name: string;
@@ -488,12 +488,6 @@ export interface MediaUploadProgress {
   readonly totalBytes: number;
 }
 
-export interface ThemeSummary {
-  readonly id: string;
-  readonly name: string;
-  readonly isDefault: boolean;
-}
-
 /** A playlist as the API sends it (and the laptop stores it). */
 export type Playlist = components['schemas']['PlaylistResponseDto'];
 export type PlaylistItemInput = components['schemas']['PlaylistItemInputDto'];
@@ -502,7 +496,6 @@ export interface PlaylistInput {
   readonly name: string;
   /** `YYYY-MM-DD`, or null. */
   readonly serviceDate: string | null;
-  readonly themeId: string | null;
   readonly items: readonly PlaylistItemInput[];
   /**
    * When updating: the `syncVersion` the edit was made from; a playlist
@@ -542,12 +535,11 @@ export interface PlaylistView {
   readonly id: string;
   readonly name: string;
   readonly serviceDate: string | null;
-  readonly themeId: string | null;
   readonly syncVersion: number;
   readonly entries: readonly PlaylistEntry[];
   /**
-   * Set while the theme this service shows has a background video this
-   * laptop does not hold yet: it presents with the theme's own background
+   * Set while a default style this service shows has a background video
+   * this laptop does not hold yet: it presents with the background's
    * until the video arrives. Null otherwise.
    */
   readonly backgroundNote: string | null;
@@ -601,18 +593,15 @@ export interface LiveState {
    */
   readonly isTextHidden: boolean;
   /**
-   * How the slides are drawn: the presentation's theme, fixed when it
-   * starts, and changed only by the operator choosing another while live. A
-   * slide's own theme (`Slide.look`) draws it instead, until a theme is
-   * chosen live (`isThemeChosenLive`): see `lookOfSlide`.
+   * How a slide that carries no look of its own is drawn; every slide of a
+   * presentation carries its default style's (`Slide.look`), with its own
+   * style over it: see `lookOfSlide`.
    */
   readonly look: ThemeLook;
-  /** The theme `look` came from; null for the built-in white text. */
-  readonly themeId: string | null;
-  readonly isThemeChosenLive: boolean;
   /**
-   * The layer under the text: the theme's default background, or one the
-   * operator chose live, until changed or stopped.
+   * The layer under the text: the current slide's background (its own, else
+   * its default style's), or one the operator chose live, until changed or
+   * stopped.
    */
   readonly background: BackgroundLook;
   /** The saved background shown; null for black. */
@@ -752,19 +741,21 @@ export interface PakitaApi {
       listener: (progress: BibleImportProgress) => void,
     ): () => void;
   };
-  readonly themes: {
-    list(): Promise<ThemeSummary[]>;
-    get(themeId: string): Promise<Theme | null>;
-    create(input: ThemeInput): Promise<Theme>;
-    update(themeId: string, input: ThemeInput): Promise<Theme>;
-    delete(themeId: string): Promise<void>;
+  readonly defaultStyles: {
+    /** Both default styles, from the laptop's copy. */
+    get(): Promise<DefaultStyles>;
+    /** Replaces one (online). */
+    save(
+      kind: DefaultStyleKind,
+      input: DefaultStyleInput,
+    ): Promise<DefaultStyle>;
   };
   readonly backgrounds: {
     /** The saved backgrounds, each as this laptop can draw it now. */
     list(): Promise<BackgroundItem[]>;
     create(input: BackgroundInput): Promise<Background>;
     update(backgroundId: string, input: BackgroundInput): Promise<Background>;
-    /** The themes that showed it by default show black instead. */
+    /** The default styles that showed it show black instead. */
     delete(backgroundId: string): Promise<void>;
   };
   readonly media: {
@@ -795,7 +786,7 @@ export interface PakitaApi {
     ): Promise<PickedVideo>;
     discardNormalized(outputToken: string): Promise<void>;
     rename(mediaId: string, name: string): Promise<void>;
-    /** Refused (MEDIA_IN_USE) while a theme shows the video. */
+    /** Refused (MEDIA_IN_USE) while a saved background shows the video. */
     delete(mediaId: string): Promise<void>;
     /** Keeps a still frame (WebP) drawn from a downloaded video. */
     savePoster(sha256: string, webp: Uint8Array): Promise<void>;
@@ -845,11 +836,6 @@ export interface PakitaApi {
     goTo(index: number): Promise<LiveState>;
     toggleBlackout(): Promise<LiveState>;
     toggleTextHidden(): Promise<LiveState>;
-    /**
-     * Draws what is live with another of the laptop's themes, from the same
-     * slide, until the presentation stops. Saved nowhere.
-     */
-    setTheme(themeId: string): Promise<LiveState>;
     /**
      * Draws another saved background under what is live (null: black), the
      * text untouched, until changed or stopped. Saved nowhere.

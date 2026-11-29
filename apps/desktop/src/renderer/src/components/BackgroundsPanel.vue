@@ -26,8 +26,8 @@ import { vTooltip } from '../tooltip';
 
 // The saved backgrounds: what is drawn under the slide text. A colour, a
 // bundled gradient, or a still image or looping video from the media
-// library. A theme names one as its default; while live, the operator picks
-// any of them.
+// library. A default style or a slide names one; while live, the operator
+// picks any of them.
 
 const backgrounds = ref<BackgroundItem[]>([]);
 /** The background being edited; null for a new one. */
@@ -337,8 +337,8 @@ const shownBackgrounds = computed(() =>
             <label v-if="form.kind !== 'gradient'" class="wide">
               {{
                 form.kind === 'solid'
-                  ? 'Colour'
-                  : 'Colour shown until this laptop has the ' + form.kind
+                  ? 'Color'
+                  : 'Color shown until this laptop has the ' + form.kind
               }}
               <input
                 v-model="form.color"
@@ -352,7 +352,7 @@ const shownBackgrounds = computed(() =>
       <div v-else class="empty">
         <span class="empty-mark"><AppIcon name="image" /></span>
         <p>
-          A background is drawn under the slide text: a colour, a gradient, an
+          A background is drawn under the slide text: a color, a gradient, an
           image or a video. Choose one, or create one.
         </p>
       </div>

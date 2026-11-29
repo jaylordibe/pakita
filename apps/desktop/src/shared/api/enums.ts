@@ -96,6 +96,11 @@ export const bibleBookCodeValues = [
   'PS2',
 ] as const satisfies ReadonlyArray<components['schemas']['BibleBookCode']>;
 
+export const defaultStyleKindValues = [
+  'song',
+  'bible',
+] as const satisfies ReadonlyArray<components['schemas']['DefaultStyleKind']>;
+
 export const mediaKindValues = [
   'video',
   'image',

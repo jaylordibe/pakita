@@ -188,3 +188,51 @@ describe('migration 7: saved backgrounds', () => {
     ).toBe(1);
   });
 });
+
+describe('migration 8: default styles replace themes', () => {
+  it('drops the themes, adds default styles and re-reads every workspace in resync mode', () => {
+    const database = new Database(':memory:');
+    migrateDatabase(database, MIGRATIONS.slice(0, 7));
+    database
+      .prepare(
+        `INSERT INTO workspace_sync_states (workspace_id, epoch, cursor, last_synced_at, is_resyncing)
+         VALUES ('workspace', 'epoch', 42, '2026-11-01T00:00:00.000Z', 0)`,
+      )
+      .run();
+    database
+      .prepare(
+        `INSERT INTO themes (id, workspace_id, sync_version, name, is_default, payload)
+         VALUES ('theme', 'workspace', 7, 'Sunday', 1, '{}')`,
+      )
+      .run();
+
+    migrateDatabase(database, MIGRATIONS.slice(0, 8));
+
+    expect(
+      database
+        .prepare(
+          'SELECT cursor, is_resyncing AS isResyncing FROM workspace_sync_states',
+        )
+        .all(),
+    ).toEqual([{ cursor: 0, isResyncing: 1 }]);
+    expect(
+      database
+        .prepare("SELECT name FROM sqlite_master WHERE name = 'themes'")
+        .all(),
+    ).toEqual([]);
+    database
+      .prepare(
+        `INSERT INTO default_styles (workspace_id, kind, sync_version, payload)
+         VALUES ('workspace', 'song', 1, '{}')`,
+      )
+      .run();
+    expect(() =>
+      database
+        .prepare(
+          `INSERT INTO default_styles (workspace_id, kind, sync_version, payload)
+           VALUES ('workspace', 'song', 2, '{}')`,
+        )
+        .run(),
+    ).toThrow(/UNIQUE/);
+  });
+});

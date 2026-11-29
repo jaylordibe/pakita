@@ -29,7 +29,7 @@ import LyricsPaste from '../components/LyricsPaste.vue';
 import ShowPlaylist from '../components/ShowPlaylist.vue';
 import SlideGrid from '../components/SlideGrid.vue';
 import SongEditor from '../components/SongEditor.vue';
-import ThemesPanel from '../components/ThemesPanel.vue';
+import StylesPanel from '../components/StylesPanel.vue';
 import BackgroundsPanel from '../components/BackgroundsPanel.vue';
 import { lyricsWithStanzaBreaks } from '../clipboard-lyrics';
 import { messageOf } from '../errors';
@@ -72,7 +72,7 @@ type Tab =
   | 'show'
   | 'bible'
   | 'playlists'
-  | 'themes'
+  | 'styles'
   | 'backgrounds'
   | 'members';
 const CONTENT_TABS: ReadonlyArray<{ id: Tab; label: string; icon: IconName }> =
@@ -80,7 +80,7 @@ const CONTENT_TABS: ReadonlyArray<{ id: Tab; label: string; icon: IconName }> =
     { id: 'show', label: 'Show', icon: 'show' },
     { id: 'bible', label: 'Bible', icon: 'bible' },
     { id: 'playlists', label: 'Playlists', icon: 'playlists' },
-    { id: 'themes', label: 'Themes', icon: 'themes' },
+    { id: 'styles', label: 'Styles', icon: 'themes' },
     { id: 'backgrounds', label: 'Backgrounds', icon: 'image' },
   ];
 
@@ -593,7 +593,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
     <div class="workspace">
       <BiblePanel v-if="tab === 'bible'" />
       <PlaylistsPanel v-else-if="tab === 'playlists'" />
-      <ThemesPanel v-else-if="tab === 'themes'" />
+      <StylesPanel v-else-if="tab === 'styles'" />
       <BackgroundsPanel v-else-if="tab === 'backgrounds'" />
       <InvitationsPanel v-else-if="tab === 'members'" />
       <div v-else class="show">

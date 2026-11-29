@@ -62,12 +62,8 @@ function handle(request: DatabaseWorkerRequest): unknown {
       );
     case 'getSong':
       return content.getSong(request.workspaceId, request.songId);
-    case 'listThemes':
-      return content.listThemes(request.workspaceId);
-    case 'getTheme':
-      return content.getTheme(request.workspaceId, request.themeId);
-    case 'getDefaultTheme':
-      return content.getDefaultTheme(request.workspaceId);
+    case 'getDefaultStyle':
+      return content.getDefaultStyle(request.workspaceId, request.kind);
     case 'listBackgrounds':
       return content.listBackgrounds(request.workspaceId);
     case 'listMedia':

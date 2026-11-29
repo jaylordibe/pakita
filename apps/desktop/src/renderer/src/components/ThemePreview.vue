@@ -133,7 +133,7 @@ onUnmounted(() => {
         <p v-if="!props.isDark" ref="slide" class="preview-text">
           {{
             props.text ??
-            'Your lyrics appear here,\nin this font, size and colour'
+            'Your lyrics appear here,\nin this font, size and color'
           }}
         </p>
         <p

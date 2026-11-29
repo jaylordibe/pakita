@@ -12,7 +12,7 @@ body {
   height: 100%;
 }
 
-/* Placed by the theme (textBoxStyle): the text above, a caption (a Bible
+/* Placed by the slide's look (textBoxStyle): the text above, a caption (a Bible
    reference) at the bottom of the box. */
 .text-box {
   position: absolute;
@@ -41,10 +41,10 @@ body {
 }
 
 .slide {
-  /* Top, middle or bottom of the box, from the theme. */
+  /* Top, middle or bottom of the box, from the slide's look. */
   align-self: var(--text-placement, center);
   margin: 0;
-  /* Colour, font and alignment come from the theme (stageStyle). */
+  /* Colour, font and alignment come from the slide's look (stageStyle). */
   font-weight: 600;
   line-height: 1.25;
   width: 100%;
@@ -67,8 +67,8 @@ body {
   visibility: hidden;
 }
 
-/* Over the theme's colour or gradient, under the text. A layer shows only
-   once it plays, so a missing or broken file leaves the theme's background. */
+/* Over the background's colour or gradient, under the text. A layer shows only
+   once it plays, so a missing or broken file leaves the background's colour. */
 .background-video {
   position: absolute;
   inset: 0;

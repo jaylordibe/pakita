@@ -1,4 +1,4 @@
-// The search box of a list held on this laptop (playlists, themes,
+// The search box of a list held on this laptop (playlists,
 // backgrounds): the names that contain what was typed, ignoring case — the
 // same match as the song library's search.
 

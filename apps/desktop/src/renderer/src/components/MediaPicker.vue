@@ -10,7 +10,7 @@ import { messageOf } from '../errors';
 import { inspectVideo, normalizeVideo } from '../video-normalize';
 import AppIcon from './AppIcon.vue';
 
-// The theme's background image or video: one of the church's, or a new one
+// A background's image or video: one of the church's, or a new one
 // uploaded from this laptop. Videos never play here: each shows a still frame
 // this laptop draws once from its downloaded copy.
 

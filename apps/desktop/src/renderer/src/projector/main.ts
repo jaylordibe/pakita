@@ -23,8 +23,8 @@ const image = document.getElementById('background-image') as HTMLImageElement;
 let imageUrl: string | null = null;
 
 /**
- * Shows the theme's background image, fading in once it has loaded; a file
- * that fails to load leaves the theme's own background.
+ * Shows the background image, fading in once it has loaded; a file that
+ * fails to load leaves the background's own colour.
  */
 function showImage(url: string | null): void {
   if (url === imageUrl) return;
@@ -47,10 +47,10 @@ let front = 0;
 const FADE_MILLISECONDS = 400;
 
 /**
- * Shows the theme's background video. The same video carries on across
+ * Shows the background video. The same video carries on across
  * slides: only a different one (or none) changes a layer, fading the new one
  * in over the old. A layer appears only once it is playing, so a file that
- * fails to load leaves the theme's own background, never black.
+ * fails to load leaves the background's own colour, never black.
  */
 function showVideo(url: string | null, isDark: boolean): void {
   if (url !== videoUrl) {
@@ -94,7 +94,7 @@ function render(state: LiveState): void {
   const isTextShown = !isDark && !state.isTextHidden;
   const text = isTextShown ? current.text : '';
   const captionText = isTextShown ? (current.caption ?? '') : '';
-  // The slide's own theme, unless the operator chose one live.
+  // Its default style, with the slide's own style over it.
   const look = lookOfSlide(state, current);
   const drawn = JSON.stringify([text, captionText, look]);
   if (drawn !== lastDrawn && !isDark) fadeOutCurrentText();
@@ -148,7 +148,7 @@ function fadeOutCurrentText(): void {
   const copy = textBox.cloneNode(true) as HTMLElement;
   copy.removeAttribute('id');
   copy.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
-  // Keep the old theme's look while the new one is applied to the stage.
+  // Keep the old slide's look while the new one is applied to the stage.
   const drawnStyle = getComputedStyle(textBox);
   copy.style.color = drawnStyle.color;
   copy.style.fontFamily = drawnStyle.fontFamily;
@@ -173,9 +173,9 @@ function fadeInText(): void {
   textBox.classList.remove('is-entering');
 }
 
-// Shrinks the text until it fits the theme's text box, from a large starting
+// Shrinks the text until it fits the slide's text box, from a large starting
 // size taken from the whole screen, so a smaller box means smaller text only
-// when the lines would not fit. The theme's text size, as a share of the
+// when the lines would not fit. The slide's text size, as a share of the
 // standard starting size.
 let textScale = 1;
 
@@ -193,7 +193,7 @@ function fitText(): void {
 }
 
 window.addEventListener('resize', fitText);
-// A theme's font loads on first use: measure again with its real metrics.
+// A slide's font loads on first use: measure again with its real metrics.
 document.fonts.addEventListener('loadingdone', fitText);
 window.pakitaProjector.onState(render);
 void window.pakitaProjector.getState().then(render);

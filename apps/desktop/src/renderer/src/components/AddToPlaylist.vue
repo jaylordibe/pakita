@@ -30,7 +30,6 @@ async function add(event: Event): Promise<void> {
     await window.pakita.playlists.update(playlistId, {
       name: playlist.name,
       serviceDate: playlist.serviceDate,
-      themeId: playlist.themeId,
       items: [...playlist.entries.map((entry) => entry.input), props.entry],
       expectedSyncVersion: playlist.syncVersion,
     });

@@ -72,7 +72,7 @@ async function onImported(imported: {
   selectedId.value =
     translations.value.find((translation) => translation.code === imported.code)
       ?.id ?? null;
-  notice.value = `${imported.name} is imported and published. Every church receives it when its laptops next synchronise.`;
+  notice.value = `${imported.name} is imported and published. Every church receives it when its laptops next sync.`;
 }
 
 onMounted(load);
@@ -148,7 +148,7 @@ onMounted(load);
           <dd>{{ publishedOn }}</dd>
           <dt>Attribution</dt>
           <dd>{{ selected.attribution }}</dd>
-          <dt>Licence</dt>
+          <dt>License</dt>
           <dd class="licence">{{ selected.licence }}</dd>
           <template v-if="selected.sourceUrl">
             <dt>Source</dt>

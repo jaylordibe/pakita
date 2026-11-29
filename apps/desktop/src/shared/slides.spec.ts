@@ -25,8 +25,7 @@ const song: Song = {
       kind: 'verse',
       label: 'Verse 1',
       lyrics: 'Line one\nLine two\n\nLine three',
-      slideThemeIds: [],
-      slideLayouts: [],
+      slideStyles: [],
       slideShortcutKeys: [],
       position: 0,
     },
@@ -35,8 +34,7 @@ const song: Song = {
       kind: 'chorus',
       label: 'Chorus',
       lyrics: 'Chorus line',
-      slideThemeIds: [],
-      slideLayouts: [],
+      slideStyles: [],
       slideShortcutKeys: [],
       position: 1,
     },
@@ -74,27 +72,18 @@ describe('splitIntoSlides', () => {
 });
 
 describe('buildSongSlides', () => {
-  it('gives each slide its own layout, by position', () => {
-    const layout = {
-      textBox: {
-        left: 10,
-        top: 10,
-        width: 80,
-        height: 40,
-        verticalAlign: 'top' as const,
-      },
-      textAlign: 'left' as const,
-    };
-    const laidOut = {
+  it('gives each slide its own style, by position', () => {
+    const style = { textColor: '#ffcc00', backgroundId: 'black' };
+    const styled = {
       ...song,
       sections: song.sections.map((section, index) =>
-        index === 0 ? { ...section, slideLayouts: [null, layout] } : section,
+        index === 0 ? { ...section, slideStyles: [null, style] } : section,
       ),
     };
-    const built = buildSongSlides(laidOut) ?? [];
-    expect(built[0]?.layout).toBeUndefined();
-    expect(built[1]?.layout).toEqual(layout);
-    expect(built[2]?.layout).toBeUndefined();
+    const built = buildSongSlides(styled) ?? [];
+    expect(built[0]?.style).toBeUndefined();
+    expect(built[1]?.style).toEqual(style);
+    expect(built[2]?.style).toBeUndefined();
   });
 
   it('uses the default arrangement when none is named', () => {
@@ -105,7 +94,6 @@ describe('buildSongSlides', () => {
         text: 'Line one\nLine two',
         isSectionStart: true,
         isItemStart: true,
-        themeId: null,
       },
       {
         sectionLabel: 'Verse 1',
@@ -113,7 +101,6 @@ describe('buildSongSlides', () => {
         text: 'Line three',
         isSectionStart: false,
         isItemStart: false,
-        themeId: null,
       },
       {
         sectionLabel: 'Chorus',
@@ -121,7 +108,6 @@ describe('buildSongSlides', () => {
         text: 'Chorus line',
         isSectionStart: true,
         isItemStart: false,
-        themeId: null,
       },
     ]);
   });
@@ -135,7 +121,6 @@ describe('buildSongSlides', () => {
         text: 'Chorus line',
         isSectionStart: true,
         isItemStart: true,
-        themeId: null,
       },
       {
         sectionLabel: 'Chorus',
@@ -143,24 +128,7 @@ describe('buildSongSlides', () => {
         text: 'Chorus line',
         isSectionStart: true,
         isItemStart: false,
-        themeId: null,
       },
-    ]);
-  });
-
-  it('gives each slide the theme its section names at that position', () => {
-    const themed = {
-      ...song,
-      sections: song.sections.map((section) =>
-        section.id === 'verse'
-          ? { ...section, slideThemeIds: [null, 'lower-third'] }
-          : section,
-      ),
-    };
-    expect(buildSongSlides(themed)?.map((slide) => slide.themeId)).toEqual([
-      null,
-      'lower-third',
-      null,
     ]);
   });
 

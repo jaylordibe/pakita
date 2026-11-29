@@ -1,10 +1,10 @@
 import { apiConstraints } from '../../shared/api/constraints';
 import type { ThemeTextBox } from '../../shared/theme-look';
 
-// Moving and resizing a theme's text box in the editor: whole percentages of
+// Moving and resizing a slide's text box in the editor: whole percentages of
 // the screen, inside the limits the API publishes, and always on the screen.
 
-const limits = apiConstraints.ThemeTextBoxDto;
+const limits = apiConstraints.TextBoxDto;
 const MAX_LEFT = limits.left.maximum ?? 90;
 const MAX_TOP = limits.top.maximum ?? 90;
 const MIN_WIDTH = limits.width.minimum ?? 10;

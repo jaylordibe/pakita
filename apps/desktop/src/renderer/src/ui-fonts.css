@@ -1,4 +1,4 @@
-/* The operator interface's own type, separate from the theme fonts
+/* The operator interface's own type, separate from the slide fonts
    (fonts.css). Inter for the interface, Nunito's heaviest cut for the
    wordmark — both already bundled under SIL OFL 1.1, so nothing loads
    from the network and no new licence ships. */

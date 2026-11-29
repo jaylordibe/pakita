@@ -723,7 +723,7 @@ progress::-webkit-progress-value {
 }
 
 /* ---------- List and detail panels (Show's sources, Bible, Playlists,
-   Themes, Backgrounds, People) ---------- */
+   Styles, Backgrounds, People) ---------- */
 
 /* List columns are condensed, as a presentation app's are: a thin header
    strip, compact fields, and one line per item, so a long library or a

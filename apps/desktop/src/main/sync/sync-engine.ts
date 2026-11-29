@@ -151,7 +151,7 @@ export class SyncEngine {
       }
       const contentWorkspaces = [
         ...page.songs.map((change) => change.song?.workspaceId),
-        ...page.themes.map((change) => change.theme?.workspaceId),
+        ...page.defaultStyles.map((change) => change.defaultStyle.workspaceId),
         ...page.backgrounds.map((change) => change.background?.workspaceId),
         ...page.media.map((change) => change.media?.workspaceId),
         ...page.playlists.map((change) => change.playlist?.workspaceId),
@@ -172,7 +172,7 @@ export class SyncEngine {
         return;
       }
     }
-    throw new Error('Synchronisation did not finish; try again.');
+    throw new Error('Sync did not finish; try again.');
   }
 
   private setStatus(status: SyncStatus): SyncStatus {

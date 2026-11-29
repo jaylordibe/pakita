@@ -4,13 +4,13 @@ import { computed, ref, useId } from 'vue';
 import type { ThemeTextBox } from '../../../shared/theme-look';
 import { type Edges, moveBox, resizeBox } from '../text-box-edit';
 
-// Laid over a theme preview: the theme's text box, dragged to move it and by
+// Laid over a slide preview: its text box, dragged to move it and by
 // its edges and corners to resize it, in whole percentages of the screen.
 // From the keyboard (WCAG 2.5.7), the arrow keys move it (Shift: further) and
 // Alt with the arrow keys moves its right and bottom edges.
 const textBox = defineModel<ThemeTextBox>({ required: true });
 const props = withDefaults(defineProps<{ testId?: string }>(), {
-  testId: 'theme-text-box',
+  testId: 'text-box',
 });
 
 const area = ref<HTMLElement | null>(null);

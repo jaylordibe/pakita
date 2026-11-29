@@ -1,37 +1,27 @@
 import type { LiveSource, LiveState, Slide } from '../../shared/ipc-contract';
 import {
   BLACK_BACKGROUND,
-  type BackgroundLook,
+  type ChosenBackground,
   DEFAULT_THEME_LOOK,
   type ThemeLook,
 } from '../../shared/theme-look';
 
 type ProjectorStatus = LiveState['projector'];
 
-/** A background as it is drawn, and the saved one it came from. */
-export interface ChosenBackground {
-  readonly look: BackgroundLook;
-  /** Null: black (no background, or cleared). */
-  readonly backgroundId: string | null;
-}
-
 /**
  * What is being presented: a deck of slides fixed when the presentation
  * starts, the current slide, blackout, whether the text is hidden, and the
  * background layer under the text.
  *
- * The deck — and the theme it is drawn with, and each slide's own theme — is
- * a copy taken from the local database once, at `start`. Nothing else —
- * synchronisation included — can replace it: changed content reaches the
- * screen only when the operator starts that song again. The changes made
- * while live are the operator's own:
- *
- * - `changeLook`, a theme chosen in the live column, draws every slide (its own
- *   slide themes included) until `stop`;
- * - `setBackground`, a background chosen (or cleared) in the live column, stays
- *   under the text until it is changed or the presentation stops, across
- *   slides and across another `start`. Until one is chosen, each `start`
- *   shows its theme's default background.
+ * The deck — each slide with its look and background resolved from its
+ * default style and its own style — is a copy taken from the local database
+ * once, at `start`. Nothing else — synchronisation included — can replace
+ * it: changed content reaches the screen only when the operator starts that
+ * song again. The one change made while live is the operator's own:
+ * `setBackground`, a background chosen (or cleared) in the live column,
+ * stays under the text until it is changed or the presentation stops, across
+ * slides and across another `start`, over every slide's own. Until one is
+ * chosen, each slide shows the background it carries.
  *
  * Navigation is clamped, so a key held down at either end of the deck is
  * harmless.
@@ -44,8 +34,6 @@ export class LiveSession {
   private isBlackout = false;
   private isTextHidden = false;
   private look: ThemeLook = DEFAULT_THEME_LOOK;
-  private themeId: string | null = null;
-  private isThemeChosenLive = false;
   private background: ChosenBackground = {
     look: BLACK_BACKGROUND,
     backgroundId: null,
@@ -53,9 +41,9 @@ export class LiveSession {
   private isBackgroundChosenLive = false;
 
   /**
-   * `themeId`: the theme the look came from; null for the built-in one.
-   * `defaultBackground`: that theme's default, shown unless the operator has
-   * chosen a background live.
+   * `look` and `defaultBackground`: what a slide that carries none is drawn
+   * with (a deck's slides carry their own; see `AppController`), unless the
+   * operator has chosen a background live.
    * `source`: what it was started from, for the operator's views.
    */
   start(
@@ -63,14 +51,11 @@ export class LiveSession {
     title: string,
     slides: readonly Slide[],
     look: ThemeLook,
-    themeId: string | null,
     defaultBackground: ChosenBackground,
   ): void {
     this.title = title;
     this.source = Object.freeze({ ...source });
     this.look = Object.freeze({ ...look });
-    this.themeId = themeId;
-    this.isThemeChosenLive = false;
     this.slides = Object.freeze(
       slides.map((slide) => Object.freeze({ ...slide })),
     );
@@ -123,18 +108,6 @@ export class LiveSession {
   }
 
   /**
-   * Draws the same deck, at the same slide, with another theme the operator
-   * chose — every slide, its own slide themes included. Only while
-   * presenting; it ends with the presentation.
-   */
-  changeLook(look: ThemeLook, themeId: string): void {
-    if (this.title === null) return;
-    this.look = Object.freeze({ ...look });
-    this.themeId = themeId;
-    this.isThemeChosenLive = true;
-  }
-
-  /**
    * Draws another background under the text (black for a null id), the text
    * untouched. Only while presenting; it stays until changed or stopped.
    */
@@ -157,8 +130,6 @@ export class LiveSession {
     this.isBlackout = false;
     this.isTextHidden = false;
     this.look = DEFAULT_THEME_LOOK;
-    this.themeId = null;
-    this.isThemeChosenLive = false;
     this.background = { look: BLACK_BACKGROUND, backgroundId: null };
     this.isBackgroundChosenLive = false;
   }
@@ -168,6 +139,9 @@ export class LiveSession {
   }
 
   snapshot(projector: ProjectorStatus): LiveState {
+    const background =
+      (!this.isBackgroundChosenLive && this.slides[this.index]?.background) ||
+      this.background;
     return {
       isLive: this.isLive,
       source: this.source,
@@ -177,10 +151,8 @@ export class LiveSession {
       isBlackout: this.isBlackout,
       isTextHidden: this.isTextHidden,
       look: this.look,
-      themeId: this.themeId,
-      isThemeChosenLive: this.isThemeChosenLive,
-      background: this.background.look,
-      backgroundId: this.background.backgroundId,
+      background: background.look,
+      backgroundId: background.backgroundId,
       projector: this.isLive ? projector : 'off',
     };
   }

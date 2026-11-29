@@ -6,8 +6,8 @@
 
 Pakita is a free, open-source worship presentation app for churches: song
 lyrics (typed, or pasted from a lyrics site), Bible passages, service
-playlists and themes with a colour, gradient, image or looping video behind
-the words, presented from a laptop to a projector.
+playlists, and slides styled however a church likes, with a color, gradient,
+image or looping video behind the words, presented from a laptop to a projector.
 
 Content is managed on the church's own server and synchronised to each
 laptop, background videos and images included, so a service can be
@@ -77,7 +77,7 @@ pnpm --filter @pakita/api seed:sample
 ```
 
 It adds **Grace Community Church** with five public-domain hymns (two with
-a short arrangement), two themes (Evening is the default), a few World
+a short arrangement), its default styles for songs and the Bible, a few World
 English Bible passages and a **Sunday Service** playlist for the coming
 Sunday. Running it again changes nothing. It is for development only: it
 refuses `NODE_ENV=production`, and a church server never runs it.
@@ -94,7 +94,7 @@ that church. These are the sample church's, all with the password
 |---|---|---|
 | Owner | `owner@gracechurch.example.com` | Everything, including deleting the church and handing it over |
 | Admin | `admin@gracechurch.example.com` | Everything else: the library, the members and their roles |
-| Manager | `manager@gracechurch.example.com` | The library (songs, themes, playlists); can add members but not change roles |
+| Manager | `manager@gracechurch.example.com` | The library (songs, styles, playlists); can add members but not change roles |
 | Staff | `staff@gracechurch.example.com` | Presents the library; changes nothing (the usual volunteer) |
 
 **Platform accounts** run the server itself and belong to no church.
@@ -127,12 +127,14 @@ Then walk through a Sunday as the media team would:
    go live with the reference shown beneath.
 4. **Playlists**: open *Sunday Service*, check every entry is ready on this
    laptop, and **Present playlist** to run the whole service as one deck.
-5. **Themes** (manager and above): edit *Evening* and watch the preview.
-   Choose its Background: a colour, a gradient, an image or a video
+5. **Styles** (manager and above): change how song slides look (font, size,
+   color, alignment, the text's box, the background) and watch the preview.
+   In **Backgrounds**, add a color, a gradient, an image or a video
    (uploading needs object storage, above). A video larger than 1080p, or a
-   `.mov`, is converted on the laptop before it is uploaded.
-6. While presenting, switch the theme from the live bar: the slide stays put,
-   and the playlist's own theme returns at the next **Go live**.
+   `.mov`, is converted on the laptop before it is uploaded. In a song, any
+   slide can have its own style.
+6. While presenting, choose another background from the live column: the
+   slide stays put, and the slides' own backgrounds return at **Stop**.
 7. Stop the API and present again: everything still works offline.
 
 Managers and above also add songs and build playlists; staff see the same

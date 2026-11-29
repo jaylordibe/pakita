@@ -20,7 +20,7 @@ const SESSION_ENDED_CODES = new Set([
 
 export class SignInRequiredError extends Error {
   constructor() {
-    super('Sign in again to synchronise or edit.');
+    super('Sign in again to sync or edit.');
     this.name = 'SignInRequiredError';
   }
 }

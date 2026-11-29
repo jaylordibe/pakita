@@ -25,7 +25,7 @@ export const DEFAULT_LINES_PER_SLIDE: LinesPerSlide = 4;
 
 /**
  * A line longer than this may wrap on the projector. It is only a warning:
- * how much fits depends on the theme, and the line is never changed.
+ * how much fits depends on the style, and the line is never changed.
  */
 export const LONG_LINE_LENGTH = 40;
 

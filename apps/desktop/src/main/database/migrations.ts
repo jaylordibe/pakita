@@ -154,6 +154,22 @@ export const MIGRATIONS: readonly string[] = [
   DELETE FROM resync_seen;
   UPDATE workspace_sync_states SET cursor = 0, is_resyncing = 1;
   `,
+  // 8 — default styles replace themes: one per workspace and kind of slide
+  // (songs, Bible), the server's response as the payload. Themes go; songs
+  // and playlists no longer name one. As in 6, read the whole history again
+  // in resync mode (the server's new epoch asks for it too).
+  `
+  CREATE TABLE default_styles (
+    workspace_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    sync_version INTEGER NOT NULL CHECK (sync_version > 0),
+    payload TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, kind)
+  ) STRICT;
+  DROP TABLE themes;
+  DELETE FROM resync_seen;
+  UPDATE workspace_sync_states SET cursor = 0, is_resyncing = 1;
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

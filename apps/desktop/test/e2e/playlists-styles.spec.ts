@@ -11,9 +11,9 @@ import { join } from 'node:path';
 import { findProjector, launchApp } from './support/launch';
 import { startTestApi, type TestApi } from './support/test-api';
 
-// Phase 4's acceptance flow against a real API: a theme and a playlist made
-// on the laptop, the playlist's readiness, and the playlist presented as one
-// themed deck.
+// Phase 4's acceptance flow against a real API: the song style and a
+// playlist made on the laptop, the playlist's readiness, and the playlist
+// presented as one deck; then the song editor's slides and their styles.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -63,8 +63,8 @@ test('offers no Bible import inside a church', async () => {
   await expect(operator.getByTestId('bible-import-open')).toHaveCount(0);
 });
 
-test('creates the church’s default theme, previewed as it will look', async () => {
-  // A saved background first: the theme shows it by default.
+test('sets the church’s song style, previewed as it will look', async () => {
+  // A saved background first: the style shows it.
   await operator.getByTestId('tab-backgrounds').click();
   await operator.getByTestId('background-new').click();
   await operator.getByTestId('background-name').fill('Ocean');
@@ -75,38 +75,39 @@ test('creates the church’s default theme, previewed as it will look', async ()
     'Gradient',
   );
 
-  await operator.getByTestId('tab-themes').click();
-  await operator.getByTestId('theme-new').click();
-  await operator.getByTestId('theme-name').fill('Evening');
+  // Styles: Songs is open first, with nothing to save yet.
+  await operator.getByTestId('tab-styles').click();
+  await expect(operator.getByTestId('style-song')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(operator.getByTestId('style-save')).toBeDisabled();
   await operator
-    .getByTestId('theme-default-background')
+    .getByTestId('style-background')
     .selectOption({ label: 'Ocean' });
-  await operator.getByTestId('theme-font').selectOption('serif');
-  await operator.getByTestId('theme-default').check();
+  await operator.getByTestId('style-font').selectOption('serif');
   await expect(operator.getByTestId('theme-preview')).toHaveCSS(
     'font-family',
     /Merriweather/,
   );
-  await operator.getByTestId('theme-save').click();
-  await expect(operator.getByTestId('theme-Evening')).toContainText(
-    '(default)',
-  );
-  await operator.getByTestId('theme-search').fill('morning');
-  await expect(operator.getByTestId('theme-Evening')).toHaveCount(0);
-  await operator.getByTestId('theme-search').fill('even');
-  await expect(operator.getByTestId('theme-Evening')).toBeVisible();
-  // Saved, said where it was saved, and the theme stays open to keep tuning.
-  await expect(operator.getByTestId('theme-saved')).toHaveText('Theme saved');
-  await expect(operator.getByTestId('theme-name')).toHaveValue('Evening');
-  // A change since is not saved, so the note goes.
-  await operator.getByTestId('theme-font').selectOption('sans');
-  await expect(operator.getByTestId('theme-saved')).toHaveCount(0);
-  await operator.getByTestId('theme-font').selectOption('serif');
+  await operator.getByTestId('style-save').click();
+  await expect(operator.getByTestId('style-saved')).toHaveText('Saved');
+  await expect(operator.getByTestId('style-save')).toBeDisabled();
+  // A change since is not saved, so the note goes; undone, it is as saved.
+  await operator.getByTestId('style-font').selectOption('sans');
+  await expect(operator.getByTestId('style-saved')).toHaveCount(0);
+  await operator.getByTestId('style-revert').click();
+  await expect(operator.getByTestId('style-font')).toHaveValue('serif');
+
+  // The Bible style is its own, untouched.
+  await operator.getByTestId('style-bible').click();
+  await expect(operator.getByTestId('style-font')).toHaveValue('sans');
+  await expect(operator.getByTestId('style-background')).toHaveValue('black');
 });
 
 test('plans a playlist from the library and shows what is ready', async () => {
   await operator.getByTestId('tab-playlists').click();
-  // A button, like New theme: never a box that reads as a search.
+  // A button, like New background: never a box that reads as a search.
   await operator.getByTestId('playlist-new').click();
   const name = operator.getByTestId('playlist-new-name');
   await expect(name).toBeFocused();
@@ -297,7 +298,7 @@ test('marks an entry whose song was deleted as not ready', async () => {
   );
 });
 
-test('presents the playlist with the default theme', async () => {
+test('presents the playlist with the song style', async () => {
   await operator.getByTestId('playlist-present').click();
   const projector = await findProjector(application);
   await expect(projector.locator('#slide')).toHaveText('Amazing grace');
@@ -316,8 +317,8 @@ test('presents the playlist with the default theme', async () => {
     ),
   );
   expect(loadedFaces).toContain('Merriweather loaded');
-  // A theme with no text box set fits the text to the whole screen less a
-  // 5% margin, as before text boxes existed.
+  // A style with no text box moved fits the text to the whole screen less a
+  // 5% margin.
   expect(await textBoxShare(projector)).toEqual({
     left: 5,
     top: 5,
@@ -341,19 +342,11 @@ async function textBoxShare(projector: Page) {
   });
 }
 
-test('switches the theme while live, on the same slide, until Stop', async () => {
+test('changes the background live, on the same slide, until Stop', async () => {
   await api.request('POST', `/api/workspaces/${api.workspace.id}/backgrounds`, {
     name: 'Navy',
     kind: 'solid',
     color: '#102030',
-  });
-  await api.request('POST', `/api/workspaces/${api.workspace.id}/themes`, {
-    name: 'Plain',
-    textColor: '#ffffff',
-    font: 'sans',
-    textScale: 100,
-    textAlign: 'center',
-    isDefault: false,
   });
   await operator.getByTestId('sync-now').click();
   await expect(operator.getByTestId('sync-status')).toContainText('Synced');
@@ -361,17 +354,7 @@ test('switches the theme while live, on the same slide, until Stop', async () =>
   await operator.getByTestId('playlist-present').click();
   const projector = await findProjector(application);
   await expect(projector.locator('#slide')).toHaveText('Amazing grace');
-  const themeSelect = operator.getByTestId('live-theme-select');
-  // The playlist's theme (the church default) is the one on screen.
-  await expect(themeSelect.locator('option:checked')).toHaveText('Evening');
 
-  await themeSelect.selectOption({ label: 'Plain' });
-  await expect(projector.locator('#stage')).toHaveCSS('font-family', /Inter/);
-  // A theme formats the text only: the background stays as it was.
-  await expect(projector.locator('#stage')).toHaveCSS(
-    'background-image',
-    /linear-gradient/,
-  );
   // The background is a layer of its own, changed alone, from the Show
   // workspace's media bin.
   await operator.getByTestId('tab-show').click();
@@ -388,17 +371,19 @@ test('switches the theme while live, on the same slide, until Stop', async () =>
     'aria-pressed',
     'false',
   );
-  await expect(projector.locator('#stage')).toHaveCSS('font-family', /Inter/);
-  // The same slide: switching a theme never moves the presentation.
+  // The text keeps its style, on the same slide.
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'font-family',
+    /Merriweather/,
+  );
   await expect(projector.locator('#slide')).toHaveText('Amazing grace');
-  // The presenter keys work the presentation, never the theme.
+  // The presenter keys work the presentation.
   await operator.keyboard.press('b');
   await expect(projector.locator('#stage')).toHaveClass(/is-dark/);
   await operator.keyboard.press('b');
   await expect(projector.locator('#stage')).not.toHaveClass(/is-dark/);
-  await expect(themeSelect.locator('option:checked')).toHaveText('Plain');
 
-  // Until Stop: presenting again uses the playlist's own theme.
+  // Until Stop: presenting again shows the song style's background.
   await operator.getByTestId('live-stop').click();
   await operator.getByTestId('tab-playlists').click();
   await operator.getByTestId('playlist-Sunday service').click();
@@ -409,22 +394,19 @@ test('switches the theme while live, on the same slide, until Stop', async () =>
     'background-image',
     /linear-gradient/,
   );
-  await expect(
-    operator.getByTestId('live-theme-select').locator('option:checked'),
-  ).toHaveText('Evening');
   await operator.getByTestId('live-stop').click();
 });
 
-test('places the text in the theme’s text box, set by dragging and from the keyboard', async () => {
-  await operator.getByTestId('tab-themes').click();
-  await operator.getByTestId('theme-Evening').click();
-  const textBox = operator.getByTestId('theme-text-box');
+test('places the text in the song style’s text box, set by dragging and from the keyboard', async () => {
+  await operator.getByTestId('tab-styles').click();
+  await operator.getByTestId('style-song').click();
+  const textBox = operator.getByTestId('style-text-box');
   await expect(textBox).toHaveAttribute('aria-label', /5% from the top/);
 
   // Drag the top edge down by 60% of the preview: a lower third.
   const preview = (await operator.getByTestId('theme-preview').boundingBox())!;
   const handle = (await operator
-    .getByTestId('theme-text-box-top')
+    .getByTestId('style-text-box-top')
     .boundingBox())!;
   const handleX = handle.x + handle.width / 2;
   const handleY = handle.y + handle.height / 2;
@@ -450,7 +432,7 @@ test('places the text in the theme’s text box, set by dragging and from the ke
     'aria-label',
     /60% from the top, 90% wide, 31% high/,
   );
-  await operator.getByTestId('theme-text-position').selectOption('bottom');
+  await operator.getByTestId('style-valign-bottom').check();
   // The preview draws the same box.
   await expect(
     operator.getByTestId('theme-preview').locator('.preview-box'),
@@ -472,15 +454,14 @@ test('places the text in the theme’s text box, set by dragging and from the ke
     ),
   ).toBeLessThanOrEqual(1);
   expect(previewText!.height).toBeGreaterThan(previewBox!.height * 0.3);
-  await operator.getByTestId('theme-save').click();
-  await expect(operator.getByTestId('theme-save')).toHaveText(/Save theme/);
+  await operator.getByTestId('style-save').click();
+  await expect(operator.getByTestId('style-saved')).toBeVisible();
 
-  const themes = await api.request<{
-    data: Array<{ name: string; textBox: Record<string, unknown> }>;
-  }>('GET', `/api/workspaces/${api.workspace.id}/themes`);
-  expect(
-    themes.data.find((theme) => theme.name === 'Evening')?.textBox,
-  ).toEqual({
+  const songStyle = await api.request<{ textBox: Record<string, unknown> }>(
+    'GET',
+    `/api/workspaces/${api.workspace.id}/default-styles/song`,
+  );
+  expect(songStyle.textBox).toEqual({
     left: 5,
     top: 60,
     width: 90,
@@ -593,58 +574,6 @@ test('jumps to a section by its number key, crossfading the text', async () => {
   await operator.getByTestId('live-stop').click();
 });
 
-test('draws a slide with its own theme, until a theme is chosen live', async () => {
-  await operator.getByTestId('tab-show').click();
-  await operator.getByTestId('library-song-Sections').click();
-  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
-  // The chorus's first slide (the song's second), opened from its tile, in
-  // the plain theme.
-  await operator.getByTestId('editor-slide-1').click();
-  await operator.getByTestId('slide-theme').selectOption({ label: 'Plain' });
-  await operator.getByTestId('song-save').click();
-  await expect(operator.getByTestId('song-slide-0')).toBeVisible();
-
-  const songs = await api.request<{
-    data: Array<{
-      title: string;
-      sections: Array<{ label: string; slideThemeIds: Array<string | null> }>;
-    }>;
-  }>('GET', `/api/workspaces/${api.workspace.id}/songs`);
-  const chorus = songs.data
-    .find((song) => song.title === 'Sections')!
-    .sections.find((section) => section.label === 'Chorus')!;
-  expect(chorus.slideThemeIds).toEqual([expect.any(String)]);
-
-  await operator.getByTestId('go-live').click();
-  const projector = await findProjector(application);
-  await expect(projector.locator('#slide')).toHaveText('Verse one');
-  await expect(projector.locator('#stage')).toHaveCSS(
-    'font-family',
-    /Merriweather/,
-  );
-  await operator.keyboard.press('2');
-  await expect(projector.locator('#slide')).toHaveText('Chorus one');
-  await expect(projector.locator('#stage')).toHaveCSS('font-family', /Inter/);
-  // Its next slide has no theme of its own: the song's theme again.
-  await operator.keyboard.press('ArrowRight');
-  await expect(projector.locator('#slide')).toHaveText('Chorus two');
-  await expect(projector.locator('#stage')).toHaveCSS(
-    'font-family',
-    /Merriweather/,
-  );
-  // A theme chosen live draws every slide, slide themes included.
-  await operator
-    .getByTestId('live-theme-select')
-    .selectOption({ label: 'Evening' });
-  await operator.keyboard.press('2');
-  await expect(projector.locator('#slide')).toHaveText('Chorus one');
-  await expect(projector.locator('#stage')).toHaveCSS(
-    'font-family',
-    /Merriweather/,
-  );
-  await operator.getByTestId('live-stop').click();
-});
-
 test('numbers each playlist item’s sections from 1', async () => {
   // The playlist still holds an entry whose song was deleted: adding to it
   // works all the same, and that entry stays, not ready.
@@ -680,7 +609,7 @@ test('numbers each playlist item’s sections from 1', async () => {
   await operator.getByTestId('live-stop').click();
 });
 
-test('gives one slide its own text box and alignment, drawn live', async () => {
+test('gives one slide its own style and background, drawn live', async () => {
   await api.request('POST', `/api/workspaces/${api.workspace.id}/songs`, {
     title: 'Layouts',
     sections: [
@@ -692,6 +621,12 @@ test('gives one slide its own text box and alignment, drawn live', async () => {
       },
     ],
   });
+  const navyId = (
+    await api.request<{ data: Array<{ id: string; name: string }> }>(
+      'GET',
+      `/api/workspaces/${api.workspace.id}/backgrounds`,
+    )
+  ).data.find((background) => background.name === 'Navy')?.id;
   await operator.getByTestId('sync-now').click();
   await expect(operator.getByTestId('sync-status')).toContainText('Synced');
   await operator.getByTestId('tab-show').click();
@@ -707,11 +642,22 @@ test('gives one slide its own text box and alignment, drawn live', async () => {
     await operator.keyboard.press('Shift+ArrowUp');
   }
   await operator.getByTestId('slide-align-left').check();
+  // Its own font, size, color and background; the color then back to the
+  // default, and again its own.
+  await operator.getByTestId('slide-font').selectOption('condensed');
+  await operator.getByTestId('slide-size').selectOption('150');
+  await operator.getByTestId('slide-color').fill('#ffcc00');
+  await operator.getByTestId('slide-color-default').click();
+  await expect(operator.getByTestId('slide-color-default')).toHaveCount(0);
+  await operator.getByTestId('slide-color').fill('#ffcc00');
+  await operator
+    .getByTestId('slide-background')
+    .selectOption({ label: 'Navy' });
   await expect(operator.getByTestId('editor-slide-1')).toContainText(
-    'Own layout',
+    'Own style',
   );
   await expect(operator.getByTestId('editor-slide-0')).not.toContainText(
-    'Own layout',
+    'Own style',
   );
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('song-slide-0')).toBeVisible();
@@ -719,16 +665,20 @@ test('gives one slide its own text box and alignment, drawn live', async () => {
   const songs = await api.request<{
     data: Array<{
       title: string;
-      sections: Array<{ slideLayouts: unknown[] }>;
+      sections: Array<{ slideStyles: unknown[] }>;
     }>;
   }>('GET', `/api/workspaces/${api.workspace.id}/songs`);
   expect(
     songs.data.find((entry) => entry.title === 'Layouts')?.sections[0]
-      ?.slideLayouts,
+      ?.slideStyles,
   ).toEqual([
     null,
     {
-      // The theme's box (Evening: 60% down, 31% high), 20% higher.
+      font: 'condensed',
+      textScale: 150,
+      textColor: '#ffcc00',
+      backgroundId: navyId,
+      // The song style's box (60% down, 31% high), 20% higher.
       textBox: {
         left: 5,
         top: 40,
@@ -740,7 +690,7 @@ test('gives one slide its own text box and alignment, drawn live', async () => {
     },
   ]);
 
-  // Live, the first slide keeps the theme's box; the second has its own.
+  // Live, the first slide keeps the song style's box; the second has its own.
   await operator.getByTestId('go-live').click();
   const projector = await findProjector(application);
   await expect(projector.locator('#slide')).toHaveText('First slide');
@@ -753,13 +703,28 @@ test('gives one slide its own text box and alignment, drawn live', async () => {
     .poll(() => textBoxShare(projector))
     .toEqual({ left: 5, top: 40, width: 90, height: 31 });
   await expect(projector.locator('#stage')).toHaveCSS('text-align', 'left');
+  await expect(projector.locator('#stage')).toHaveCSS('font-family', /Oswald/);
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'color',
+    'rgb(255, 204, 0)',
+  );
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'background-color',
+    'rgb(16, 32, 48)',
+  );
+  // The next slide has none of its own: the song style's background again.
+  await operator.getByTestId('live-previous').click();
+  await expect(projector.locator('#stage')).not.toHaveCSS(
+    'background-color',
+    'rgb(16, 32, 48)',
+  );
 
-  // Reset to its theme, it follows the theme again.
+  // Reset to the default, it follows the song style again.
   await operator.getByRole('button', { name: 'Edit', exact: true }).click();
   await operator.getByTestId('editor-slide-1').click();
-  await operator.getByTestId('slide-layout-reset').click();
+  await operator.getByTestId('slide-style-reset').click();
   await expect(operator.getByTestId('editor-slide-1')).not.toContainText(
-    'Own layout',
+    'Own style',
   );
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('song-slide-0')).toBeVisible();
@@ -935,6 +900,15 @@ test('changes a repeat’s words too, on request, and stores it once', async () 
   await operator.getByTestId('slide-change-copies').click();
   await expect(operator.getByTestId('editor-slide-0')).toContainText(
     'Holy, holy, holy!',
+  );
+  // Its look changed: offered to the copy too, which then matches it.
+  await operator.getByTestId('slide-font').selectOption('rounded');
+  await expect(operator.getByTestId('editor-slide-0')).not.toContainText(
+    'Own style',
+  );
+  await operator.getByTestId('slide-change-copies').click();
+  await expect(operator.getByTestId('editor-slide-0')).toContainText(
+    'Own style',
   );
   await operator.getByTestId('song-save').click();
   await expect

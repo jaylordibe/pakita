@@ -429,7 +429,7 @@ onUnmounted(() => {
         <span class="empty-mark"><AppIcon name="bible" /></span>
         <p data-testid="bible-empty">
           There is no Bible on this laptop yet. Once a translation is imported
-          on the church server, it arrives with the next synchronisation.
+          on the church server, it arrives with the next sync.
         </p>
       </div>
       <p

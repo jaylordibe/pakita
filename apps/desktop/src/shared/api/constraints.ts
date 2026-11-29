@@ -64,10 +64,6 @@ export const apiConstraints = {
     sections: { minItems: 1 },
     arrangements: { minItems: 1 },
   },
-  CreateThemeDto: {
-    name: { minLength: 1, maxLength: 60 },
-    textScale: { minimum: 50, maximum: 200 },
-  },
   CreateUserDto: {
     password: {
       minLength: 8,
@@ -119,19 +115,19 @@ export const apiConstraints = {
     bookName: { minLength: 1, maxLength: 60 },
   },
   RefreshTokenDto: { refreshToken: { minLength: 20, maxLength: 512 } },
+  SlideStyleDto: { textScale: { minimum: 50, maximum: 200 } },
   SongArrangementInputDto: {
     name: { minLength: 1, maxLength: 60 },
     sectionKeys: { minItems: 1 },
   },
   SongSectionInputDto: {
-    slideThemeIds: { maxItems: 200 },
-    slideLayouts: { maxItems: 200 },
+    slideStyles: { maxItems: 200 },
     slideShortcutKeys: { maxItems: 200, itemPattern: '^[0-9AC-SU-Z]$' },
     key: { pattern: '^[A-Za-z0-9_-]{1,40}$' },
     label: { minLength: 1, maxLength: 60 },
     lyrics: { minLength: 1, maxLength: 10000 },
   },
-  ThemeTextBoxDto: {
+  TextBoxDto: {
     left: { minimum: 0, maximum: 90 },
     top: { minimum: 0, maximum: 90 },
     width: { minimum: 10, maximum: 100 },
@@ -161,6 +157,7 @@ export const apiConstraints = {
     },
   },
   UpdateBackgroundDto: { name: { minLength: 1, maxLength: 60 } },
+  UpdateDefaultStyleDto: { textScale: { minimum: 50, maximum: 200 } },
   UpdateDeviceTokenDto: {
     token: { minLength: 1, maxLength: 512 },
     deviceOsVersion: { minLength: 1, maxLength: 50 },
@@ -183,10 +180,6 @@ export const apiConstraints = {
     artist: { maxLength: 200 },
     sections: { minItems: 1 },
     arrangements: { minItems: 1 },
-  },
-  UpdateThemeDto: {
-    name: { minLength: 1, maxLength: 60 },
-    textScale: { minimum: 50, maximum: 200 },
   },
   UpdateUserDto: {
     username: { minLength: 3, maxLength: 30, pattern: '^[a-zA-Z0-9._-]+$' },

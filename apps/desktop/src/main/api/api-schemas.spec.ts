@@ -1,23 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import { FULL_SCREEN_TEXT_BOX } from '../../shared/theme-look';
-import { textBoxSchema, themeSchema } from './api-schemas';
+import { defaultStyleSchema, textBoxSchema } from './api-schemas';
 
-const THEME = {
-  id: '6f1c2b0a-8d0e-4f3a-9b5e-2a1d3c4b5e6f',
+const STYLE = {
   workspaceId: 'workspace',
-  name: 'Sunday',
-  background: 'solid',
-  backgroundColor: '#000000',
+  kind: 'song',
   textColor: '#ffffff',
   font: 'sans',
   textScale: 100,
   textAlign: 'center',
-  backgroundMediaId: null,
-  isDefault: false,
+  backgroundId: null,
   syncVersion: 1,
-  createdAt: '2026-11-28T00:00:00.000Z',
-  updatedAt: '2026-11-28T00:00:00.000Z',
 };
 const LOWER_THIRD = {
   left: 5,
@@ -27,19 +21,31 @@ const LOWER_THIRD = {
   verticalAlign: 'bottom',
 };
 
-describe('themeSchema', () => {
-  it('keeps a theme’s text box', () => {
+describe('defaultStyleSchema', () => {
+  it('keeps a style’s text box', () => {
     expect(
-      themeSchema.parse({ ...THEME, textBox: LOWER_THIRD }).textBox,
+      defaultStyleSchema.parse({ ...STYLE, textBox: LOWER_THIRD }).textBox,
     ).toEqual(LOWER_THIRD);
   });
 
-  it('fits a theme stored before text boxes existed to the whole screen', () => {
-    expect(themeSchema.parse(THEME).textBox).toEqual(FULL_SCREEN_TEXT_BOX);
+  it('reads a value this build does not know as the plainest one', () => {
+    const parsed = defaultStyleSchema.parse({
+      ...STYLE,
+      font: 'comic',
+      textAlign: 'justify',
+      textBox: { ...LOWER_THIRD, top: 90 },
+    });
+    expect(parsed).toMatchObject({
+      font: 'sans',
+      textAlign: 'center',
+      textBox: FULL_SCREEN_TEXT_BOX,
+    });
+  });
+
+  it('refuses a kind of slide this build does not know', () => {
     expect(
-      themeSchema.parse({ ...THEME, textBox: { ...LOWER_THIRD, top: 90 } })
-        .textBox,
-    ).toEqual(FULL_SCREEN_TEXT_BOX);
+      defaultStyleSchema.safeParse({ ...STYLE, kind: 'hymn' }).success,
+    ).toBe(false);
   });
 });
 

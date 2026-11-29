@@ -46,8 +46,6 @@ const liveState = ref<LiveState>({
   isBlackout: false,
   isTextHidden: false,
   look: DEFAULT_THEME_LOOK,
-  themeId: null,
-  isThemeChosenLive: false,
   background: BLACK_BACKGROUND,
   backgroundId: null,
   projector: 'off',
