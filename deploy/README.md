@@ -34,7 +34,7 @@ Follow [`shared-server.md`](shared-server.md) instead.
    release's images.
 
    ```sh
-   git clone --depth 1 --branch v0.4.0 https://github.com/jaylordibe/pakita.git
+   git clone --depth 1 --branch v0.4.1 https://github.com/jaylordibe/pakita.git
    cd pakita/deploy
    ```
 
@@ -161,7 +161,7 @@ not part of the backups.
 ## Update
 
 ```sh
-./update.sh 0.4.0
+./update.sh 0.4.1
 ```
 
 A release is its images and the files in this folder (`compose.yaml`, the
@@ -171,20 +171,20 @@ downloads the release, migrates the database and starts the new version. If
 the release cannot be downloaded, the files go back to where they were and
 nothing else changes. Going back is the same: `./update.sh <old version>`.
 Read the release notes first: a release may require newer desktop apps, and
-says so. 0.4.0 does: desktops older than 0.4.0 are told to update.
+says so. 0.4.1 does: desktops older than 0.4.1 are told to update.
 
-### Updating to 0.4.0: default styles replace themes
+### Updating to 0.4.1: default styles replace themes
 
-0.4.0 turns each church's default theme into its two default styles
+0.4.1 turns each church's default theme into its two default styles
 (songs and Bible), writes each slide theme's look into the slide itself, and
 removes themes. A playlist that chose its own theme loses it and takes the
 default styles. A background is no longer shown automatically: the operator
 chooses it live, and every presentation starts on black until they do. See what it will do to each church first, without changing
-anything, from this folder (0.4.0 is the release you are updating to):
+anything, from this folder (0.4.1 is the release you are updating to):
 
 ```sh
-PAKITA_VERSION=0.4.0 docker compose pull migrate
-PAKITA_VERSION=0.4.0 docker compose run --rm --no-deps migrate pnpm default-styles:dry-run
+PAKITA_VERSION=0.4.1 docker compose pull migrate
+PAKITA_VERSION=0.4.1 docker compose run --rm --no-deps migrate pnpm default-styles:dry-run
 ```
 
 It lists, per church, where its default styles come from, how many slides get
@@ -197,9 +197,9 @@ A server whose `update.sh` is from 0.3.1 or earlier checks out the tag itself,
 once, then updates as above from then on:
 
 ```sh
-git -C .. fetch --depth 1 origin tag v0.4.0
-git -C .. checkout v0.4.0
-./update.sh 0.4.0
+git -C .. fetch --depth 1 origin tag v0.4.1
+git -C .. checkout v0.4.1
+./update.sh 0.4.1
 ```
 
 ## Back up and restore

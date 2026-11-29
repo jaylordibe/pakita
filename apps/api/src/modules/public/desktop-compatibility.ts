@@ -50,8 +50,8 @@ import { resolve } from 'node:path';
 //    live only (no `backgroundId` in a style). Not backward compatible:
 //    raise MINIMUM_DESKTOP_VERSION to the release that carries this.
 export const API_LEVEL = 16;
-// 0.4.0: API level 16 removed themes; an older desktop cannot read the feed.
-export const MINIMUM_DESKTOP_VERSION = '0.4.0';
+// 0.4.1: API level 16 removed themes; an older desktop cannot read the feed.
+export const MINIMUM_DESKTOP_VERSION = '0.4.1';
 
 // This package's version, read once from its package.json: three levels up
 // from both `src/modules/public` and the built `dist/modules/public`.
