@@ -8739,6 +8739,14 @@
               ]
             }
           },
+          "slideShortcutKeys": {
+            "type": "array",
+            "description": "Each slide's shortcut key, by slide position (1–9, 0, or a letter other\nthan B and T); null, or no entry: none.",
+            "items": {
+              "type": "string",
+              "nullable": true
+            }
+          },
           "id": {
             "type": "string"
           },
@@ -8766,6 +8774,7 @@
         "required": [
           "slideThemeIds",
           "slideLayouts",
+          "slideShortcutKeys",
           "id",
           "kind",
           "label",
@@ -9576,6 +9585,16 @@
                   "$ref": "#/components/schemas/SlideLayoutDto"
                 }
               ]
+            },
+            "maxItems": 200
+          },
+          "slideShortcutKeys": {
+            "type": "array",
+            "description": "Each slide's shortcut key, by slide position, or null for none: 1–9, 0,\nor a letter other than B and T (any case; stored in capitals). While the\nsong is live, one press shows that slide. A key is on one slide of a song\nat most. Omitted on an update: the section whose id is this section's\n`key` keeps the keys it has; an empty array clears them.",
+            "items": {
+              "type": "string",
+              "nullable": true,
+              "pattern": "^[0-9AC-SU-Z]$"
             },
             "maxItems": 200
           },

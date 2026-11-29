@@ -52,6 +52,7 @@ export class SongsService {
     actorId: string,
   ): Promise<SongWithContent> {
     const arrangements = resolveArrangements(dto.sections, dto.arrangements);
+    assertShortcutKeysUnique(dto.sections, []);
     await this.assertSlideThemesValid(workspaceId, dto.sections);
     const songId = await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
@@ -154,6 +155,7 @@ export class SongsService {
       ? resolveArrangements(dto.sections, dto.arrangements)
       : undefined;
     if (dto.sections) {
+      assertShortcutKeysUnique(dto.sections, existing.sections);
       await this.assertSlideThemesValid(
         workspaceId,
         dto.sections,
@@ -231,9 +233,10 @@ export class SongsService {
         kind: section.kind as SongSectionKind,
         label: section.label,
         lyrics: section.lyrics,
-        // A layout belongs to the slide, not the church: it goes along.
-        // Themes are this church's own, so slide themes do not.
+        // A layout and a shortcut key belong to the slide, not the church:
+        // they go along. Themes are this church's own, so slide themes do not.
         slideLayouts: storedSlideLayouts(section),
+        slideShortcutKeys: storedShortcutKeys(section),
       }));
     const arrangements = [...source.arrangements]
       .sort((first, second) => first.position - second.position)
@@ -434,9 +437,9 @@ export function resolveArrangements(
 
 /**
  * Writes a song's sections and arrangements. `heldSections` are the ones
- * being replaced: a section that omits `slideLayouts` keeps the layouts of
- * the held section whose id is its key, so a client that does not know the
- * field never erases them.
+ * being replaced: a section that omits `slideLayouts` or `slideShortcutKeys`
+ * keeps those of the held section whose id is its key, so a client that does
+ * not know the field never erases them.
  */
 async function writeContent(
   transaction: Prisma.TransactionClient,
@@ -462,6 +465,7 @@ async function writeContent(
         : withoutTrailingGaps(
             section.slideLayouts.map(slideLayoutOrNull),
           )) as unknown as Prisma.InputJsonValue,
+      slideShortcutKeys: withoutTrailingGaps(shortcutKeysOf(section, heldById)),
       position,
     })),
   });
@@ -530,4 +534,49 @@ function storedSlideLayouts(
   return section && Array.isArray(section.slideLayouts)
     ? (section.slideLayouts as unknown as Array<SlideLayoutDto | null>)
     : [];
+}
+
+/** A stored section's shortcut keys; none for a section that is not there. */
+function storedShortcutKeys(
+  section: SongSection | undefined,
+): Array<string | null> {
+  return section && Array.isArray(section.slideShortcutKeys)
+    ? (section.slideShortcutKeys as Array<string | null>)
+    : [];
+}
+
+/** The keys a section will have: as sent, else as it holds them. */
+function shortcutKeysOf(
+  section: SongSectionInputDto,
+  heldById: ReadonlyMap<string, SongSection>,
+): Array<string | null> {
+  return (
+    section.slideShortcutKeys ?? storedShortcutKeys(heldById.get(section.key))
+  );
+}
+
+/**
+ * A shortcut key shows one slide, so it is on one slide of a song at most
+ * (a section sung twice is still one slide).
+ */
+function assertShortcutKeysUnique(
+  sections: readonly SongSectionInputDto[],
+  heldSections: readonly SongSection[],
+): void {
+  const heldById = new Map(heldSections.map((held) => [held.id, held]));
+  const seen = new Set<string>();
+  const problems: Array<{ field: string; constraints: string[] }> = [];
+  sections.forEach((section, index) => {
+    for (const key of shortcutKeysOf(section, heldById)) {
+      if (key === null) continue;
+      if (seen.has(key)) {
+        problems.push({
+          field: `sections[${index}].slideShortcutKeys`,
+          constraints: [`shortcut key "${key}" is on more than one slide`],
+        });
+      }
+      seen.add(key);
+    }
+  });
+  if (problems.length > 0) throw Errors.validationFailed(problems);
 }

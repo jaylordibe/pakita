@@ -44,6 +44,15 @@ export class SongSectionResponseDto {
     items: { nullable: true, allOf: [{ $ref: getSchemaPath(SlideLayoutDto) }] },
   })
   slideLayouts!: Array<SlideLayoutDto | null>;
+  /**
+   * Each slide's shortcut key, by slide position (1–9, 0, or a letter other
+   * than B and T); null, or no entry: none.
+   */
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'string', nullable: true },
+  })
+  slideShortcutKeys!: Array<string | null>;
   position!: number;
 
   constructor(row: SongSection) {
@@ -56,6 +65,9 @@ export class SongSectionResponseDto {
       : [];
     this.slideLayouts = Array.isArray(row.slideLayouts)
       ? (row.slideLayouts as unknown as Array<SlideLayoutDto | null>)
+      : [];
+    this.slideShortcutKeys = Array.isArray(row.slideShortcutKeys)
+      ? (row.slideShortcutKeys as Array<string | null>)
       : [];
     this.position = row.position;
   }

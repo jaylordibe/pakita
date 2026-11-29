@@ -497,4 +497,103 @@ describe('Backgrounds and slide themes (e2e)', () => {
       expect(copy.sections[0]?.slideLayouts).toEqual([LOWER_THIRD]);
     });
   });
+  describe('slide shortcut keys', () => {
+    interface KeySongBody {
+      id: string;
+      sections: Array<{ id: string; slideShortcutKeys: Array<string | null> }>;
+    }
+    const verse = (slideShortcutKeys?: unknown[], key = 'v1') => ({
+      key,
+      kind: 'verse',
+      label: 'Verse 1',
+      lyrics: 'One\n\nTwo',
+      ...(slideShortcutKeys && { slideShortcutKeys }),
+    });
+    const chorus = (slideShortcutKeys?: unknown[]) => ({
+      key: 'c',
+      kind: 'chorus',
+      label: 'Chorus',
+      lyrics: 'Sing',
+      ...(slideShortcutKeys && { slideShortcutKeys }),
+    });
+    const song = (sections: unknown[]) => ({ title: 'Keys', sections });
+
+    it('gives a slide a shortcut key, by position, in capitals', async () => {
+      const saved = (
+        await as(owner)
+          .post(url('songs'), song([verse(['1', null]), chorus(['c'])]))
+          .expect(201)
+      ).body as KeySongBody;
+      expect(saved.sections.map((entry) => entry.slideShortcutKeys)).toEqual([
+        ['1'],
+        ['C'],
+      ]);
+    });
+
+    it('refuses a key the live controls use, an unknown key, or one on two slides', async () => {
+      for (const sections of [
+        [verse(['B'])],
+        [verse(['t'])],
+        [verse(['F1'])],
+        [verse(['?'])],
+        [verse([1])],
+        [verse(['C']), chorus(['c'])],
+        [verse(['2', '2'])],
+      ]) {
+        const response = await as(owner)
+          .post(url('songs'), song(sections))
+          .expect(400);
+        expect((response.body as ErrorBody).errorCode).toBe(
+          'VALIDATION_FAILED',
+        );
+      }
+    });
+
+    it('keeps the keys when an update leaves them out, and clears them on request', async () => {
+      const saved = (
+        await as(owner)
+          .post(url('songs'), song([verse(['V'])]))
+          .expect(201)
+      ).body as KeySongBody;
+      const kept = (
+        await as(owner)
+          .patch(
+            url(`songs/${saved.id}`),
+            song([verse(undefined, saved.sections[0]!.id)]),
+          )
+          .expect(200)
+      ).body as KeySongBody;
+      expect(kept.sections[0]?.slideShortcutKeys).toEqual(['V']);
+      const cleared = (
+        await as(owner)
+          .patch(
+            url(`songs/${saved.id}`),
+            song([verse([], kept.sections[0]!.id)]),
+          )
+          .expect(200)
+      ).body as KeySongBody;
+      expect(cleared.sections[0]?.slideShortcutKeys).toEqual([]);
+    });
+
+    it('takes the keys along when a song is copied to another church', async () => {
+      const second = await createWorkspaceWithOwner(
+        app,
+        owner.id,
+        'fourth-branch',
+      );
+      const saved = (
+        await as(owner)
+          .post(url('songs'), song([chorus(['C'])]))
+          .expect(201)
+      ).body as KeySongBody;
+      const copy = (
+        await as(owner)
+          .post(url(`songs/${saved.id}/copy`), {
+            targetWorkspaceId: second.id,
+          })
+          .expect(201)
+      ).body as KeySongBody;
+      expect(copy.sections[0]?.slideShortcutKeys).toEqual(['C']);
+    });
+  });
 });

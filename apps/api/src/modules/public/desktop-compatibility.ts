@@ -40,7 +40,8 @@ import { resolve } from 'node:path';
 //    only, for older desktops); `slideThemeIds` on song sections.
 // 13: `slideLayouts` on song sections (each slide's own text box and
 //    alignment). Omitted on an update, a section keeps the layouts it has.
-export const API_LEVEL = 13;
+// 14: `slideShortcutKeys` on song sections (a key per slide, kept likewise).
+export const API_LEVEL = 14;
 export const MINIMUM_DESKTOP_VERSION = '0.0.0';
 
 // This package's version, read once from its package.json: three levels up

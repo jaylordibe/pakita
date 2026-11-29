@@ -19,6 +19,7 @@ import {
 } from 'class-validator';
 import { IsUuidOrNullArray } from '../../../common/decorators/is-uuid-or-null-array.decorator';
 import { SongSectionKind } from '../../../common/enums/song-section-kind.enum';
+import { IsShortcutKeyOrNullArray, normaliseShortcutKey } from './shortcut-key';
 import { IsSlideLayoutOrNullArray, SlideLayoutDto } from './slide-layout.dto';
 
 export const MAX_SONG_SECTIONS = 100;
@@ -100,6 +101,26 @@ export class SongSectionInputDto {
   @ArrayMaxSize(MAX_SLIDE_THEMES)
   @IsSlideLayoutOrNullArray()
   slideLayouts?: Array<SlideLayoutDto | null>;
+
+  /**
+   * Each slide's shortcut key, by slide position, or null for none: 1–9, 0,
+   * or a letter other than B and T (any case; stored in capitals). While the
+   * song is live, one press shows that slide. A key is on one slide of a song
+   * at most. Omitted on an update: the section whose id is this section's
+   * `key` keeps the keys it has; an empty array clears them.
+   */
+  @ApiPropertyOptional({
+    type: 'array',
+    items: { type: 'string', nullable: true, pattern: '^[0-9AC-SU-Z]$' },
+    maxItems: MAX_SLIDE_THEMES,
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value) ? value.map(normaliseShortcutKey) : value,
+  )
+  @IsOptional()
+  @ArrayMaxSize(MAX_SLIDE_THEMES)
+  @IsShortcutKeyOrNullArray()
+  slideShortcutKeys?: Array<string | null>;
 }
 
 export class SongArrangementInputDto {

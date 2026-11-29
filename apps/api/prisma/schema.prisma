@@ -678,6 +678,10 @@ model SongSection {
   /// `{ textBox, textAlign }` objects or nulls; null, or no entry, follows the
   /// slide's theme. JSON, like `slideThemeIds`.
   slideLayouts  Json     @default("[]") @map("slide_layouts")
+  /// Each slide's shortcut key, by slide position: a key (1–9, 0, or a
+  /// letter other than B and T) or null for none. A key is on one slide of a
+  /// song at most. JSON, like `slideThemeIds`.
+  slideShortcutKeys Json @default("[]") @map("slide_shortcut_keys")
   position      Int
 
   song  Song                  @relation(fields: [songId], references: [id], onDelete: Cascade)
