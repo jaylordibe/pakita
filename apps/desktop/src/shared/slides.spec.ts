@@ -4,6 +4,7 @@ import {
   buildPassageSlides,
   buildSongSlides,
   formatReference,
+  sectionKeysAround,
   sectionStartsAround,
   type Song,
   splitIntoSlides,
@@ -25,6 +26,7 @@ const song: Song = {
       label: 'Verse 1',
       lyrics: 'Line one\nLine two\n\nLine three',
       slideThemeIds: [],
+      slideLayouts: [],
       position: 0,
     },
     {
@@ -33,6 +35,7 @@ const song: Song = {
       label: 'Chorus',
       lyrics: 'Chorus line',
       slideThemeIds: [],
+      slideLayouts: [],
       position: 1,
     },
   ],
@@ -69,6 +72,29 @@ describe('splitIntoSlides', () => {
 });
 
 describe('buildSongSlides', () => {
+  it('gives each slide its own layout, by position', () => {
+    const layout = {
+      textBox: {
+        left: 10,
+        top: 10,
+        width: 80,
+        height: 40,
+        verticalAlign: 'top' as const,
+      },
+      textAlign: 'left' as const,
+    };
+    const laidOut = {
+      ...song,
+      sections: song.sections.map((section, index) =>
+        index === 0 ? { ...section, slideLayouts: [null, layout] } : section,
+      ),
+    };
+    const built = buildSongSlides(laidOut) ?? [];
+    expect(built[0]?.layout).toBeUndefined();
+    expect(built[1]?.layout).toEqual(layout);
+    expect(built[2]?.layout).toBeUndefined();
+  });
+
   it('uses the default arrangement when none is named', () => {
     expect(buildSongSlides(song)).toEqual([
       {
@@ -243,5 +269,29 @@ describe('sectionStartsAround', () => {
       slide(true, position === 0),
     );
     expect(sectionStartsAround(long, 11)).toHaveLength(12);
+  });
+});
+
+describe('sectionKeysAround', () => {
+  const at = (isSectionStart: boolean, isItemStart = false) => ({
+    sectionLabel: 'S',
+    text: 'T',
+    isSectionStart,
+    isItemStart,
+  });
+
+  it('numbers the sections 1–9 then 0, by key and by slide', () => {
+    const deck = Array.from({ length: 11 }, (_, index) =>
+      at(true, index === 0),
+    );
+    const { byKey, bySlide } = sectionKeysAround(deck, 3);
+    expect(byKey.get('1')).toBe(0);
+    expect(byKey.get('0')).toBe(9);
+    expect(bySlide.get(9)).toBe('0');
+    expect(bySlide.has(10)).toBe(false);
+  });
+
+  it('gives no keys outside the deck', () => {
+    expect(sectionKeysAround([], 0).byKey.size).toBe(0);
   });
 });

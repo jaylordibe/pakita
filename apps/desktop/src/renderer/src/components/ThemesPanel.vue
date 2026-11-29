@@ -20,6 +20,7 @@ import { matchesName } from '../name-search';
 import AppIcon from './AppIcon.vue';
 import TextBoxEditor from './TextBoxEditor.vue';
 import ThemePreview from './ThemePreview.vue';
+import { vTooltip } from '../tooltip';
 
 // A theme is how slide text looks: colour, font, size, alignment and the box
 // it is fitted into. What is drawn under it is a saved background (the
@@ -152,9 +153,15 @@ const shownThemes = computed(() =>
     <aside class="panel-list">
       <div class="panel-head">
         <h1>Themes</h1>
-        <button class="sm primary" data-testid="theme-new" @click="startNew">
+        <span class="count">{{ themes.length }}</span>
+        <button
+          v-tooltip="`New theme`"
+          class="ghost icon-only"
+          data-testid="theme-new"
+          aria-label="New theme"
+          @click="startNew"
+        >
           <AppIcon name="plus" />
-          New theme
         </button>
       </div>
       <div class="search-field">
@@ -312,7 +319,7 @@ const shownThemes = computed(() =>
             <div class="reset-box">
               <button
                 type="button"
-                class="ghost sm"
+                class="ghost size-sm"
                 data-testid="theme-text-box-reset"
                 @click="form.textBox = { ...FULL_SCREEN_TEXT_BOX }"
               >
@@ -359,12 +366,6 @@ const shownThemes = computed(() =>
 </template>
 
 <style scoped>
-.theme-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 .theme-item .item-title {
   flex: 1;
 }

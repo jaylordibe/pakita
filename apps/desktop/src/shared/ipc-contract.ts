@@ -5,7 +5,7 @@
 
 import type { components } from './api/openapi';
 import type { LinesPerSlide } from './lyrics-import';
-import type { Slide, Song } from './slides';
+import type { Slide, SlideLayout, Song } from './slides';
 import type { BackgroundLook, ThemeLook } from './theme-look';
 
 export type { Slide, Song };
@@ -323,6 +323,10 @@ export interface SongInput {
     readonly kind: SongSectionKind;
     readonly label: string;
     readonly lyrics: string;
+    /** Each slide's theme by position; null: the song's theme. */
+    readonly slideThemeIds?: ReadonlyArray<string | null>;
+    /** Each slide's own text box and alignment; null: its theme's. */
+    readonly slideLayouts?: ReadonlyArray<SlideLayout | null>;
   }>;
   readonly arrangements?: ReadonlyArray<{
     readonly name: string;

@@ -1,14 +1,15 @@
 <script setup lang="ts" generic="TabId extends string">
-import { computed } from 'vue';
-
 import pakitaMark from '../assets/pakita-mark.png';
+import AccountMenu from './AccountMenu.vue';
 import AppIcon, { type IconName } from './AppIcon.vue';
+import { vTooltip } from '../tooltip';
 
 // The operator window's frame: a top bar (brand, the modes, whatever the
-// view puts beside the account, the account) over the view's content. The
+// view puts beside the account, the account menu with the view's items) over
+// the view's content. The
 // church library and the Server screen share it, so it is drawn once. The
 // live column sits beside it (App.vue), so the bar never takes its height.
-const props = defineProps<{
+defineProps<{
   /** Under the wordmark: the open church, or what this screen is. */
   subtitle: string | null;
   tabs: ReadonlyArray<{ id: TabId; label: string; icon: IconName }>;
@@ -16,15 +17,6 @@ const props = defineProps<{
   displayName: string;
 }>();
 const emit = defineEmits<{ select: [tab: TabId] }>();
-
-const initials = computed(() =>
-  props.displayName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0]!.toUpperCase())
-    .join(''),
-);
 </script>
 
 <template>
@@ -34,7 +26,12 @@ const initials = computed(() =>
         <img :src="pakitaMark" alt="" width="26" height="26" />
         <span class="brand-text">
           <span class="wordmark">Pakita</span>
-          <span v-if="subtitle" class="subtitle">{{ subtitle }}</span>
+          <span
+            v-if="subtitle"
+            v-tooltip.truncated="subtitle"
+            class="subtitle"
+            >{{ subtitle }}</span
+          >
         </span>
       </div>
 
@@ -42,10 +39,10 @@ const initials = computed(() =>
         <button
           v-for="item in tabs"
           :key="item.id"
+          v-tooltip="item.label"
           class="mode"
           :aria-current="activeTab === item.id ? 'page' : undefined"
           :data-testid="`tab-${item.id}`"
-          :title="item.label"
           @click="emit('select', item.id)"
         >
           <AppIcon :name="item.icon" />
@@ -57,13 +54,13 @@ const initials = computed(() =>
 
       <slot name="status" />
 
-      <div class="account">
-        <span class="avatar" aria-hidden="true" :title="displayName">{{
-          initials
-        }}</span>
-        <span class="visually-hidden">{{ displayName }}</span>
-        <slot name="account-actions" />
-      </div>
+      <AccountMenu
+        class="account"
+        :display-name="displayName"
+        :subtitle="subtitle"
+      >
+        <slot name="account-menu" />
+      </AccountMenu>
     </header>
 
     <div class="content">
@@ -93,12 +90,14 @@ const initials = computed(() =>
 }
 
 .brand {
-  flex: none;
+  /* The church's name has room for itself, and is the first thing to give
+     way (its full name stays in the tooltip). */
+  flex: 0 1 auto;
   display: flex;
   align-items: center;
   gap: 0.55rem;
   min-width: 0;
-  max-width: 11rem;
+  max-width: 16rem;
   padding-right: 0.35rem;
 }
 
@@ -172,26 +171,7 @@ const initials = computed(() =>
 }
 
 .account {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 0.15rem;
-  padding-left: 0.65rem;
-  border-left: 1px solid var(--border);
-}
-
-.avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 1.85rem;
-  height: 1.85rem;
-  margin-right: 0.25rem;
-  border-radius: 50%;
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #fff;
-  background: var(--brand-gradient);
+  margin-left: 0.25rem;
 }
 
 .content {

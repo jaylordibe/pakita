@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 
-import type { Slide, SongSectionKind } from '../../../shared/slides';
+import type { Slide } from '../../../shared/slides';
 import { vFitSlideText } from '../fit-slide-text';
+import { bandClass } from '../section-colours';
 
 // The Show workspace's slide grid: the slides of the song or playlist entry
 // in focus, each with its section's colour band. While that very item is on
@@ -18,6 +19,8 @@ const props = defineProps<{
   liveIndex: number;
   /** The smallest a card may be, in rem: the operator's size slider. */
   cardWidth: number;
+  /** The live number key each live deck slide answers to, if any. */
+  sectionKeys: ReadonlyMap<number, string>;
 }>();
 const emit = defineEmits<{
   /** Show this slide of the live item. */
@@ -26,21 +29,15 @@ const emit = defineEmits<{
   start: [index: number];
 }>();
 
+function keyOf(index: number): string | undefined {
+  return props.liveOffset === null
+    ? undefined
+    : props.sectionKeys.get(props.liveOffset + index);
+}
+
 const currentIndex = computed(() =>
   props.liveOffset === null ? null : props.liveIndex - props.liveOffset,
 );
-
-const SECTION_COLOURS: Record<SongSectionKind, string> = {
-  verse: 'verse',
-  chorus: 'chorus',
-  bridge: 'bridge',
-  intro: 'intro',
-  outro: 'intro',
-  custom: 'other',
-};
-function bandOf(slide: Slide): string {
-  return slide.sectionKind ? SECTION_COLOURS[slide.sectionKind] : 'other';
-}
 
 function onClick(index: number): void {
   if (props.liveOffset !== null) emit('fire', index);
@@ -71,13 +68,8 @@ watch(currentIndex, async () => {
     <li v-for="(slide, index) in slides" :key="index">
       <button
         class="slide-card"
-        :class="`band-${bandOf(slide)}`"
+        :class="bandClass(slide.sectionKind)"
         :aria-current="index === currentIndex ? 'true' : undefined"
-        :title="
-          liveOffset === null
-            ? 'Double-click to put this slide live'
-            : 'Click to put this slide on screen'
-        "
         :data-testid="`song-slide-${index}`"
         @click="onClick(index)"
         @dblclick="onDoubleClick(index)"
@@ -88,6 +80,12 @@ watch(currentIndex, async () => {
         <span class="band">
           <span class="number">{{ index + 1 }}</span>
           <span class="section">{{ slide.sectionLabel }}</span>
+          <span
+            v-if="keyOf(index)"
+            class="key"
+            :data-testid="`live-section-key-${(liveOffset ?? 0) + index}`"
+            ><span class="visually-hidden">Key </span>{{ keyOf(index) }}</span
+          >
         </span>
       </button>
     </li>
@@ -174,24 +172,20 @@ watch(currentIndex, async () => {
   white-space: nowrap;
 }
 
-.band-verse {
-  --band: var(--section-verse);
-}
-
-.band-chorus {
-  --band: var(--section-chorus);
-}
-
-.band-bridge {
-  --band: var(--section-bridge);
-}
-
-.band-intro {
-  --band: var(--section-intro);
-}
-
-.band-other {
-  --band: var(--section-other);
+/* The live number key for this section, at the band's end. */
+.key {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  margin-left: auto;
+  padding: 0 0.2rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+  background: rgb(0 0 0 / 0.28);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25);
 }
 
 /* The slide on screen: ringed in on-air red. */

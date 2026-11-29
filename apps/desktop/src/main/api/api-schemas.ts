@@ -250,6 +250,12 @@ const songSectionSchema: z.ZodType<Schemas['SongSectionResponseDto']> =
       .array(z.uuid().nullable())
       .max(200)
       .catch(() => []),
+    // A section stored before slide layouts existed (or one this build
+    // cannot read) has none: every slide follows its theme.
+    slideLayouts: z
+      .array(z.lazy(() => slideLayoutSchema).nullable())
+      .max(200)
+      .catch(() => []),
     position: z.number().int().nonnegative(),
   });
 
@@ -305,6 +311,14 @@ export const textBoxSchema: z.ZodType<Schemas['ThemeTextBoxDto']> = z
     path: ['height'],
     message: 'The text box must stay on the screen.',
   });
+
+/** One slide's own text box and alignment (`SlideLayoutDto`). */
+export const slideLayoutSchema: z.ZodType<Schemas['SlideLayoutDto']> = z
+  .object({
+    textBox: textBoxSchema,
+    textAlign: z.enum(themeTextAlignValues),
+  })
+  .strict();
 
 export const themeSchema: z.ZodType<Schemas['ThemeResponseDto']> = z.object({
   id: z.uuid(),

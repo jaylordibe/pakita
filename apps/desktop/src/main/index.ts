@@ -20,7 +20,7 @@ import {
   MAX_PASTE_HTML_LENGTH,
   MAX_PASTE_LENGTH,
 } from '../shared/lyrics-import';
-import { textBoxSchema } from './api/api-schemas';
+import { slideLayoutSchema, textBoxSchema } from './api/api-schemas';
 import { AppController } from './app-controller';
 import { showDevelopmentDockIcon, windowIcon } from './app-icon';
 import { bibleTranslationInputSchema } from './bible/bible-translation-input';
@@ -137,6 +137,14 @@ const songInputSchema = z
               .array(uuid.nullable())
               .max(
                 apiConstraints.SongSectionInputDto.slideThemeIds.maxItems ??
+                  Infinity,
+              )
+              .optional(),
+            // Each slide's own text box and alignment; null: its theme's.
+            slideLayouts: z
+              .array(slideLayoutSchema.nullable())
+              .max(
+                apiConstraints.SongSectionInputDto.slideLayouts.maxItems ??
                   Infinity,
               )
               .optional(),

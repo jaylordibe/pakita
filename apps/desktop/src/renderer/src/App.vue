@@ -17,6 +17,7 @@ import MainView from './views/MainView.vue';
 import ServerView from './views/ServerView.vue';
 import SignInView from './views/SignInView.vue';
 import WorkspaceView from './views/WorkspaceView.vue';
+import { vTooltip } from './tooltip';
 
 type Screen =
   | 'loading'
@@ -85,6 +86,10 @@ const isLivePanelShown = computed(
   () => screen.value === 'main' || liveState.value.isLive,
 );
 
+// The mode open in the church library: in Show, the grid shows the slides
+// and the live column holds the backgrounds instead.
+const mainMode = ref<string>('show');
+
 function showChurchList(): void {
   isChurchListRequested.value = true;
   screen.value = 'workspace';
@@ -147,12 +152,13 @@ onUnmounted(() => {
     <p v-if="update" class="update" role="status" data-testid="update-banner">
       <AppIcon name="sparkle" class="update-icon" />
       <span class="grow">Pakita {{ update.version }} is available.</span>
-      <button class="sm primary" @click="openUpdate">
+      <button class="size-sm primary" @click="openUpdate">
         <AppIcon name="download" />
         Download
       </button>
       <button
-        class="sm ghost icon-only"
+        v-tooltip="'Dismiss'"
+        class="size-sm ghost icon-only"
         aria-label="Dismiss"
         @click="update = null"
       >
@@ -202,13 +208,18 @@ onUnmounted(() => {
           :account="state.account"
           :workspace-id="state.workspaceId ?? ''"
           :live="liveState"
+          @mode="mainMode = $event"
           @signed-out="refresh"
           @sign-in="screen = 'sign-in'"
           @state-changed="refresh"
           @change-workspace="showChurchList"
         />
       </div>
-      <LivePanel v-if="isLivePanelShown" :state="liveState" />
+      <LivePanel
+        v-if="isLivePanelShown"
+        :state="liveState"
+        :shows-backgrounds="screen === 'main' && mainMode === 'show'"
+      />
     </div>
   </div>
 </template>

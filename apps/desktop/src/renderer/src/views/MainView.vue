@@ -13,7 +13,11 @@ import type {
 } from '../../../shared/ipc-contract';
 import { apiConstraints } from '../../../shared/api/constraints';
 import { importLyrics, type LyricsImport } from '../../../shared/lyrics-import';
-import { buildSongSlides, type Slide } from '../../../shared/slides';
+import {
+  buildSongSlides,
+  sectionKeysAround,
+  type Slide,
+} from '../../../shared/slides';
 import AddToPlaylist from '../components/AddToPlaylist.vue';
 import AppIcon, { type IconName } from '../components/AppIcon.vue';
 import AppShell from '../components/AppShell.vue';
@@ -22,7 +26,6 @@ import CopyToWorkspace from '../components/CopyToWorkspace.vue';
 import InvitationsPanel from '../components/InvitationsPanel.vue';
 import PlaylistsPanel from '../components/PlaylistsPanel.vue';
 import LyricsPaste from '../components/LyricsPaste.vue';
-import MediaBin from '../components/MediaBin.vue';
 import ShowPlaylist from '../components/ShowPlaylist.vue';
 import SlideGrid from '../components/SlideGrid.vue';
 import SongEditor from '../components/SongEditor.vue';
@@ -30,6 +33,7 @@ import ThemesPanel from '../components/ThemesPanel.vue';
 import BackgroundsPanel from '../components/BackgroundsPanel.vue';
 import { lyricsWithStanzaBreaks } from '../clipboard-lyrics';
 import { messageOf } from '../errors';
+import { vTooltip } from '../tooltip';
 
 const props = defineProps<{
   account: AccountSummary;
@@ -41,6 +45,8 @@ const emit = defineEmits<{
   signIn: [];
   changeWorkspace: [];
   stateChanged: [];
+  /** The mode shown, so the live column knows whether Show's grid is up. */
+  mode: [mode: Tab];
 }>();
 
 // The person's other churches, for copying songs (needs the server), and
@@ -170,15 +176,52 @@ const songEntry = computed(() => {
   };
 });
 
+// The top bar says the state in a word or two; the whole story (the
+// server's message, the exact time) is in its tooltip and read out to
+// assistive technology.
+const syncTime = computed(() => {
+  const at = syncStatus.value.lastSyncedAt;
+  return at
+    ? new Date(at).toLocaleTimeString([], {
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : null;
+});
+// Signed out (or the session ended): the pill signs in instead of syncing.
+const needsSignIn = computed(
+  () =>
+    !props.account.isSignedIn || syncStatus.value.state === 'sign-in-required',
+);
 const syncLabel = computed(() => {
   const status = syncStatus.value;
-  const last = status.lastSyncedAt
-    ? `Synchronised ${new Date(status.lastSyncedAt).toLocaleTimeString()}`
-    : 'Not synchronised yet';
-  if (status.state === 'syncing') return 'Synchronising…';
-  if (status.message) return `${status.message} (${last})`;
-  return last;
+  if (needsSignIn.value) return 'Signed out';
+  if (status.state === 'syncing') return 'Syncing…';
+  if (status.state === 'offline') return 'Offline';
+  if (status.state === 'sign-in-required') return 'Signed out';
+  if (status.state === 'error') return 'Sync failed';
+  return syncTime.value ? `Synced ${syncTime.value}` : 'Not synced yet';
 });
+const syncDetail = computed(() => {
+  const status = syncStatus.value;
+  const last = status.lastSyncedAt
+    ? `Last synced ${new Date(status.lastSyncedAt).toLocaleString()}.`
+    : 'Not synced yet.';
+  return status.message ? `${status.message} ${last}` : last;
+});
+// What the pill's tooltip says: the whole story, then what a click does.
+const syncHint = computed(() => {
+  if (needsSignIn.value)
+    return `${syncDetail.value} Click to sign in and sync.`;
+  if (syncStatus.value.state === 'syncing') return 'Syncing now…';
+  return `${syncDetail.value} Click to sync now.`;
+});
+
+/** The sync pill, pressed: sign in when signed out, else sync now. */
+function onSyncPill(): void {
+  if (needsSignIn.value) emit('signIn');
+  else if (syncStatus.value.state !== 'syncing') void syncNow();
+}
 
 // How the top bar's status light reads: working, fine, or needs a look.
 const syncTone = computed(() => {
@@ -221,16 +264,25 @@ async function refreshSelectedSong(): Promise<void> {
   }
 }
 
-// What the grid shows: the song chosen in the library, or an entry of the
-// playlist beside it.
-type Focus = 'song' | { readonly entryIndex: number } | null;
+// What the grid shows: the operator's choice (a song from the library, or
+// an entry of the playlist beside it) or, until they choose, whatever is
+// live — its entry of that playlist, else the live deck itself.
+type Focus = 'song' | { readonly entryIndex: number } | 'live' | null;
+/** The operator's choice; never 'live'. */
 const focus = ref<Focus>(null);
+const shown = computed<Focus>(() => {
+  if (focus.value !== null) return focus.value;
+  if (!props.live.isLive) return null;
+  return liveEntryIndex.value === null
+    ? 'live'
+    : { entryIndex: liveEntryIndex.value };
+});
 const service = shallowRef<PlaylistView | null>(null);
 const showPlaylist = ref<InstanceType<typeof ShowPlaylist> | null>(null);
 
 const focusedEntryIndex = computed(() =>
-  typeof focus.value === 'object' && focus.value !== null
-    ? focus.value.entryIndex
+  typeof shown.value === 'object' && shown.value !== null
+    ? shown.value.entryIndex
     : null,
 );
 const focusedEntry = computed(() =>
@@ -239,22 +291,23 @@ const focusedEntry = computed(() =>
     : (service.value?.entries[focusedEntryIndex.value] ?? null),
 );
 
-// The stage shows the song or the entry in focus, with its slides.
+// The stage shows what is in focus, with its slides.
 const isStageShown = computed(
   () =>
-    (focus.value === 'song' && selectedSong.value !== null) ||
+    (shown.value === 'song' && selectedSong.value !== null) ||
+    shown.value === 'live' ||
     focusedEntry.value !== null,
 );
-const stageTitle = computed(() =>
-  focus.value === 'song'
-    ? (selectedSong.value?.title ?? '')
-    : (focusedEntry.value?.title ?? ''),
-);
-const stageSubtitle = computed(() =>
-  focus.value === 'song'
-    ? (selectedSong.value?.artist ?? null)
-    : (focusedEntry.value?.detail ?? null),
-);
+const stageTitle = computed(() => {
+  if (shown.value === 'song') return selectedSong.value?.title ?? '';
+  if (shown.value === 'live') return props.live.title ?? '';
+  return focusedEntry.value?.title ?? '';
+});
+const stageSubtitle = computed(() => {
+  if (shown.value === 'song') return selectedSong.value?.artist ?? null;
+  if (shown.value === 'live') return null;
+  return focusedEntry.value?.detail ?? null;
+});
 
 function focusEntry(entryIndex: number): void {
   editing.value = null;
@@ -273,7 +326,8 @@ function onService(view: PlaylistView | null): void {
 // A playlist's song slides are labelled with the song for the live deck;
 // in the grid, which shows one entry, the section is enough.
 const shownSlides = computed<readonly Slide[]>(() => {
-  if (focus.value === 'song') return previewSlides.value;
+  if (shown.value === 'song') return previewSlides.value;
+  if (shown.value === 'live') return props.live.slides;
   const entry = focusedEntry.value;
   if (!entry) return [];
   const prefix = `${entry.title} · `;
@@ -287,16 +341,18 @@ const shownSlides = computed<readonly Slide[]>(() => {
 });
 
 // Where what the grid shows sits in the live deck, when it is what is live:
-// the same song in the same version, or this entry of the live playlist,
-// with the very slides on screen (content changed since it started is not
-// the same item until it is started again). Null otherwise.
+// the live deck itself, the same song in the same version, or this entry of
+// the live playlist, with the very slides on screen (content changed since
+// it started is not the same item until it is started again). Null
+// otherwise.
 const liveOffset = computed<number | null>(() => {
   const { live } = props;
   const source = live.source;
   if (!live.isLive || !source) return null;
+  if (shown.value === 'live') return 0;
   let offset: number | null = null;
   if (
-    focus.value === 'song' &&
+    shown.value === 'song' &&
     source.kind === 'song' &&
     selectedSong.value?.id === source.songId &&
     arrangementId.value === source.arrangementId
@@ -337,19 +393,30 @@ const liveEntryIndex = computed<number | null>(() => {
   return index < 0 ? null : index;
 });
 
-// Moving past the end of an entry moves the grid on with it, when the grid
-// was following what is live (not when the operator is looking ahead).
+// Moving past the end of an entry moves the grid on with it when the
+// operator chose the entry that was live (not when they are looking ahead).
+// Unchosen, the grid follows what is live by itself (`shown`).
 watch(liveEntryIndex, (now, before) => {
-  if (now !== null && before !== null && focusedEntryIndex.value === before) {
+  const chosen = focus.value;
+  if (
+    now !== null &&
+    typeof chosen === 'object' &&
+    chosen?.entryIndex === before
+  ) {
     focus.value = { entryIndex: now };
   }
 });
+
+// The live number keys, shown on the grid's slides while they are live.
+const sectionKeys = computed(
+  () => sectionKeysAround(props.live.slides, props.live.index).bySlide,
+);
 
 /** Presents what the grid shows, from `slideIndex`. */
 async function goLive(slideIndex = 0): Promise<void> {
   errorMessage.value = null;
   try {
-    if (focus.value === 'song' && selectedSong.value) {
+    if (shown.value === 'song' && selectedSong.value) {
       await window.pakita.live.start(
         selectedSong.value.id,
         arrangementId.value,
@@ -436,6 +503,7 @@ async function signOut(): Promise<void> {
 }
 
 watch(search, () => void refreshLibrary());
+watch(tab, (mode) => emit('mode', mode), { immediate: true });
 // Inviting is granted per church: ask again when another church opens, and
 // leave a tab this church does not offer.
 watch(
@@ -476,65 +544,49 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
     @select="tab = $event"
   >
     <template #status>
-      <section class="sync" aria-label="Synchronisation">
+      <button
+        v-tooltip="syncHint"
+        class="sync-pill size-sm"
+        :class="{ 'needs-sign-in': needsSignIn }"
+        :data-testid="needsSignIn ? 'sign-in-again' : 'sync-now'"
+        @click="onSyncPill"
+      >
         <span class="light" :class="syncTone" aria-hidden="true"></span>
-        <span
-          class="label sync-text"
-          data-testid="sync-status"
-          :title="syncLabel"
-          >{{ syncLabel }}</span
-        >
-        <button
-          class="sm ghost icon-only"
-          data-testid="sync-now"
-          :disabled="syncStatus.state === 'syncing'"
-          title="Sync now"
-          @click="syncNow"
-        >
-          <AppIcon
-            name="sync"
-            :class="{ spinning: syncStatus.state === 'syncing' }"
-          />
-          <span class="visually-hidden">Sync now</span>
-        </button>
-        <button
-          v-if="props.account.isSignedIn"
-          class="sm ghost icon-only"
-          data-testid="sync-rebuild"
-          title="Re-download all: download this church's content again"
-          :disabled="syncStatus.state === 'syncing'"
-          @click="rebuild"
-        >
-          <AppIcon name="download" />
-          <span class="visually-hidden">Re-download all</span>
-        </button>
-        <button
-          v-if="
-            !props.account.isSignedIn || syncStatus.state === 'sign-in-required'
-          "
-          class="primary sm sign-in"
-          data-testid="sign-in-again"
-          title="Sign in to synchronise"
-          @click="emit('signIn')"
-        >
-          <AppIcon name="sync" />
-          <span class="label">Sign in to synchronise</span>
-        </button>
-      </section>
+        <span class="label" data-testid="sync-status">{{ syncLabel }}</span>
+        <span v-if="needsSignIn" class="pill-action">Sign in</span>
+        <span class="visually-hidden"> — {{ syncHint }}</span>
+      </button>
     </template>
-    <template #account-actions>
+    <template #account-menu>
       <button
         v-if="props.account.isSignedIn"
-        class="ghost sm icon-only"
-        title="Change church"
+        role="menuitem"
+        class="menu-item"
         @click="emit('changeWorkspace')"
       >
         <AppIcon name="church" />
-        <span class="visually-hidden">Change church</span>
+        Change church
       </button>
-      <button class="ghost sm icon-only" title="Sign out" @click="signOut">
+      <button
+        v-if="props.account.isSignedIn"
+        role="menuitem"
+        class="menu-item"
+        data-testid="sync-rebuild"
+        :disabled="syncStatus.state === 'syncing'"
+        @click="rebuild"
+      >
+        <AppIcon name="download" />
+        Re-download all
+      </button>
+      <hr v-if="props.account.isSignedIn" class="menu-rule" />
+      <button
+        role="menuitem"
+        class="menu-item"
+        data-testid="sign-out"
+        @click="signOut"
+      >
         <AppIcon name="log-out" />
-        <span class="visually-hidden">Sign out</span>
+        Sign out
       </button>
     </template>
 
@@ -546,23 +598,26 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
       <InvitationsPanel v-else-if="tab === 'members'" />
       <div v-else class="show">
         <aside class="sources">
-          <section class="library" aria-label="Library">
-            <div class="source-head">
+          <section class="library panel-list" aria-label="Library">
+            <div class="panel-head">
               <h1>Library</h1>
+              <span class="count">{{ songs.length }}</span>
               <button
-                class="sm"
+                v-tooltip="
+                  `Paste song: make a song from the lyrics on the clipboard`
+                "
+                class="ghost icon-only"
                 data-testid="paste-song"
-                title="Make a song from the lyrics on the clipboard"
+                aria-label="Paste song"
                 @click="pasteSong"
               >
                 <AppIcon name="copy" />
-                <span class="paste-label">Paste song</span>
               </button>
               <button
-                class="sm icon-only"
+                v-tooltip="`New song`"
+                class="ghost icon-only"
                 data-testid="new-song"
                 aria-label="New song"
-                title="New song"
                 @click="startNewSong(null)"
               >
                 <AppIcon name="plus" />
@@ -581,6 +636,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
             <ul class="list">
               <li v-for="song in songs" :key="song.id">
                 <button
+                  v-tooltip.truncated="song.title"
                   class="list-item"
                   :aria-current="
                     focus === 'song' && selectedSong?.id === song.id
@@ -591,9 +647,6 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                   @click="selectSong(song.id)"
                 >
                   <span class="item-title">{{ song.title }}</span>
-                  <span v-if="song.artist" class="item-sub">{{
-                    song.artist
-                  }}</span>
                 </button>
               </li>
               <li v-if="songs.length === 0" class="list-empty">
@@ -604,7 +657,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
 
           <ShowPlaylist
             ref="showPlaylist"
-            class="playlist"
+            class="playlist panel-list"
             :focused-index="focusedEntryIndex"
             :live-index="liveEntryIndex"
             @service="onService"
@@ -639,7 +692,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                 <p v-if="stageSubtitle">{{ stageSubtitle }}</p>
               </div>
               <div class="actions">
-                <template v-if="focus === 'song' && selectedSong">
+                <template v-if="shown === 'song' && selectedSong">
                   <label class="inline">
                     <span class="muted">Version</span>
                     <select
@@ -700,6 +753,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                 :live-offset="liveOffset"
                 :live-index="live.index"
                 :card-width="cardWidth"
+                :section-keys="sectionKeys"
                 @fire="fire"
                 @start="goLive"
               />
@@ -735,28 +789,42 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
             </label>
           </div>
         </main>
-
-        <MediaBin class="bin" :live="live" />
       </div>
     </div>
   </AppShell>
 </template>
 
 <style scoped>
-/* ---------- Top bar: synchronisation ---------- */
+/* ---------- Top bar: the sync pill ---------- */
 
-.sync {
-  display: flex;
-  align-items: center;
-  gap: 0.2rem;
-  min-width: 0;
+/* The sync state, which is also the button that syncs (or signs in). */
+.sync-pill {
+  flex: none;
+  gap: 0.45rem;
+  border-radius: 999px;
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.sync-pill:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.sync-pill:active:not(:disabled) {
+  transform: none;
+}
+
+.pill-action {
+  color: var(--accent-hover);
+  font-weight: 600;
 }
 
 .light {
   flex: none;
   width: 0.5rem;
   height: 0.5rem;
-  margin-right: 0.35rem;
   border-radius: 50%;
   background: var(--text-faint);
 }
@@ -776,25 +844,6 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
   box-shadow: 0 0 0 3px var(--warning-soft);
 }
 
-.sync-text {
-  min-width: 0;
-  max-width: 15rem;
-  margin-right: 0.2rem;
-  font-size: 0.76rem;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sign-in {
-  margin-left: 0.3rem;
-}
-
-.spinning {
-  animation: spin 1s linear infinite;
-}
-
 /* ---------- Content ---------- */
 
 .workspace {
@@ -805,56 +854,35 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
 }
 
 /* The Show workspace: the sources (library over playlist) beside the
-   stage (the slides of what is chosen), the media bin under the stage. */
+   stage (the slides of what is in focus), full height. Its backgrounds sit
+   in the live column. */
 .show {
   display: grid;
-  grid-template-columns: var(--sources-width) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'sources stage'
-    'sources bin';
+  grid-template-columns: var(--list-width) minmax(0, 1fr);
+  grid-template-areas: 'sources stage';
   height: 100%;
   min-height: 0;
-  --sources-width: 16.5rem;
 }
 
 .sources {
   grid-area: sources;
   display: grid;
-  grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  /* Half each: the library above, the playlist below. */
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  min-width: 0;
   min-height: 0;
   background: var(--canvas);
   border-right: 1px solid var(--border);
 }
 
-.library,
-.playlist {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  min-height: 0;
-  padding: 0.85rem 0.75rem 0.75rem;
+/* The library and the playlist are list columns (style.css), stacked. */
+.sources > .panel-list {
+  border-right: none;
 }
 
 .playlist {
   border-top: 1px solid var(--border);
-}
-
-.source-head {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding-left: 0.2rem;
-}
-
-.library {
-  container: library / inline-size;
-}
-
-.source-head h1 {
-  flex: 1;
-  font-size: 0.95rem;
-  letter-spacing: -0.01em;
 }
 
 .stage {
@@ -982,33 +1010,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
   width: 7rem;
 }
 
-.bin {
-  grid-area: bin;
-}
-
-/* A narrow column keeps the button and its name (title) and drops the
-   word beside its icon. */
-@container library (max-width: 15rem) {
-  .paste-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  [data-testid='paste-song'] {
-    width: 2rem;
-    padding: 0;
-  }
-}
-
 @media (max-width: 1180px) {
-  .show {
-    --sources-width: 13.5rem;
-  }
-
   .stage-head,
   .stage-scroll,
   .stage-foot {
@@ -1019,12 +1021,6 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
 @keyframes pulse {
   50% {
     box-shadow: 0 0 0 5px var(--accent-soft);
-  }
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 </style>

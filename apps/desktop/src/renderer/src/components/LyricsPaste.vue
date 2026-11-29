@@ -176,7 +176,7 @@ onMounted(() => textarea.value?.focus());
           <label for="lyrics-paste-text">Lyrics</label>
           <button
             type="button"
-            class="sm"
+            class="size-sm"
             data-testid="lyrics-paste-clipboard"
             @click="pasteFromClipboard"
           >

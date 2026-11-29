@@ -11,6 +11,7 @@ import { messageOf } from '../errors';
 import { useServerList } from '../server-list';
 import AccountPicker from './AccountPicker.vue';
 import AppIcon from './AppIcon.vue';
+import { vTooltip } from '../tooltip';
 
 // Every church on the server, for its administrator. The administrator never
 // joins a church: a new church is owned by an existing account named here,
@@ -186,9 +187,14 @@ onMounted(() => void churchList.reload());
     <aside class="panel-list">
       <div class="panel-head">
         <h1>Churches</h1>
-        <button class="sm primary" data-testid="church-new" @click="startNew">
+        <button
+          v-tooltip="`New church`"
+          class="ghost icon-only"
+          data-testid="church-new"
+          aria-label="New church"
+          @click="startNew"
+        >
           <AppIcon name="plus" />
-          New church
         </button>
       </div>
       <div class="search-field">
@@ -217,7 +223,7 @@ onMounted(() => void churchList.reload());
         </li>
         <li v-if="hasMore">
           <button
-            class="ghost sm list-more"
+            class="ghost size-sm list-more"
             :disabled="isLoading"
             data-testid="churches-show-more"
             @click="churchList.loadMore"

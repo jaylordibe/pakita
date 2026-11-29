@@ -73,7 +73,9 @@ rounded:
   radius: '9px'
   radius-lg: '14px'
 spacing:
-  control-height: '2.25rem'
+  control-height: '2rem'
+  control-sm: '1.75rem'
+  control-xs: '1.45rem'
   gap: '0.5rem'
   list-gutter: '0.85rem'
   content-gutter: '2rem'
@@ -157,7 +159,7 @@ The projector output is not part of this system: it is drawn by each church's th
 
 - Dark-only, indigo-tinted neutrals; never neutral grey.
 - Colour is spent on selection, the primary action and the live state — nothing else.
-- A top bar of modes; the Show workspace (library over playlist, the slide grid, the media bin) for running a service; and a live column that is always present.
+- A top bar of modes; the Show workspace (library over playlist beside the slide grid) for running a service; and a live column that is always present.
 - Hand-drawn line icons on one 24-unit grid with a 1.75 stroke.
 - State transitions of 120–240 ms on an exponential ease-out; no entrance choreography inside the app.
 
@@ -174,12 +176,12 @@ Indigo-black surfaces stepped by small lightness changes, one violet accent fami
 
 ### Secondary
 
-- **On-Air Red** (`live` for marks and text, `live-solid` behind white text): the LIVE pill, the ring around the slide on screen (in the live column, the Show grid and the media bin's current background), the playlist entry on screen, an active Blackout or Hide text. It means "the congregation sees this now" and nothing else.
+- **On-Air Red** (`live` for marks and text, `live-solid` behind white text): the LIVE pill, the ring around the slide on screen (in the live column, the Show grid and the current background tile), the playlist entry on screen, an active Blackout or Hide text. It means "the congregation sees this now" and nothing else.
 
 ### Neutral
 
 - **Booth Black** (`bg`): the window, the top bar, the detail area and the Show stage.
-- **Console** (`canvas`): list columns, the Show sources, the media bin, the live column, cards on the sign-in screens.
+- **Console** (`canvas`): list columns, the Show sources, the live column, cards on the sign-in screens.
 - **Panel** (`surface`) and **Raised Panel** (`surface-raised`): form sections, playlist entries, default buttons; `surface-hover` for hover.
 - **Well** (`field`): the inside of every input — darker than its surroundings, so fields read as recessed.
 - **Hairline** (`border`) and **Edge** (`border-strong`): 1px dividers and control outlines; Edge on hover.
@@ -208,7 +210,7 @@ Indigo-black surfaces stepped by small lightness changes, one violet accent fami
 
 - **Headline** (`headline`): screen titles on the sign-in screens.
 - **Title** (`title`): the selected item in a detail area — a song, a passage, a playlist, a theme.
-- **Subtitle** (`subtitle`): form-section headings (Sections, Arrangements); list-column headings use 1.05rem, the Show sources' Library heading 0.95rem, and the Show stage's title 1.15rem.
+- **Subtitle** (`subtitle`): form-section headings (Sections, Arrangements); list-column headings use 1.05rem, the Show sources' strip names 0.7rem, and the Show stage's title 1.15rem.
 - **Body** (`body`): everything else. Bible verses read at 1rem with 1.7 line height; prose stays under 65ch.
 - **Label** (`label`): field labels in Hymnal Grey above their input.
 
@@ -216,11 +218,11 @@ Indigo-black surfaces stepped by small lightness changes, one violet accent fami
 
 ## Layout
 
-A fixed desktop shell, laid out the way presentation software is: a top bar (3.4rem: brand, the modes, synchronisation, the account) over the current mode, and the live column (21rem) beside both, full height. The live column's head lines up with the top bar.
+A fixed desktop shell, laid out the way presentation software is: a top bar (3.4rem: brand, the modes, synchronisation, the account) over the current mode, and the live column (21rem) beside both, full height. The live column's head lines up with the top bar. Show has no bottom panel.
 
-**Show** is the default mode and where a service is run: the sources column (16.5rem: the library over the playlist), the stage (the focused song or playlist entry: its head, then its slide grid, then a foot with the click hint and the size slider), and the media bin folded under the stage. Every other mode keeps the list column (17.5rem) | detail area layout; the detail area pads 1.6rem top and 2rem sides; list columns pad 0.85rem. Controls are 2.25rem tall (1.9rem small). Groups use 0.5rem gaps; sections separate by 1.25–1.5rem with a hairline under page toolbars.
+**Show** is the default mode and where a service is run: the sources column (the library over the playlist, half each), and the stage, full height (what is in focus: its head, then its slide grid, then a foot with the click hint and the size slider). Every other mode keeps the list column | detail area layout. Every list column, Show's sources included, is `--list-width` (12.5rem; 11rem below 1180px); the detail area pads 1.6rem top and 2rem sides; list columns are condensed (see Lists). Controls come in three sizes (see Buttons). Groups use 0.5rem gaps; sections separate by 1.25–1.5rem with a hairline under page toolbars.
 
-Below 1180px the live column narrows to 17rem (its transport drops its key caps) and the sources column to 13.5rem. The top bar is a container: when it is narrower than 46rem it drops the wordmark and the mode names (they remain as titles and for assistive technology). The window's minimum is 900 × 600 (`src/main/index.ts`).
+Below 1180px the live column narrows to 17rem (its transport drops its key caps) and every list column to 11rem. The top bar is a container: when it is narrower than 46rem it drops the wordmark and the mode names (they remain as titles and for assistive technology). The window's minimum is 900 × 600 (`src/main/index.ts`).
 
 Slide previews are always 16:9. The Show grid's minimum card width is the operator's slider (8–20rem, 12 by default, kept on the laptop); the live column's slide list scrolls and keeps the current slide in view, as does the grid.
 
@@ -238,7 +240,8 @@ Gently rounded and consistent: 6px for small controls and thumbnails, 9px for bu
 
 ### Buttons
 
-- **Shape:** 9px radius, 2.25rem tall, 500 weight at 0.85rem, icon before label with a 0.45rem gap.
+- **The One Scale Rule:** buttons, fields and drop-downs come in three sizes, defined once in `style.css`: `md` 2rem at 0.82rem (the default, 9px radius), `sm` 1.75rem at 0.78rem and `xs` 1.45rem at 0.72rem (6px radius). A size is chosen with `.size-md` / `.size-sm` / `.size-xs` on a control or on a whole area (the live column is `sm`, its Previous and Next `md`; list columns are `xs`). Components never set a control's height or font size; `scripts/control-sizes.spec.ts` fails if one does. A text box holding lyrics or verses keeps the body size.
+- **Shape:** 500 weight, icon before label with a 0.45rem gap.
 - **Default:** Raised Panel with a Hairline border; Edge border and `surface-hover` on hover; 1px press-down.
 - **Primary / Go live:** the violet → indigo action gradient, white text, an inner top highlight and a soft violet under-glow; brightens on hover. Go live carries a filled play icon.
 - **On air:** `live-solid` with white text — only Blackout while active.
@@ -254,7 +257,8 @@ Gently rounded and consistent: 6px for small controls and thumbnails, 9px for bu
 
 ### Lists
 
-- **Rows** are full-width buttons: title plus a muted subline, transparent at rest, Panel on hover, `accent-soft` with a violet hairline when current.
+- **Condensed, everywhere:** each list column has a thin header strip (1.6rem, Booth Black: the name in 0.7rem semibold Hymnal Grey, the count in Faint, its actions as icon-only buttons), compact fields (1.45rem), and one line per item (1.35rem, 0.75rem).
+- **Rows** are full-width buttons: the title, then anything else about it on the same line in grey (an email, a date, a kind badge), truncated; transparent at rest, Panel on hover, `accent-soft` with a violet hairline when current. Show's library and playlist show titles only. Bible search results are the exception: two lines, because the verse is what the operator chooses by.
 
 ### Reordering
 
@@ -265,17 +269,30 @@ Gently rounded and consistent: 6px for small controls and thumbnails, 9px for bu
 ### Navigation
 
 - **Mode buttons** in the top bar: an icon over a short name, Hymnal Grey at rest; the current mode is a filled violet → indigo pill with white text.
+- **The top bar's right end holds two things only.** The **sync pill** (999px, Hairline border): a status light and a word or two ("Synced 2:00 PM", "Syncing…", "Offline", "Sync failed"), and it is the button — a click syncs now, or, when signed out ("Signed out · Sign in"), opens sign-in; the full message and exact time are in its tooltip. The **account menu** opens from the avatar (the WAI-ARIA menu button pattern: arrows, Home/End, Escape back to the avatar): the name and church, then the rare and lasting actions — Change church, Re-download all, and, after a rule, Sign out. Menu items are `.menu-item` rows in `style.css`.
 
 ### Show workspace (signature)
 
-- **Sources:** the library (search, Paste song, New song) over the playlist (one chosen from a drop-down, its entries numbered; an entry not on this laptop is marked in warning; the entry on screen carries a red dot).
+- **Sources:** two condensed list columns (see Lists), titles only, half the height each. The library's strip carries Paste song and New song, over its search; the playlist's strip names the open playlist, over a search box that finds another (an editable combobox), its entries numbered, one not on this laptop marked with a warning icon, the one on screen with a red dot.
 - **Slide cards:** the slide's text as the projector fits it, on black, over its section band. **The Click-to-Fire Rule:** while the focused item is what is live, a click puts a slide on screen and the one showing is ringed in On-Air Red; while it is not, a click does nothing and a double-click (or Go live) starts presenting it there. Browsing never puts anything in front of the congregation.
-- **Media bin:** the saved backgrounds as 16:9 tiles, Black first; a click sets the live background layer, which is ringed in red. Disabled while nothing is live.
+- **The Follow-Live Rule:** until the operator chooses a song or an entry, the grid shows what is live — its entry of the playlist beside the library, else the live deck itself (a song or a Bible passage started elsewhere). A choice holds the grid until the live entry is chosen again; then it follows entry to entry.
+- **Section keys:** while live, each section's number key sits at the end of its first slide's band.
 
 ### Live column (signature)
 
 - Not live: "Not presenting", a black monitor reading "Nothing on screen", the projector choice, and one line on how to start.
-- Live: a LIVE pill, the title and Stop; the monitor — the current slide in the presentation's theme with an On-Air Red ring; Previous, Next (primary, taller), Blackout (B) and Hide text (T); the theme and projector choices; then every slide of the deck as a list, the current one in a red tint, each section's number key shown.
+- Live: a LIVE pill, the title and Stop; the monitor — the current slide in the presentation's theme with an On-Air Red ring — with the projector note and the projector choice under it; Previous and Next (`md`, Next primary), Blackout (B) and Hide text (T). The live theme choice sits at the very bottom of the column, away from the controls used every slide: a one-off override for when the planned look fails in the room.
+- **Its lower part:** in Show, where the grid shows the slides, the saved backgrounds as 16:9 tiles two to a row (Black first; a click sets the live background layer, ringed in red; disabled while nothing is live). In every other mode, every slide of the deck as a list, the current one in a red tint and in view, each section's number key shown.
+
+### Song editor
+
+- Laid out as presentation software's is. **Order:** a strip of chips, one per time a section is sung in the version shown, each topped with its section colour; drag (or the step buttons) to reorder, with Repeat, Remove here or Delete section, and Add section acting on the chosen chip.
+- **Slides:** every section once, in song order, as tiles down the left (the slide's fitted text on black over its section band; the band names the slide's own theme and marks "Own layout").
+- **The chosen slide is the editor:** large, drawn as the projector will draw it (its theme's text, its own layout, over the song theme's background), with its text box to drag and resize (`TextBoxEditor`, keyboard too). Above it: the slide's theme, its alignment (Left, Centre) and its place in the box (Top, Middle, Bottom), and "Reset to theme" while it has its own layout; the first change copies the theme's box. Below it: the slide's own text, then its section's kind, name and all its lyrics. Below 44rem the editor moves under the tiles.
+
+### Tooltips
+
+- Every icon-only control names itself with `v-tooltip` (`src/renderer/src/tooltip.ts`), never `title`: a small raised label (Raised Panel, Edge border, 0.75rem) below the control, or above it at the window's foot, after 400ms on hover and at once on keyboard focus; Escape, a press or leaving hides it. `v-tooltip.truncated` shows a list title or the church's name only when it is cut short.
 
 ### Empty states
 

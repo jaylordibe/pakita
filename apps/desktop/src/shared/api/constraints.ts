@@ -123,6 +123,7 @@ export const apiConstraints = {
   },
   SongSectionInputDto: {
     slideThemeIds: { maxItems: 200 },
+    slideLayouts: { maxItems: 200 },
     key: { pattern: '^[A-Za-z0-9_-]{1,40}$' },
     label: { minLength: 1, maxLength: 60 },
     lyrics: { minLength: 1, maxLength: 10000 },

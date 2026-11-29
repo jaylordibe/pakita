@@ -16,6 +16,7 @@ import { messageOf } from '../errors';
 import AddToPlaylist from './AddToPlaylist.vue';
 import AppIcon from './AppIcon.vue';
 import BookPicker from './BookPicker.vue';
+import { vTooltip } from '../tooltip';
 
 const translations = ref<BibleTranslation[]>([]);
 const translationId = ref<string | null>(null);
@@ -333,13 +334,15 @@ onUnmounted(() => {
           :is-disabled="books.length === 0"
         />
         <input
+          v-tooltip="
+            book ? `${book.name} has ${book.chapterCount} chapters` : ''
+          "
           :value="chapter"
           type="number"
           inputmode="numeric"
           min="1"
           :max="book?.chapterCount"
           aria-label="Chapter"
-          :title="book ? `${book.name} has ${book.chapterCount} chapters` : ''"
           data-testid="bible-chapter"
           :disabled="books.length === 0"
           @change="setChapter"
@@ -363,7 +366,7 @@ onUnmounted(() => {
           :key="`${result.bookCode}-${result.chapter}-${result.verse}`"
         >
           <button
-            class="list-item"
+            class="list-item result"
             :data-testid="`bible-result-${result.bookCode}-${result.chapter}-${result.verse}`"
             @click="openResult(result)"
           >
@@ -476,7 +479,15 @@ onUnmounted(() => {
   color: var(--danger);
 }
 
-.list .item-sub {
+/* A search result keeps two lines: the verse is what the operator
+   chooses by. */
+.list-item.result {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.3rem 0.4rem;
+}
+
+.result .item-sub {
   white-space: normal;
   display: -webkit-box;
   -webkit-line-clamp: 2;

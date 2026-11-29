@@ -22,6 +22,7 @@ import { matchesName } from '../name-search';
 import AppIcon from './AppIcon.vue';
 import MediaPicker from './MediaPicker.vue';
 import ThemePreview from './ThemePreview.vue';
+import { vTooltip } from '../tooltip';
 
 // The saved backgrounds: what is drawn under the slide text. A colour, a
 // bundled gradient, or a still image or looping video from the media
@@ -185,13 +186,15 @@ const shownBackgrounds = computed(() =>
     <aside class="panel-list">
       <div class="panel-head">
         <h1>Backgrounds</h1>
+        <span class="count">{{ backgrounds.length }}</span>
         <button
-          class="sm primary"
+          v-tooltip="`New background`"
+          class="ghost icon-only"
           data-testid="background-new"
+          aria-label="New background"
           @click="startNew"
         >
           <AppIcon name="plus" />
-          New background
         </button>
       </div>
       <div class="search-field">
@@ -274,7 +277,7 @@ const shownBackgrounds = computed(() =>
               test-id="background-preview"
             />
             <p class="faint">
-              Drawn under the slide text. While live, pick it from the media bin
+              Drawn under the slide text. While live, pick it in the live column
               in Show.
             </p>
           </div>
@@ -362,19 +365,13 @@ const shownBackgrounds = computed(() =>
 </template>
 
 <style scoped>
-.background-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
 .background-item .item-title {
   flex: 1;
 }
 
 .swatch {
-  width: 1.6rem;
-  height: 1rem;
+  width: 1.45rem;
+  height: 0.85rem;
   flex: none;
   border-radius: 3px;
   border: 1px solid var(--border-strong);

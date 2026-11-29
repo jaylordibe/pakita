@@ -6,16 +6,21 @@ import type {
   LiveState,
   ThemeSummary,
 } from '../../../shared/ipc-contract';
-import {
-  lookOfSlide,
-  MAX_SECTION_KEYS,
-  sectionStartsAround,
-} from '../../../shared/slides';
+import { lookOfSlide, sectionKeysAround } from '../../../shared/slides';
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
+import MediaBin from './MediaBin.vue';
 import ThemePreview from './ThemePreview.vue';
+import { vTooltip } from '../tooltip';
 
-const props = defineProps<{ state: LiveState }>();
+const props = defineProps<{
+  state: LiveState;
+  /**
+   * Show is open: its grid shows the slides, so this column holds the
+   * backgrounds instead of the slide list.
+   */
+  showsBackgrounds: boolean;
+}>();
 const live = window.pakita.live;
 
 const displays = ref<DisplayInfo[]>([]);
@@ -71,6 +76,8 @@ async function run(action: () => Promise<unknown>): Promise<void> {
 // change the projector display or the arrangement mid-service.
 function onKeydown(event: KeyboardEvent): void {
   if (!props.state.isLive) return;
+  // A control that used the key itself (a menu's arrows) keeps it.
+  if (event.defaultPrevented) return;
   const target = event.target as HTMLElement | null;
   if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) {
     return;
@@ -100,21 +107,12 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 // The number keys 1–9, then 0, jump to the sections of the song or passage
-// on screen, in the order it is sung; the strip shows each section's key.
-const sectionKeys = computed(() => {
-  const byKey = new Map<string, number>();
-  const bySlide = new Map<number, string>();
-  if (props.state.isLive) {
-    sectionStartsAround(props.state.slides, props.state.index)
-      .slice(0, MAX_SECTION_KEYS)
-      .forEach((slideIndex, position) => {
-        const key = String((position + 1) % 10);
-        byKey.set(key, slideIndex);
-        bySlide.set(slideIndex, key);
-      });
-  }
-  return { byKey, bySlide };
-});
+// on screen, in the order it is sung; the list shows each section's key.
+const sectionKeys = computed(() =>
+  props.state.isLive
+    ? sectionKeysAround(props.state.slides, props.state.index)
+    : { byKey: new Map<string, number>(), bySlide: new Map<number, string>() },
+);
 
 const currentSlide = computed(() =>
   props.state.isLive ? props.state.slides[props.state.index] : undefined,
@@ -122,8 +120,10 @@ const currentSlide = computed(() =>
 
 // Keep the slide on screen in view in the strip as the presenter moves.
 const strip = ref<HTMLOListElement | null>(null);
+// Also when the list appears (another mode opened), at the slide on screen.
 watch(
-  () => [props.state.index, props.state.isLive] as const,
+  () =>
+    [props.state.index, props.state.isLive, props.showsBackgrounds] as const,
   async () => {
     await nextTick();
     strip.value
@@ -155,7 +155,7 @@ onUnmounted(() => {
 
 <template>
   <aside
-    class="live"
+    class="live size-sm"
     :class="{ 'is-live': state.isLive }"
     aria-label="Presentation"
   >
@@ -176,7 +176,7 @@ onUnmounted(() => {
       </strong>
       <button
         v-if="state.isLive"
-        class="sm ghost stop"
+        class="size-sm ghost stop"
         data-testid="live-stop"
         @click="run(() => live.stop())"
       >
@@ -205,11 +205,29 @@ onUnmounted(() => {
       >
         {{ PROJECTOR_NOTES[state.projector] }}
       </p>
+      <label class="with-icon setting">
+        <AppIcon name="monitor" />
+        <span class="visually-hidden">Projector</span>
+        <select data-testid="display-select" @change="chooseDisplay">
+          <option value="" :selected="!displays.some((d) => d.isChosen)">
+            Automatic
+          </option>
+          <option
+            v-for="display in displays"
+            :key="display.id"
+            :value="display.id"
+            :selected="display.isChosen"
+          >
+            {{ display.label }} ({{ display.width }}×{{ display.height
+            }}{{ display.isPrimary ? ', this screen' : '' }})
+          </option>
+        </select>
+      </label>
     </div>
 
     <div v-if="state.isLive" class="transport">
       <button
-        class="step"
+        class="step size-md"
         data-testid="live-previous"
         :disabled="state.index <= 0"
         @click="run(() => live.previous())"
@@ -218,7 +236,7 @@ onUnmounted(() => {
         Previous
       </button>
       <button
-        class="primary step next"
+        class="primary step next size-md"
         data-testid="live-next"
         :disabled="state.index >= state.slides.length - 1"
         @click="run(() => live.next())"
@@ -248,50 +266,16 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <div class="settings">
-      <label v-if="state.isLive && themes.length > 0" class="with-icon">
-        <AppIcon name="themes" />
-        <span class="visually-hidden">Theme</span>
-        <select data-testid="live-theme-select" @change="chooseTheme">
-          <option v-if="state.themeId === null" value="" selected disabled>
-            Built-in (white on black)
-          </option>
-          <option
-            v-for="theme in themes"
-            :key="theme.id"
-            :value="theme.id"
-            :selected="theme.id === state.themeId"
-          >
-            {{ theme.name }}
-          </option>
-        </select>
-      </label>
-      <label class="with-icon">
-        <AppIcon name="monitor" />
-        <span class="visually-hidden">Projector</span>
-        <select data-testid="display-select" @change="chooseDisplay">
-          <option value="" :selected="!displays.some((d) => d.isChosen)">
-            Automatic
-          </option>
-          <option
-            v-for="display in displays"
-            :key="display.id"
-            :value="display.id"
-            :selected="display.isChosen"
-          >
-            {{ display.label }} ({{ display.width }}×{{ display.height
-            }}{{ display.isPrimary ? ', this screen' : '' }})
-          </option>
-        </select>
-      </label>
-    </div>
-
     <p v-if="errorMessage" class="error" role="alert">
       <AppIcon name="alert" />
       <span>{{ errorMessage }}</span>
     </p>
 
-    <template v-if="state.isLive">
+    <p v-if="!state.isLive" class="idle-hint">
+      Double-click a slide, or press Go live, to put it on the screen.
+    </p>
+    <MediaBin v-if="showsBackgrounds" :live="state" />
+    <template v-else-if="state.isLive">
       <div class="deck-head">
         <span>Slides</span>
         <span class="hint" aria-hidden="true">
@@ -326,9 +310,33 @@ onUnmounted(() => {
         </li>
       </ol>
     </template>
-    <p v-else class="idle-hint">
-      Double-click a slide, or press Go live, to put it on the screen.
-    </p>
+
+    <!-- A one-off override for when the planned look fails in the room:
+         at the bottom, away from the controls used every slide. -->
+    <div v-if="state.isLive && themes.length > 0" class="settings">
+      <label
+        v-tooltip="
+          `Draw what is live with another theme, until Stop. Saved nowhere.`
+        "
+        class="with-icon setting"
+      >
+        <AppIcon name="themes" />
+        <span class="visually-hidden">Theme</span>
+        <select data-testid="live-theme-select" @change="chooseTheme">
+          <option v-if="state.themeId === null" value="" selected disabled>
+            Built-in (white on black)
+          </option>
+          <option
+            v-for="theme in themes"
+            :key="theme.id"
+            :value="theme.id"
+            :selected="theme.id === state.themeId"
+          >
+            {{ theme.name }}
+          </option>
+        </select>
+      </label>
+    </div>
   </aside>
 </template>
 
@@ -473,14 +481,8 @@ onUnmounted(() => {
   gap: 0.4rem;
 }
 
-.transport .step {
-  --control-height: 2.75rem;
-  font-size: 0.9rem;
-}
-
 .transport button {
   min-width: 0;
-  padding-inline: 0.5rem;
   overflow: hidden;
 }
 
@@ -500,14 +502,12 @@ button.on-air .kbd {
   gap: 0.4rem;
 }
 
-.settings .with-icon {
+.setting {
   display: flex;
 }
 
-.settings select {
-  --control-height: 2rem;
+.setting select {
   width: 100%;
-  font-size: 0.8rem;
   background-color: var(--surface);
 }
 

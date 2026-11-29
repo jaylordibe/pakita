@@ -93,19 +93,19 @@ test('downloads everything again: the library stays, and a stray copy goes', asy
   await operator.getByTestId('library-search').fill('');
   await expect(operator.getByTestId('library-song-Stray Song')).toBeVisible();
 
+  await operator.getByTestId('account-menu').click();
   await operator.getByTestId('sync-rebuild').click();
   await expect(operator.getByTestId('library-song-Stray Song')).toHaveCount(0);
   await expect(
     operator.getByTestId('library-song-Amazing Grace'),
   ).toBeVisible();
-  await expect(operator.getByTestId('sync-status')).toContainText(
-    'Synchronised',
-  );
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
 });
 
 test('the church list offers no way to start a church', async () => {
   // Starting a church is the server administrator's, on the Server screen.
-  await operator.getByRole('button', { name: 'Change church' }).click();
+  await operator.getByTestId('account-menu').click();
+  await operator.getByRole('menuitem', { name: 'Change church' }).click();
   await expect(
     operator.getByTestId(`workspace-${api.workspace.slug}`),
   ).toBeVisible();

@@ -2006,6 +2006,25 @@ export interface components {
       apiLevel: number;
       minimumDesktopVersion: string;
     };
+    /** @enum {string} */
+    ThemeTextAlign: 'center' | 'left';
+    /** @enum {string} */
+    ThemeTextVerticalAlign: 'top' | 'middle' | 'bottom';
+    ThemeTextBoxDto: {
+      verticalAlign: components['schemas']['ThemeTextVerticalAlign'];
+      /** @description The box's left edge, from the screen's left. */
+      left: number;
+      /** @description The box's top edge, from the screen's top. */
+      top: number;
+      /** @description At most `100 - left`, so the box stays on the screen. */
+      width: number;
+      /** @description At most `100 - top`, so the box stays on the screen. */
+      height: number;
+    };
+    SlideLayoutDto: {
+      textAlign: components['schemas']['ThemeTextAlign'];
+      textBox: components['schemas']['ThemeTextBoxDto'];
+    };
     SongSectionResponseDto: {
       /**
        * @description The theme each slide of `lyrics` is drawn with, by slide position (a
@@ -2013,6 +2032,11 @@ export interface components {
        *     deleted since may still be named: draw that slide with the song's theme.
        */
       slideThemeIds: (string | null)[];
+      /**
+       * @description Each slide's own text box and alignment, by slide position; null, or no
+       *     entry: the slide follows its theme's.
+       */
+      slideLayouts: (components['schemas']['SlideLayoutDto'] | null)[];
       id: string;
       /** @enum {string} */
       kind: 'verse' | 'chorus' | 'bridge' | 'intro' | 'outro' | 'custom';
@@ -2058,21 +2082,6 @@ export interface components {
     ThemeBackground: 'solid' | 'dusk' | 'dawn' | 'ocean' | 'forest' | 'slate';
     /** @enum {string} */
     ThemeFont: 'sans' | 'serif' | 'rounded' | 'condensed';
-    /** @enum {string} */
-    ThemeTextAlign: 'center' | 'left';
-    /** @enum {string} */
-    ThemeTextVerticalAlign: 'top' | 'middle' | 'bottom';
-    ThemeTextBoxDto: {
-      verticalAlign: components['schemas']['ThemeTextVerticalAlign'];
-      /** @description The box's left edge, from the screen's left. */
-      left: number;
-      /** @description The box's top edge, from the screen's top. */
-      top: number;
-      /** @description At most `100 - left`, so the box stays on the screen. */
-      width: number;
-      /** @description At most `100 - top`, so the box stays on the screen. */
-      height: number;
-    };
     ThemeResponseDto: {
       /**
        * Format: uuid
@@ -2326,6 +2335,14 @@ export interface components {
        *     song's theme. Entries past the last slide are ignored.
        */
       slideThemeIds?: (string | null)[];
+      /**
+       * @description Each slide's own text box and alignment, by slide position, or null to
+       *     follow its theme. Entries past the last slide are ignored. Omitted on an
+       *     update: the section whose id is this section's `key` keeps the layouts
+       *     it has (so a client that does not know this field never erases them);
+       *     an empty array clears them.
+       */
+      slideLayouts?: (components['schemas']['SlideLayoutDto'] | null)[];
       /**
        * @description A client-chosen name for this section, unique within the request, that
        *     arrangements use to refer to it. It is not stored: sections get ids.

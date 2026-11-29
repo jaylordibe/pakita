@@ -67,9 +67,7 @@ test('signs in', async () => {
   await operator.getByTestId('sign-in-identifier').fill(api.owner.identifier);
   await operator.getByTestId('sign-in-password').fill(api.owner.password);
   await operator.getByRole('button', { name: 'Sign in' }).click();
-  await expect(operator.getByTestId('sync-status')).toContainText(
-    'Synchronised',
-  );
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
 });
 
 test('makes a song from the clipboard in one click', async () => {

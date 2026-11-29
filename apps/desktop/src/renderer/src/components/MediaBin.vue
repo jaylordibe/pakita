@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 
 import type {
   BackgroundItem,
@@ -10,33 +10,14 @@ import { swatchStyle } from '../../../shared/theme-look';
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
 
-// The Show workspace's media bin: the church's saved backgrounds. A click
-// puts one under what is live — only the layer under the text changes, until
-// another is chosen or the presentation stops (saved nowhere). They are
-// managed in the Backgrounds mode.
+// The church's saved backgrounds, in the live column while Show is open. A
+// click puts one under what is live — only the layer under the text
+// changes, until another is chosen or the presentation stops (saved
+// nowhere). They are managed in the Backgrounds mode.
 const props = defineProps<{ live: LiveState }>();
 
 const backgrounds = ref<BackgroundItem[]>([]);
 const errorMessage = ref<string | null>(null);
-
-// Folded away to give the slides the room: the operator's choice, kept on
-// this laptop when storage allows.
-const STORAGE_KEY = 'pakita.show.bin-open';
-function initiallyOpen(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) !== 'false';
-  } catch {
-    return true;
-  }
-}
-const isOpen = ref(initiallyOpen());
-watch(isOpen, (open) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, String(open));
-  } catch {
-    // Not kept: open again next time.
-  }
-});
 
 async function load(): Promise<void> {
   backgrounds.value = await window.pakita.backgrounds.list();
@@ -63,27 +44,16 @@ onUnmounted(() => unsubscribe?.());
 </script>
 
 <template>
-  <section class="bin" :class="{ open: isOpen }" aria-label="Backgrounds">
+  <section class="bin" aria-label="Backgrounds">
     <div class="head">
-      <button
-        class="sm ghost toggle"
-        :aria-expanded="isOpen"
-        data-testid="media-bin-toggle"
-        @click="isOpen = !isOpen"
-      >
-        <AppIcon :name="isOpen ? 'chevron-down' : 'chevron-up'" />
-        Backgrounds
-      </button>
-      <span v-if="isOpen && !props.live.isLive" class="hint">
-        Choose a background while presenting.
-      </span>
-      <p v-if="errorMessage" class="error" role="alert">
-        <AppIcon name="alert" />
-        <span>{{ errorMessage }}</span>
-      </p>
+      <span>Backgrounds</span>
+      <span v-if="!props.live.isLive" class="hint">While presenting</span>
     </div>
+    <p v-if="errorMessage" class="error" role="alert">
+      <AppIcon name="alert" />
+      <span>{{ errorMessage }}</span>
+    </p>
     <ul
-      v-if="isOpen"
       class="tiles"
       role="group"
       aria-label="Background"
@@ -127,32 +97,28 @@ onUnmounted(() => unsubscribe?.());
 
 <style scoped>
 .bin {
-  display: grid;
-  gap: 0.45rem;
-  padding: 0.4rem 1rem 0.5rem;
-  background: var(--canvas);
-  border-top: 1px solid var(--border);
-}
-
-.bin.open {
-  padding-bottom: 0.75rem;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 .head {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  min-width: 0;
-}
-
-.toggle {
-  margin-left: -0.5rem;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--text-muted);
 }
 
 .hint {
-  font-size: 0.75rem;
+  font-weight: 400;
   color: var(--text-faint);
 }
 
@@ -160,32 +126,41 @@ onUnmounted(() => unsubscribe?.());
   margin: 0;
 }
 
+/* Two tiles to a row, scrolling when there are more. */
 .tiles {
-  display: flex;
-  gap: 0.6rem;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0.55rem;
   margin: 0;
   padding: 0.15rem 0.15rem 0.3rem;
   list-style: none;
-  overflow-x: auto;
+  overflow-y: auto;
 }
 
 .tile {
   flex-direction: column;
   align-items: stretch;
-  gap: 0.3rem;
-  width: 8.25rem;
+  gap: 0.25rem;
+  width: 100%;
   min-height: 0;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 500;
 }
 
 .tile:hover:not(:disabled) {
   background: transparent;
   color: var(--text);
+}
+
+.tile:active:not(:disabled) {
+  transform: none;
 }
 
 .tile:disabled {
@@ -218,7 +193,7 @@ onUnmounted(() => unsubscribe?.());
   border-color: transparent;
   box-shadow:
     0 0 0 2px var(--live),
-    0 8px 18px -8px rgb(255 90 110 / 0.55);
+    0 6px 14px -6px rgb(255 90 110 / 0.55);
 }
 
 .tile[aria-pressed='true'] {
@@ -228,20 +203,20 @@ onUnmounted(() => unsubscribe?.());
 
 .kind {
   position: absolute;
-  right: 0.3rem;
-  bottom: 0.3rem;
+  right: 0.25rem;
+  bottom: 0.25rem;
   display: grid;
   place-items: center;
-  width: 1.2rem;
-  height: 1.2rem;
+  width: 1.1rem;
+  height: 1.1rem;
   border-radius: 50%;
   color: #fff;
   background: rgb(0 0 0 / 0.55);
 }
 
 .kind .icon {
-  width: 0.65rem;
-  height: 0.65rem;
+  width: 0.6rem;
+  height: 0.6rem;
 }
 
 .name {

@@ -38,7 +38,8 @@ async function signIn(identifier: string, password: string): Promise<void> {
 }
 
 async function signOut(): Promise<void> {
-  await operator.getByRole('button', { name: 'Sign out' }).click();
+  await operator.getByTestId('account-menu').click();
+  await operator.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(operator.getByTestId('sign-in-identifier')).toBeVisible();
 }
 
@@ -108,9 +109,7 @@ test('the administrator creates an account and is shown its one-time password', 
 
 test('a church member sees no People tab', async () => {
   await signIn(api.owner.identifier, api.owner.password);
-  await expect(operator.getByTestId('sync-status')).toContainText(
-    'Synchronised',
-  );
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
   await expect(operator.getByTestId('tab-members')).toBeVisible();
   await expect(operator.getByTestId('tab-people')).toHaveCount(0);
 });
@@ -154,9 +153,7 @@ test('the new person must choose their own password before anything else', async
 test('joins the church with the invitation code', async () => {
   await operator.getByTestId('invitation-code').fill(invitationCode);
   await operator.getByTestId('invitation-join').click();
-  await expect(operator.getByTestId('sync-status')).toContainText(
-    'Synchronised',
-  );
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
   const members = await api.request<{
     data: Array<{ user: { email: string } | null }>;
   }>('GET', `/api/workspaces/${api.workspace.id}/memberships`);
@@ -185,9 +182,7 @@ test("the church's owner creates an account, which arrives already in the church
   await signIn(MEMBER_EMAIL, memberPassword);
   await choosePassword(memberPassword);
   // No invitation code: the church opens straight away.
-  await expect(operator.getByTestId('sync-status')).toContainText(
-    'Synchronised',
-  );
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
   await expect(operator.getByTestId('tab-members')).toHaveCount(0);
   await signOut();
 });

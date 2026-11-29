@@ -229,4 +229,46 @@ describe('LiveSession', () => {
     expect(chosen.isThemeChosenLive).toBe(true);
     expect(lookOfSlide(chosen, chosen.slides[1])).toEqual(evening);
   });
+
+  it('draws a slide with its own text box and alignment, over its theme, until a theme is chosen live', () => {
+    const session = new LiveSession();
+    const lowerThird = { ...DEFAULT_THEME_LOOK, font: 'condensed' as const };
+    const layout = {
+      textBox: {
+        left: 5,
+        top: 70,
+        width: 90,
+        height: 25,
+        verticalAlign: 'bottom' as const,
+      },
+      textAlign: 'left' as const,
+    };
+    const laidOut = slides.map((slide, index) =>
+      index === 1
+        ? { ...slide, themeId: 'lower', look: lowerThird, layout }
+        : index === 2
+          ? { ...slide, layout }
+          : slide,
+    );
+    session.start(SOURCE, 'Song', laidOut, look, 'theme-1', BLACK);
+    const state = session.snapshot('showing');
+    // Its own theme's font, its own box and alignment.
+    expect(lookOfSlide(state, state.slides[1])).toEqual({
+      ...lowerThird,
+      textBox: layout.textBox,
+      textAlign: 'left',
+    });
+    // No theme of its own: the presentation's, with its own box.
+    expect(lookOfSlide(state, state.slides[2])).toEqual({
+      ...look,
+      textBox: layout.textBox,
+      textAlign: 'left',
+    });
+    expect(lookOfSlide(state, state.slides[0])).toEqual(look);
+
+    const evening = { ...DEFAULT_THEME_LOOK, font: 'rounded' as const };
+    session.changeLook(evening, 'theme-2');
+    const chosen = session.snapshot('showing');
+    expect(lookOfSlide(chosen, chosen.slides[2])).toEqual(evening);
+  });
 });

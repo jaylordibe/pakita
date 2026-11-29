@@ -34,7 +34,12 @@ async function copy(): Promise<void> {
     <p class="issued-label">{{ label }}</p>
     <div class="issued-row">
       <output class="secret" data-testid="issued-secret">{{ secret }}</output>
-      <button type="button" class="sm" data-testid="issued-copy" @click="copy">
+      <button
+        type="button"
+        class="size-sm"
+        data-testid="issued-copy"
+        @click="copy"
+      >
         <AppIcon :name="isCopied ? 'check' : 'copy'" />
         {{ isCopied ? 'Copied' : 'Copy' }}
       </button>
@@ -49,7 +54,7 @@ async function copy(): Promise<void> {
     </p>
     <button
       type="button"
-      class="primary sm done"
+      class="primary size-sm done"
       data-testid="issued-done"
       @click="emit('done')"
     >

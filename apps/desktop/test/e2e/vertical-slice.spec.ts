@@ -40,9 +40,7 @@ test('connects, signs in and opens its only church without asking', async () => 
   await operator.getByTestId('sign-in-identifier').fill(api.owner.identifier);
   await operator.getByTestId('sign-in-password').fill(api.owner.password);
   await operator.getByRole('button', { name: 'Sign in' }).click();
-  await expect(operator.getByTestId('sync-status')).toContainText(
-    'Synchronised',
-  );
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
 
   const health = await operator.evaluate(() =>
     window.pakita.database.getHealth(),
@@ -164,10 +162,33 @@ test('keeps the presentation in the operator’s hands', async () => {
   const state = await operator.evaluate(() => window.pakita.live.getState());
   expect(state.projector).not.toBe('display-missing');
 
+  // The account menu works from the keyboard: down opens it on its first
+  // item, Escape closes it back onto the avatar.
+  // On the first slide, so a stray Next would show.
+  await operator.evaluate(() => window.pakita.live.goTo(0));
+  const accountMenu = operator.getByTestId('account-menu');
+  await accountMenu.focus();
+  await operator.keyboard.press('ArrowDown');
+  await expect(
+    operator.getByRole('menuitem', { name: 'Change church' }),
+  ).toBeFocused();
+  // Its arrow keys are the menu's: the slide on screen stays.
+  const before = (await operator.evaluate(() => window.pakita.live.getState()))
+    .index;
+  await operator.keyboard.press('ArrowDown');
+  expect(
+    (await operator.evaluate(() => window.pakita.live.getState())).index,
+  ).toBe(before);
+  await operator.keyboard.press('Escape');
+  await expect(operator.getByRole('menu')).toBeHidden();
+  await expect(accountMenu).toBeFocused();
+  await operator.evaluate(() => window.pakita.live.goTo(1));
+
   // Another screen never takes the live controls away.
   // Asked for, the list shows even with one church (it is also where a
   // new church is created).
-  await operator.getByRole('button', { name: 'Change church' }).click();
+  await accountMenu.click();
+  await operator.getByRole('menuitem', { name: 'Change church' }).click();
   await expect(
     operator.getByTestId(`workspace-${api.workspace.slug}`),
   ).toBeVisible();
@@ -203,9 +224,7 @@ test('a synchronisation never replaces what is on the projector', async () => {
     },
   );
   await operator.getByTestId('sync-now').click();
-  await expect(operator.getByTestId('sync-status')).toContainText(
-    'Synchronised',
-  );
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
 
   // Still the deck taken when the presentation started.
   await expect(projector.locator('#slide')).toHaveText(
@@ -241,6 +260,21 @@ test('presents offline, and again after restarting offline', async () => {
   // Restart with no server: the app opens straight into the library.
   await application.close();
   ({ application, operator } = await launchApp(userDataDirectory));
+
+  // Put live from elsewhere, with nothing chosen in Show: the grid shows
+  // what is live, and the live column holds the backgrounds, not a list.
+  await operator.evaluate(async () => {
+    const [song] = await window.pakita.library.listSongs('', false);
+    await window.pakita.live.start(song!.id, null, 0);
+  });
+  await expect(operator.getByTestId('song-slide-0')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(operator.getByTestId('live-backgrounds')).toBeVisible();
+  await expect(operator.getByTestId('live-slide-0')).toHaveCount(0);
+  await operator.getByTestId('live-stop').click();
+
   await operator.getByTestId('library-song-Amazing Grace').click();
   await operator.getByTestId('go-live').click();
   await expect((await findProjector(application)).locator('#slide')).toHaveText(

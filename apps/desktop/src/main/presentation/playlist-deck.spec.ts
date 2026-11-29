@@ -23,6 +23,7 @@ const song: Song = {
       label: 'Verse',
       lyrics: 'One\n\nTwo',
       slideThemeIds: [],
+      slideLayouts: [],
       position: 0,
     },
     {
@@ -31,6 +32,7 @@ const song: Song = {
       label: 'Chorus',
       lyrics: 'Three',
       slideThemeIds: [],
+      slideLayouts: [],
       position: 1,
     },
   ],

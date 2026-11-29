@@ -320,7 +320,7 @@ onUnmounted(() => unsubscribers.forEach((unsubscribe) => unsubscribe()));
         </button>
         <button
           type="button"
-          class="ghost danger sm remove"
+          class="ghost danger size-sm remove"
           :aria-label="`Delete ${item.name}`"
           @click="remove(item)"
         >

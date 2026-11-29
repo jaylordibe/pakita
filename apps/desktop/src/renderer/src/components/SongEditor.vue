@@ -11,12 +11,24 @@ import {
 } from 'vue';
 
 import type {
+  BackgroundItem,
   Song,
   SongInput,
+  Theme,
   ThemeSummary,
 } from '../../../shared/ipc-contract';
 import type { LyricsImport } from '../../../shared/lyrics-import';
-import { splitIntoSlides } from '../../../shared/slides';
+import {
+  type SlideLayout,
+  splitIntoSlides,
+  withLayout,
+} from '../../../shared/slides';
+import {
+  BLACK_BACKGROUND,
+  DEFAULT_THEME_LOOK,
+  lookOf,
+  type ThemeTextBox,
+} from '../../../shared/theme-look';
 import {
   kindName,
   nameForKind,
@@ -26,13 +38,19 @@ import {
 import { focusFirstEnabled, moveItem, useDragReorder } from '../drag-reorder';
 import { vFitSlideText } from '../fit-slide-text';
 import { messageOf } from '../errors';
+import { bandClass } from '../section-colours';
 import AppIcon from './AppIcon.vue';
+import TextBoxEditor from './TextBoxEditor.vue';
+import ThemePreview from './ThemePreview.vue';
+import { vTooltip } from '../tooltip';
 
-// The editor shows a song the way it is sung: the strip is the order of one
-// version (an arrangement; the default one unless another is picked), so
-// what the operator arranges here is what goes live. A section sung more
-// than once appears once per time, and every copy edits the same lyrics.
-// The song's own list of sections is derived from that order on save.
+// The editor is laid out as presentation software's is. The song's slides
+// are tiles, each section once, in its colour; the chosen slide is shown
+// large in its theme beside its section's lyrics and its own theme. The
+// order a version is sung in (an arrangement; the default one unless
+// another is picked) is a strip of its own: a section sung more than once
+// appears there once per time, and every copy edits the same lyrics. The
+// song's own list of sections is derived from that order on save.
 
 interface EditableSection {
   key: string;
@@ -41,6 +59,8 @@ interface EditableSection {
   lyrics: string;
   /** The theme of each slide, by position; null: the song's theme. */
   slideThemeIds: Array<string | null>;
+  /** Each slide's own text box and alignment; null: its theme's. */
+  slideLayouts: Array<SlideLayout | null>;
 }
 interface EditableVersion {
   name: string;
@@ -82,10 +102,12 @@ const sections = reactive<EditableSection[]>(
     label: section.label,
     lyrics: section.lyrics,
     slideThemeIds: [...section.slideThemeIds],
+    slideLayouts: [...section.slideLayouts],
   })) ??
     props.draft?.sections.map((section) => ({
       ...section,
       slideThemeIds: [],
+      slideLayouts: [],
     })) ?? [
       {
         key: nextKey(),
@@ -93,6 +115,7 @@ const sections = reactive<EditableSection[]>(
         label: kindName('verse'),
         lyrics: '',
         slideThemeIds: [],
+        slideLayouts: [],
       },
     ],
 );
@@ -150,7 +173,21 @@ const isSaving = ref(false);
 // A slide's own theme: how that slide's text looks (ProPresenter's per-slide
 // theme), by its position in the section; the others use the song's theme.
 const themes = ref<ThemeSummary[]>([]);
-void window.pakita.themes.list().then((list) => (themes.value = list));
+// Every theme in full, and the saved backgrounds, to draw the chosen slide
+// as it will look: its own theme's text over the song theme's background
+// (the church's default theme, as a song is presented).
+const fullThemes = ref(new Map<string, Theme>());
+const backgrounds = ref<BackgroundItem[]>([]);
+void (async () => {
+  themes.value = await window.pakita.themes.list();
+  const loaded = await Promise.all(
+    themes.value.map((theme) => window.pakita.themes.get(theme.id)),
+  );
+  fullThemes.value = new Map(
+    loaded.flatMap((theme) => (theme ? [[theme.id, theme] as const] : [])),
+  );
+  backgrounds.value = await window.pakita.backgrounds.list();
+})();
 function setSlideTheme(
   section: EditableSection,
   position: number,
@@ -196,30 +233,142 @@ const isSungInAnotherVersion = (key: string) =>
       index !== activeIndex.value && version.sectionKeys.includes(key),
   );
 
-// The strip picks the card being edited; "All lyrics" shows every section at
-// once, for reading a song through.
+// The strip and the tiles pick the section being edited; the tiles also
+// pick which of its slides is shown large.
 const firstSelection = (): Selection =>
   active.value.sectionKeys[0]
     ? { key: active.value.sectionKeys[0], position: 0 }
     : { key: sections[0]!.key, position: null };
 const selection = ref<Selection>(firstSelection());
-const showsAllLyrics = ref(false);
+const selectedSlide = ref(0);
 /** The section waiting for "Delete section?" to be answered. */
 const pendingDeletion = ref<string | null>(null);
 
 const isSelected = (position: number | null, key: string) =>
   selection.value.position === position && selection.value.key === key;
 
-/** Edits this card: in "All lyrics", brings its section into view instead. */
+/** Edits this card's section, from its first slide. */
 async function select(key: string, position: number | null): Promise<void> {
+  if (selection.value.key !== key) selectedSlide.value = 0;
   selection.value = { key, position };
   pendingDeletion.value = null;
-  if (!showsAllLyrics.value) return;
-  await nextTick();
-  document
-    .querySelector(`[data-section-sheet="${key}"]`)
-    ?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
+
+/** A tile: its section is edited, from where this version first sings it. */
+function selectSlide(key: string, slideIndex: number): void {
+  const position = active.value.sectionKeys.indexOf(key);
+  void select(key, position < 0 ? null : position);
+  selectedSlide.value = slideIndex;
+}
+
+const selectedSection = computed(() => sectionOf(selection.value.key));
+/** Its place in the song's list, which numbers its fields. */
+const selectedIndex = computed(() =>
+  orderedSections.value.findIndex(
+    (section) => section.key === selection.value.key,
+  ),
+);
+// Fewer slides after an edit: the last one stays chosen.
+watch(
+  () => (selectedSection.value ? slidesOf(selectedSection.value).length : 0),
+  (count) => {
+    if (selectedSlide.value >= count) {
+      selectedSlide.value = Math.max(0, count - 1);
+    }
+  },
+);
+
+const defaultThemeId = computed(
+  () => themes.value.find((theme) => theme.isDefault)?.id ?? null,
+);
+/** The chosen slide's theme, before its own layout. */
+const themeLook = computed(() => {
+  const section = selectedSection.value;
+  const themeId =
+    section?.slideThemeIds[selectedSlide.value] ?? defaultThemeId.value;
+  const theme = themeId ? fullThemes.value.get(themeId) : undefined;
+  return theme ? lookOf(theme) : DEFAULT_THEME_LOOK;
+});
+/** The chosen slide's own layout; null while it follows its theme. */
+const slideLayout = computed(
+  () => selectedSection.value?.slideLayouts[selectedSlide.value] ?? null,
+);
+const previewLook = computed(() =>
+  withLayout(themeLook.value, slideLayout.value),
+);
+
+/** Gives the chosen slide its own layout (null: back to its theme's). */
+function setSlideLayout(layout: SlideLayout | null): void {
+  const section = selectedSection.value;
+  if (!section) return;
+  const layouts = [...section.slideLayouts];
+  while (layouts.length <= selectedSlide.value) layouts.push(null);
+  layouts[selectedSlide.value] = layout;
+  section.slideLayouts = layouts;
+}
+/** The text box being dragged: the slide's own, else its theme's to start. */
+const slideTextBox = computed<ThemeTextBox>({
+  get: () => previewLook.value.textBox,
+  set: (textBox) =>
+    setSlideLayout({ textBox, textAlign: previewLook.value.textAlign }),
+});
+function setTextAlign(textAlign: SlideLayout['textAlign']): void {
+  setSlideLayout({ textBox: previewLook.value.textBox, textAlign });
+}
+function setVerticalAlign(verticalAlign: ThemeTextBox['verticalAlign']): void {
+  setSlideLayout({
+    textBox: { ...previewLook.value.textBox, verticalAlign },
+    textAlign: previewLook.value.textAlign,
+  });
+}
+const TEXT_ALIGNS: ReadonlyArray<{
+  value: SlideLayout['textAlign'];
+  label: string;
+}> = [
+  { value: 'left', label: 'Left' },
+  { value: 'center', label: 'Centre' },
+];
+const VERTICAL_ALIGNS: ReadonlyArray<{
+  value: ThemeTextBox['verticalAlign'];
+  label: string;
+}> = [
+  { value: 'top', label: 'Top' },
+  { value: 'middle', label: 'Middle' },
+  { value: 'bottom', label: 'Bottom' },
+];
+
+/**
+ * This slide's text, edited on its own: written back into its section's
+ * lyrics in its place. A slide needs text, so emptied it keeps the last
+ * text it had until something is typed; a blank line inside it would make
+ * two slides, so it is kept to one.
+ */
+const slideText = computed({
+  get: () => previewText.value,
+  set: (text: string) => {
+    const section = selectedSection.value;
+    const cleaned = text.replace(/\n[ \t]*\n+/g, '\n');
+    if (!section || !cleaned.trim()) return;
+    const slides = slidesOf(section);
+    slides[selectedSlide.value] = cleaned;
+    section.lyrics = slides.join('\n\n');
+  },
+});
+const previewBackground = computed(() => {
+  const songTheme = defaultThemeId.value
+    ? fullThemes.value.get(defaultThemeId.value)
+    : undefined;
+  return (
+    backgrounds.value.find(
+      (background) => background.id === songTheme?.defaultBackgroundId,
+    )?.look ?? BLACK_BACKGROUND
+  );
+});
+const previewText = computed(() =>
+  selectedSection.value
+    ? (slidesOf(selectedSection.value)[selectedSlide.value] ?? '')
+    : '',
+);
 
 async function focusLyrics(key: string): Promise<void> {
   await nextTick();
@@ -292,6 +441,7 @@ function addSection(): void {
     label: kindName('verse'),
     lyrics: '',
     slideThemeIds: [],
+    slideLayouts: [],
   };
   const keys = active.value.sectionKeys;
   const selected = selection.value.position;
@@ -437,6 +587,17 @@ async function save(): Promise<void> {
       lyrics: section.lyrics,
       // Only the slides the lyrics have; a theme past the last is dropped.
       slideThemeIds: section.slideThemeIds.slice(0, slidesOf(section).length),
+      // Always sent, so a layout reset to the theme is cleared on the
+      // server; copied out of the reactive state, which IPC cannot clone.
+      slideLayouts: Array.from(
+        { length: slidesOf(section).length },
+        (_, position) => {
+          const layout = section.slideLayouts[position];
+          return layout
+            ? { textBox: { ...layout.textBox }, textAlign: layout.textAlign }
+            : null;
+        },
+      ),
     })),
     arrangements: versions.map((version, index) => ({
       name: version.name.trim(),
@@ -482,7 +643,7 @@ async function save(): Promise<void> {
       </p>
       <button
         type="button"
-        class="sm"
+        class="size-sm"
         data-testid="song-import-review"
         @click="review"
       >
@@ -502,12 +663,16 @@ async function save(): Promise<void> {
         <span class="grow">
           Going back to the preview loses your changes to this song.
         </span>
-        <button type="button" class="sm" @click="isConfirmingReview = false">
+        <button
+          type="button"
+          class="size-sm"
+          @click="isConfirmingReview = false"
+        >
           Keep editing
         </button>
         <button
           type="button"
-          class="sm danger"
+          class="size-sm danger"
           data-testid="song-import-review-confirm"
           @click="emit('review')"
         >
@@ -527,12 +692,12 @@ async function save(): Promise<void> {
       </label>
     </div>
 
-    <section class="group">
+    <section class="group order">
       <div class="group-head">
-        <h3>Sections</h3>
-        <p class="muted">In the order they are shown live.</p>
+        <h3>Order</h3>
+        <p class="muted">What is sung, in turn. Drag to reorder.</p>
         <span class="grow"></span>
-        <label v-if="versions.length > 1" class="version-pick">
+        <label v-if="versions.length > 1" class="version-pick size-sm">
           <span class="visually-hidden">Version</span>
           <select
             :value="activeIndex"
@@ -553,19 +718,46 @@ async function save(): Promise<void> {
         </label>
         <button
           type="button"
-          class="ghost sm"
-          :aria-pressed="showsAllLyrics"
-          data-testid="section-view-toggle"
-          @click="showsAllLyrics = !showsAllLyrics"
+          class="size-sm"
+          data-testid="section-repeat"
+          @click="repeatSelected"
         >
-          <AppIcon name="eye" />
-          All lyrics
+          <AppIcon :name="selection.position === null ? 'plus' : 'copy'" />
+          {{ selection.position === null ? 'Sing in this version' : 'Repeat' }}
         </button>
-        <button type="button" class="sm" @click="addSection">
+        <button
+          type="button"
+          class="size-sm ghost danger"
+          data-testid="section-remove"
+          :disabled="removalDeletesSection && sections.length === 1"
+          @click="removeSelected"
+        >
+          <AppIcon name="trash" />
+          {{ removalDeletesSection ? 'Delete section' : 'Remove here' }}
+        </button>
+        <button type="button" class="size-sm" @click="addSection">
           <AppIcon name="plus" />
           Add section
         </button>
       </div>
+
+      <p v-if="pendingDeletion" class="confirm" role="alert">
+        <span class="grow">
+          Delete “{{ labelOf(pendingDeletion) }}”? It is not sung anywhere else,
+          so its lyrics go too.
+        </span>
+        <button
+          type="button"
+          class="size-sm danger"
+          data-testid="section-delete-confirm"
+          @click="deleteSection(pendingDeletion)"
+        >
+          Delete section
+        </button>
+        <button type="button" class="size-sm" @click="pendingDeletion = null">
+          Keep
+        </button>
+      </p>
 
       <ol
         ref="strip"
@@ -595,44 +787,44 @@ async function save(): Promise<void> {
         >
           <button
             type="button"
-            class="slide section-card"
-            :class="{
-              incomplete: isIncomplete(section),
-              linked:
-                section.key === selection.key &&
-                !isSelected(position, section.key),
-            }"
+            class="section-card"
+            :class="[
+              bandClass(section.kind),
+              {
+                incomplete: isIncomplete(section),
+                linked:
+                  section.key === selection.key &&
+                  !isSelected(position, section.key),
+              },
+            ]"
             :aria-current="
               isSelected(position, section.key) ? 'true' : undefined
             "
             :data-testid="`section-card-${position}`"
-            title="Edit this section · drag to reorder"
             @click="select(section.key, position)"
           >
-            <span class="slide-label">
-              <span class="card-name">
-                <AppIcon
-                  v-if="timesSung(section.key) > 1"
-                  name="sync"
-                  class="linked-mark"
-                />
-                {{ section.label || 'Unnamed' }}
-                <span v-if="timesSung(section.key) > 1" class="visually-hidden">
-                  (sung {{ timesSung(section.key) }} times)
-                </span>
+            <span class="card-name">
+              <span class="card-number">{{ position + 1 }}</span>
+              <AppIcon
+                v-if="timesSung(section.key) > 1"
+                name="sync"
+                class="linked-mark"
+              />
+              {{ section.label || 'Unnamed' }}
+              <span v-if="timesSung(section.key) > 1" class="visually-hidden">
+                (sung {{ timesSung(section.key) }} times)
               </span>
-              <span class="slide-number">{{ position + 1 }}</span>
             </span>
-            <span class="slide-text">{{
+            <span class="card-text">{{
               slidesOf(section)[0] ?? 'No lyrics yet'
             }}</span>
           </button>
           <span class="card-moves">
             <button
+              v-tooltip="`Earlier`"
               type="button"
               class="chip-button"
               :aria-label="`Move ${section.label || 'section'} earlier`"
-              title="Earlier"
               :data-section-move="`${position}-earlier`"
               :disabled="position === 0"
               @click="moveCardByButton(position, -1)"
@@ -640,10 +832,10 @@ async function save(): Promise<void> {
               <AppIcon name="chevron-left" />
             </button>
             <button
+              v-tooltip="`Later`"
               type="button"
               class="chip-button"
               :aria-label="`Move ${section.label || 'section'} later`"
-              title="Later"
               :data-section-move="`${position}-later`"
               :disabled="position === active.sectionKeys.length - 1"
               @click="moveCardByButton(position, 1)"
@@ -658,17 +850,15 @@ async function save(): Promise<void> {
           class="strip-item"
         >
           <button
+            v-tooltip="`Not sung in this version`"
             type="button"
-            class="slide section-card unsung"
+            class="section-card unsung"
             :aria-current="isSelected(null, section.key) ? 'true' : undefined"
             :data-testid="`section-card-unsung-${index}`"
-            title="Not sung in this version"
             @click="select(section.key, null)"
           >
-            <span class="slide-label">
-              <span class="card-name">{{ section.label || 'Unnamed' }}</span>
-            </span>
-            <span class="slide-text">Not sung in this version</span>
+            <span class="card-name">{{ section.label || 'Unnamed' }}</span>
+            <span class="card-text">Not sung in this version</span>
           </button>
         </li>
       </ol>
@@ -677,149 +867,232 @@ async function save(): Promise<void> {
         Nothing is sung in {{ active.name || 'this version' }} yet. Pick a
         section and choose “Sing in this version”.
       </p>
-
-      <fieldset
-        v-for="(section, index) in orderedSections"
-        v-show="showsAllLyrics || section.key === selection.key"
-        :key="section.key"
-        class="sheet section"
-        :class="{ 'in-all': showsAllLyrics }"
-        :data-section-sheet="section.key"
-      >
-        <div class="section-head">
-          <select
-            :value="section.kind"
-            class="kind"
-            aria-label="Section kind"
-            :data-testid="`section-kind-${index}`"
-            @change="changeKind(section, $event)"
-          >
-            <option v-for="kind in SECTION_KINDS" :key="kind" :value="kind">
-              {{ kind }}
-            </option>
-          </select>
-          <input
-            v-model="section.label"
-            class="grow"
-            :data-testid="`section-label-${index}`"
-            aria-label="Section label"
-            maxlength="60"
-          />
-          <template v-if="!showsAllLyrics && section.key === selection.key">
-            <button
-              type="button"
-              class="sm"
-              data-testid="section-repeat"
-              @click="repeatSelected"
-            >
-              <AppIcon :name="selection.position === null ? 'plus' : 'copy'" />
-              {{
-                selection.position === null ? 'Sing in this version' : 'Repeat'
-              }}
-            </button>
-            <button
-              v-if="pendingDeletion !== section.key"
-              type="button"
-              class="sm ghost danger"
-              data-testid="section-remove"
-              :disabled="removalDeletesSection && sections.length === 1"
-              @click="removeSelected"
-            >
-              <AppIcon name="trash" />
-              {{ removalDeletesSection ? 'Delete section' : 'Remove here' }}
-            </button>
-          </template>
-        </div>
-
-        <p
-          v-if="pendingDeletion === section.key && !showsAllLyrics"
-          class="confirm"
-          role="alert"
-        >
-          <span class="grow">
-            Delete “{{ section.label || 'Unnamed' }}”? It is not sung anywhere
-            else, so its lyrics go too.
-          </span>
-          <button
-            type="button"
-            class="sm danger"
-            data-testid="section-delete-confirm"
-            @click="deleteSection(section.key)"
-          >
-            Delete section
-          </button>
-          <button type="button" class="sm" @click="pendingDeletion = null">
-            Keep
-          </button>
-        </p>
-        <p
-          v-else-if="!showsAllLyrics && timesSung(section.key) > 1"
-          class="linked-note"
-        >
-          <AppIcon name="sync" />
-          Sung {{ timesSung(section.key) }} times in this version. A change here
-          shows in every one.
-        </p>
-
-        <div class="section-body">
-          <textarea
-            v-model="section.lyrics"
-            :data-testid="`section-lyrics-${index}`"
-            aria-label="Lyrics"
-            rows="5"
-            maxlength="10000"
-          ></textarea>
-          <div v-if="!showsAllLyrics" class="preview">
-            <p class="preview-head">
-              Preview <span>{{ slideCount(section) }}</span>
-            </p>
-            <ol v-if="slidesOf(section).length" class="preview-slides">
-              <li
-                v-for="(text, position) in slidesOf(section)"
-                :key="position"
-                class="slide"
-              >
-                <span class="slide-label">
-                  <span>{{ section.label }}</span>
-                  <span class="slide-number">{{ position + 1 }}</span>
-                </span>
-                <span v-fit-slide-text class="slide-text">{{ text }}</span>
-                <label v-if="themes.length" class="slide-theme">
-                  <span class="visually-hidden"
-                    >Theme of slide {{ position + 1 }}</span
-                  >
-                  <select
-                    :value="section.slideThemeIds[position] ?? ''"
-                    :data-testid="`slide-theme-${index}-${position}`"
-                    @change="
-                      setSlideTheme(
-                        section,
-                        position,
-                        ($event.target as HTMLSelectElement).value,
-                      )
-                    "
-                  >
-                    <option value="">Song’s theme</option>
-                    <option
-                      v-for="theme in themes"
-                      :key="theme.id"
-                      :value="theme.id"
-                    >
-                      {{ theme.name }}
-                    </option>
-                  </select>
-                </label>
-              </li>
-            </ol>
-            <p v-else class="preview-empty">
-              Type the lyrics to see this section's slides. A blank line starts
-              a new slide.
-            </p>
-          </div>
-        </div>
-      </fieldset>
       <p class="visually-hidden" aria-live="polite">{{ moveAnnouncement }}</p>
     </section>
+
+    <div class="workbench">
+      <section class="tiles" aria-label="Slides">
+        <div
+          v-for="(section, index) in orderedSections"
+          :key="section.key"
+          class="tile-group"
+        >
+          <p class="group-label" :class="bandClass(section.kind)">
+            <span class="dot" aria-hidden="true"></span>
+            {{ section.label || 'Unnamed' }}
+            <span
+              v-if="!active.sectionKeys.includes(section.key)"
+              class="faint"
+            >
+              · not sung in this version
+            </span>
+          </p>
+          <ol class="tile-grid">
+            <li v-for="(text, slide) in slidesOf(section)" :key="slide">
+              <button
+                type="button"
+                class="tile"
+                :class="bandClass(section.kind)"
+                :aria-current="
+                  section.key === selection.key && slide === selectedSlide
+                    ? 'true'
+                    : undefined
+                "
+                :data-testid="`editor-slide-${index}-${slide}`"
+                @click="selectSlide(section.key, slide)"
+              >
+                <span class="tile-face">
+                  <span v-fit-slide-text class="slide-text">{{ text }}</span>
+                </span>
+                <span class="tile-band">
+                  <span class="tile-number">{{ slide + 1 }}</span>
+                  <span
+                    v-if="section.slideLayouts[slide]"
+                    v-tooltip="`This slide has its own layout`"
+                    class="tile-own"
+                    >Own layout</span
+                  >
+                  <span v-if="section.slideThemeIds[slide]" class="tile-theme">
+                    {{
+                      themes.find((t) => t.id === section.slideThemeIds[slide])
+                        ?.name
+                    }}
+                  </span>
+                </span>
+              </button>
+            </li>
+            <li v-if="slidesOf(section).length === 0">
+              <button
+                type="button"
+                class="tile empty-tile"
+                @click="selectSlide(section.key, 0)"
+              >
+                No lyrics yet
+              </button>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section
+        v-if="selectedSection"
+        class="slide-editor"
+        :data-section-sheet="selectedSection.key"
+        :aria-label="`Edit ${selectedSection.label || 'section'}, slide ${selectedSlide + 1}`"
+      >
+        <div class="slide-toolbar">
+          <strong class="slide-name">
+            {{ selectedSection.label || 'Unnamed' }} · slide
+            {{ selectedSlide + 1 }}
+          </strong>
+          <label v-if="themes.length" class="with-icon size-sm">
+            <AppIcon name="themes" />
+            <span class="visually-hidden"
+              >Theme of slide {{ selectedSlide + 1 }}</span
+            >
+            <select
+              :value="selectedSection.slideThemeIds[selectedSlide] ?? ''"
+              :data-testid="`slide-theme-${selectedIndex}-${selectedSlide}`"
+              :disabled="slidesOf(selectedSection).length === 0"
+              @change="
+                setSlideTheme(
+                  selectedSection,
+                  selectedSlide,
+                  ($event.target as HTMLSelectElement).value,
+                )
+              "
+            >
+              <option value="">Song’s theme</option>
+              <option v-for="theme in themes" :key="theme.id" :value="theme.id">
+                {{ theme.name }}
+              </option>
+            </select>
+          </label>
+          <div class="segmented size-sm" role="radiogroup" aria-label="Align">
+            <label
+              v-for="align in TEXT_ALIGNS"
+              :key="align.value"
+              :class="{ chosen: previewLook.textAlign === align.value }"
+            >
+              <input
+                type="radio"
+                name="slide-align"
+                :checked="previewLook.textAlign === align.value"
+                :data-testid="`slide-align-${align.value}`"
+                @change="setTextAlign(align.value)"
+              />
+              {{ align.label }}
+            </label>
+          </div>
+          <div
+            class="segmented size-sm"
+            role="radiogroup"
+            aria-label="Place in the box"
+          >
+            <label
+              v-for="align in VERTICAL_ALIGNS"
+              :key="align.value"
+              :class="{
+                chosen: previewLook.textBox.verticalAlign === align.value,
+              }"
+            >
+              <input
+                type="radio"
+                name="slide-vertical-align"
+                :checked="previewLook.textBox.verticalAlign === align.value"
+                :data-testid="`slide-valign-${align.value}`"
+                @change="setVerticalAlign(align.value)"
+              />
+              {{ align.label }}
+            </label>
+          </div>
+          <span class="grow"></span>
+          <button
+            v-if="slideLayout"
+            type="button"
+            class="size-sm ghost"
+            data-testid="slide-layout-reset"
+            @click="setSlideLayout(null)"
+          >
+            Reset to theme
+          </button>
+        </div>
+
+        <div class="canvas">
+          <ThemePreview
+            :look="previewLook"
+            :background="previewBackground"
+            :text="previewText"
+          />
+          <TextBoxEditor
+            v-if="slidesOf(selectedSection).length > 0"
+            v-model="slideTextBox"
+            test-id="slide-text-box"
+          />
+        </div>
+        <p class="field-help">
+          Drag the box to place this slide’s text, or an edge to resize it.
+          {{
+            slideLayout
+              ? 'This slide has its own layout.'
+              : 'It follows its theme until you change it.'
+          }}
+        </p>
+
+        <label class="slide-text-field">
+          Slide text
+          <textarea
+            v-model="slideText"
+            rows="3"
+            data-testid="slide-text"
+            :disabled="slidesOf(selectedSection).length === 0"
+          ></textarea>
+        </label>
+
+        <details class="section-details sheet" open>
+          <summary>
+            <AppIcon name="chevron-right" class="disclosure" />
+            Section · {{ selectedSection.label || 'Unnamed' }}
+          </summary>
+          <div class="section-head">
+            <select
+              :value="selectedSection.kind"
+              class="kind"
+              aria-label="Section kind"
+              :data-testid="`section-kind-${selectedIndex}`"
+              @change="changeKind(selectedSection, $event)"
+            >
+              <option v-for="kind in SECTION_KINDS" :key="kind" :value="kind">
+                {{ kind }}
+              </option>
+            </select>
+            <input
+              v-model="selectedSection.label"
+              class="grow"
+              :data-testid="`section-label-${selectedIndex}`"
+              aria-label="Section label"
+              maxlength="60"
+            />
+          </div>
+          <p v-if="timesSung(selectedSection.key) > 1" class="linked-note">
+            <AppIcon name="sync" />
+            Sung {{ timesSung(selectedSection.key) }} times in this version. A
+            change here shows in every one.
+          </p>
+          <textarea
+            v-model="selectedSection.lyrics"
+            :data-testid="`section-lyrics-${selectedIndex}`"
+            aria-label="All of this section's lyrics"
+            rows="6"
+            maxlength="10000"
+          ></textarea>
+          <p class="field-help">
+            All of this section’s lyrics: {{ slideCount(selectedSection) }}. A
+            blank line starts a new slide.
+          </p>
+        </details>
+      </section>
+    </div>
 
     <details class="versions" :open="versions.length > 1">
       <summary>
@@ -849,17 +1122,17 @@ async function save(): Promise<void> {
           </label>
           <button
             type="button"
-            class="sm"
+            class="size-sm"
             :disabled="index === activeIndex"
             @click="chooseVersion(index)"
           >
             {{ index === activeIndex ? 'Showing' : 'Show' }}
           </button>
           <button
+            v-tooltip="`Remove`"
             type="button"
-            class="ghost danger icon-only sm"
+            class="ghost danger icon-only size-sm"
             aria-label="Remove version"
-            title="Remove"
             :disabled="versions.length === 1"
             @click="removeVersion(index)"
           >
@@ -900,37 +1173,33 @@ async function save(): Promise<void> {
 
 <style scoped>
 .editor {
+  container-type: inline-size;
   display: grid;
-  gap: 1.5rem;
-}
-
-.editor > :not(.action-bar) {
-  max-width: 52rem;
+  gap: 1.25rem;
 }
 
 .editor .page-head {
   margin-bottom: -0.4rem;
 }
 
+.field-grid {
+  max-width: 52rem;
+}
+
 .group {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.6rem;
 }
 
 .group-head {
   display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
 .group-head p {
   font-size: 0.8rem;
-}
-
-.section {
-  gap: 0.7rem;
-  padding: 0.85rem;
 }
 
 .section-head {
@@ -940,84 +1209,103 @@ async function save(): Promise<void> {
 }
 
 .kind {
-  width: 8rem;
+  width: 7.5rem;
   text-transform: capitalize;
 }
 
 textarea {
   width: 100%;
-  min-height: 7.5rem;
+  min-height: 9rem;
 }
 
-/* ---------- The section strip ---------- */
+/* ---------- The order strip ---------- */
 
-/* "All lyrics" while it is on: a selection, so it takes the accent. */
-.group-head button[aria-pressed='true'] {
-  border-color: rgb(139 108 255 / 0.35);
-  background: var(--accent-soft);
-  color: var(--text);
-}
-
+/* One chip per time a section is sung, in its colour; drag (or the step
+   buttons) to reorder. */
 .strip {
   display: flex;
-  gap: 0.6rem;
-  margin: 0 0 0.15rem;
-  padding: 0.2rem 0.2rem 0.6rem;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.2rem 0.15rem 0.5rem;
   list-style: none;
   overflow-x: auto;
-  scroll-padding-inline: 0.2rem;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 
 .strip-item {
   position: relative;
   flex: none;
-  width: 10.5rem;
 }
 
 .section-card {
+  display: grid;
+  gap: 0.1rem;
+  width: 9.5rem;
   min-height: 0;
-  padding: 1.75rem 0.75rem 0.7rem;
-  cursor: pointer;
+  padding: 0.4rem 0.55rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: inset 0 3px 0 var(--band, var(--section-other));
+  text-align: left;
+  white-space: nowrap;
+  cursor: grab;
 }
 
-.section-card .slide-label {
-  inset: 0.5rem 0.6rem auto;
-  gap: 0.5rem;
+.section-card:active:not(:disabled) {
+  transform: none;
 }
 
 .card-name {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.section-card .slide-number {
-  flex: none;
+.card-number {
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
 }
 
-.section-card .slide-text {
-  font-size: 0.78rem;
-  -webkit-line-clamp: 3;
+.card-text {
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .section-card[aria-current='true'] {
   border-color: var(--accent);
-  box-shadow:
-    inset 0 0 0 1px var(--accent),
-    0 6px 18px -8px rgb(122 77 255 / 0.55);
+  background: var(--accent-soft);
 }
 
-.section-card[aria-current='true'] .slide-label {
-  color: var(--text);
+.section-card.linked {
+  border-color: rgb(139 108 255 / 0.45);
+  border-style: dashed;
 }
 
-/* A section that would block saving says so on its card. */
-.section-card.incomplete .slide-text {
+.section-card.incomplete .card-text {
   color: var(--warning);
-  font-style: italic;
-  font-weight: 400;
+}
+
+.linked-mark {
+  width: 0.7rem;
+  height: 0.7rem;
+  color: var(--accent);
+}
+
+.section-card.unsung {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
 }
 
 .strip-item.dragged {
@@ -1028,8 +1316,8 @@ textarea {
 .strip-item.drop-after::after {
   content: '';
   position: absolute;
-  top: 0.3rem;
-  bottom: 0.3rem;
+  top: 0;
+  bottom: 0;
   width: 2px;
   border-radius: 999px;
   background: var(--accent);
@@ -1037,21 +1325,21 @@ textarea {
 }
 
 .strip-item.drop-before::before {
-  left: calc(-0.3rem - 1px);
+  left: -0.3rem;
 }
 
 .strip-item.drop-after::after {
-  right: calc(-0.3rem - 1px);
+  right: -0.3rem;
 }
 
-/* The step buttons sit on the card's lower corners, shown on hover or focus;
-   they are the keyboard path for reordering. */
+/* The step buttons stay for keyboard and for anyone who cannot drag, shown
+   on the chip pointed at or focused. */
 .card-moves {
   position: absolute;
-  inset: auto 0.3rem 0.3rem;
+  top: 0.25rem;
+  right: 0.25rem;
   display: flex;
-  justify-content: space-between;
-  pointer-events: none;
+  gap: 0.1rem;
   opacity: 0;
   transition: opacity 120ms var(--ease-out);
 }
@@ -1061,67 +1349,234 @@ textarea {
   opacity: 1;
 }
 
-.card-moves .chip-button {
-  pointer-events: auto;
-  background: rgb(23 22 46 / 0.9);
-}
-
 .card-moves .chip-button:disabled {
   visibility: hidden;
 }
 
 /* Cards scrolled out of view fade at that edge. */
-.strip.more-before,
+.strip.more-before {
+  mask-image: linear-gradient(90deg, transparent, #000 2rem);
+}
+
 .strip.more-after {
-  --fade: 3.5rem;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
+}
+
+.strip.more-before.more-after {
   mask-image: linear-gradient(
-    to right,
+    90deg,
     transparent,
-    #000 var(--fade-before, 0),
-    #000 calc(100% - var(--fade-after, 0)),
+    #000 2rem,
+    #000 calc(100% - 2rem),
     transparent
   );
 }
 
-.strip.more-before {
-  --fade-before: var(--fade);
+/* ---------- Slides and the chosen one ---------- */
+
+.workbench {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
 }
 
-.strip.more-after {
-  --fade-after: var(--fade);
+.tiles {
+  display: grid;
+  gap: 0.9rem;
 }
 
-/* Another card of the section being edited: the same lyrics, sung again. */
-.section-card.linked {
-  border-color: rgb(139 108 255 / 0.45);
+.group-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
-.linked-mark {
-  width: 0.75rem;
-  height: 0.75rem;
-  margin-right: 0.2rem;
-  vertical-align: -0.1em;
-  color: var(--accent-hover);
+.group-label .dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+  background: var(--band);
 }
 
-/* A section this version leaves out: kept, but plainly not on the screen. */
-.section-card.unsung {
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A slide: its text as the projector fits it, over its section's band. */
+.tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #05050c;
+  overflow: hidden;
+  white-space: normal;
+}
+
+.tile:hover:not(:disabled) {
+  background: #05050c;
+  border-color: var(--border-strong);
+}
+
+.tile:active:not(:disabled) {
+  transform: none;
+}
+
+.tile[aria-current='true'] {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.tile-face {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  padding: 0.5rem 0.6rem;
+  color: #fff;
+  text-align: center;
+}
+
+.tile-band {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  height: 1.3rem;
+  padding: 0 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--band);
+}
+
+.tile-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-theme {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+.empty-tile {
+  aspect-ratio: 16 / 9;
+  place-items: center;
   border-style: dashed;
   background: transparent;
-}
-
-.section-card.unsung .slide-text {
   color: var(--text-faint);
-  font-style: italic;
-  font-weight: 400;
+  font-size: 0.75rem;
 }
 
-.section-card.unsung:hover:not(:disabled) {
-  background: var(--accent-softer);
+/* The chosen slide, large and editable: its theme, alignment and box on
+   top, the slide itself with its text box to drag, its text, then its
+   section's own fields. */
+.slide-editor {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
 }
 
-.warning-note,
-.linked-note,
+.slide-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.slide-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-right: 0.3rem;
+}
+
+.slide-toolbar select {
+  max-width: 11rem;
+}
+
+.slide-toolbar .segmented label {
+  min-width: 0;
+  padding: 0 0.55rem;
+  font-size: var(--control-font);
+}
+
+.canvas {
+  position: relative;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.slide-text-field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.slide-text-field textarea {
+  min-height: 4.5rem;
+}
+
+.section-details {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.7rem 0.8rem;
+}
+
+.section-details summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.section-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.section-details[open] .disclosure {
+  rotate: 90deg;
+}
+
+.tile-own {
+  margin-left: auto;
+  padding: 0 0.3rem;
+  border-radius: 3px;
+  font-size: 0.6rem;
+  background: rgb(0 0 0 / 0.3);
+}
+
+.tile-own + .tile-theme {
+  margin-left: 0.3rem;
+}
+
+@container (max-width: 44rem) {
+  .workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .import-note {
   display: flex;
   flex-wrap: wrap;
@@ -1189,11 +1644,6 @@ textarea {
   color: var(--text);
 }
 
-.version-pick select {
-  --control-height: 1.9rem;
-  font-size: 0.8rem;
-}
-
 /* ---------- Versions ---------- */
 
 .versions {
@@ -1258,98 +1708,6 @@ textarea {
 
 .version-row .inline {
   white-space: nowrap;
-}
-
-/* ---------- The section being edited ---------- */
-
-.section-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 12.5rem;
-  gap: 0.85rem;
-  align-items: start;
-}
-
-.section:not(.in-all) textarea {
-  min-height: 15rem;
-}
-
-.section.in-all .section-body {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.preview {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.preview-head {
-  display: flex;
-  justify-content: space-between;
-  margin: 0;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--text-muted);
-}
-
-.preview-head span {
-  font-weight: 500;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.preview-slides {
-  display: grid;
-  gap: 0.5rem;
-  max-height: 15rem;
-  margin: 0;
-  padding: 0 0.2rem 0 0;
-  list-style: none;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
-}
-
-.slide-theme {
-  position: relative;
-  display: block;
-  margin-top: 0.5rem;
-}
-
-.slide-theme select {
-  --control-height: 1.7rem;
-  width: 100%;
-  font-size: 0.72rem;
-}
-
-.preview .slide {
-  padding: 1.6rem 0.7rem 0.7rem;
-}
-
-.preview .slide-label {
-  inset: 0.45rem 0.55rem auto;
-  font-size: 0.65rem;
-}
-
-.preview-empty {
-  margin: 0;
-  padding: 1rem 0.75rem;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius);
-  font-size: 0.78rem;
-  color: var(--text-faint);
-  text-align: center;
-}
-
-@media (max-width: 62rem) {
-  .section-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .preview-slides {
-    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-    max-height: none;
-  }
 }
 
 .add {

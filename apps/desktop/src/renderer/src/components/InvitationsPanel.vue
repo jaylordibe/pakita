@@ -12,6 +12,7 @@ import type {
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
 import IssuedSecret from './IssuedSecret.vue';
+import { vTooltip } from '../tooltip';
 
 // Bringing people into the open church. Someone who already has an account
 // is invited: the invitation names it (by email or username) and gives a
@@ -273,16 +274,16 @@ onMounted(async () => {
               </span>
             </span>
             <button
-              class="sm"
+              v-tooltip="`A new code; the old one stops working`"
+              class="size-sm"
               :disabled="isBusy"
-              title="A new code; the old one stops working"
               @click="reissue(invitation.id)"
             >
               <AppIcon name="sync" />
               New code
             </button>
             <button
-              class="sm ghost danger"
+              class="size-sm ghost danger"
               :disabled="isBusy"
               @click="revoke(invitation.id)"
             >

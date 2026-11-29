@@ -20,6 +20,7 @@ import { focusFirstEnabled, moveItem, useDragReorder } from '../drag-reorder';
 import { messageOf } from '../errors';
 import { matchesName } from '../name-search';
 import AppIcon from './AppIcon.vue';
+import { vTooltip } from '../tooltip';
 
 const playlists = ref<PlaylistSummary[]>([]);
 const themes = ref<ThemeSummary[]>([]);
@@ -278,9 +279,15 @@ const shownPlaylists = computed(() =>
     <aside class="panel-list">
       <div class="panel-head">
         <h1>Playlists</h1>
-        <button class="sm primary" data-testid="playlist-new" @click="startNew">
+        <span class="count">{{ playlists.length }}</span>
+        <button
+          v-tooltip="`New playlist`"
+          class="ghost icon-only"
+          data-testid="playlist-new"
+          aria-label="New playlist"
+          @click="startNew"
+        >
           <AppIcon name="plus" />
-          New playlist
         </button>
       </div>
       <div class="search-field">
@@ -481,9 +488,9 @@ const shownPlaylists = computed(() =>
             @drop="reorder.drop('entries', $event)"
           >
             <span
+              v-tooltip="`Drag to reorder`"
               class="grip"
               draggable="true"
-              title="Drag to reorder"
               :data-testid="`playlist-entry-grip-${index}`"
               @dragstart="startDrag(index, $event)"
               @dragend="reorder.end"
@@ -491,7 +498,10 @@ const shownPlaylists = computed(() =>
               <AppIcon name="grip" />
             </span>
             <span class="position">{{ index + 1 }}</span>
-            <span class="state" :title="entry.isReady ? 'Ready' : 'Not ready'">
+            <span
+              v-tooltip="entry.isReady ? 'Ready' : 'Not ready'"
+              class="state"
+            >
               <AppIcon :name="entry.isReady ? 'check' : 'alert'" />
               <span class="visually-hidden">{{
                 entry.isReady ? 'Ready' : 'Not ready'
@@ -508,7 +518,7 @@ const shownPlaylists = computed(() =>
             </span>
             <span class="entry-actions">
               <button
-                class="sm"
+                class="size-sm"
                 :disabled="!entry.isReady"
                 :data-testid="`playlist-entry-present-${index}`"
                 @click="present(index)"
@@ -517,9 +527,9 @@ const shownPlaylists = computed(() =>
                 Present from here
               </button>
               <button
-                class="sm ghost icon-only reorder"
+                v-tooltip="`Move up`"
+                class="size-sm ghost icon-only reorder"
                 aria-label="Move up"
-                title="Move up"
                 :data-move="`${index}-up`"
                 :disabled="index === 0"
                 @click="moveByButton(index, -1)"
@@ -527,9 +537,9 @@ const shownPlaylists = computed(() =>
                 <AppIcon name="arrow-up" />
               </button>
               <button
-                class="sm ghost icon-only reorder"
+                v-tooltip="`Move down`"
+                class="size-sm ghost icon-only reorder"
                 aria-label="Move down"
-                title="Move down"
                 :data-move="`${index}-down`"
                 :disabled="index === playlist.entries.length - 1"
                 @click="moveByButton(index, 1)"
@@ -537,9 +547,9 @@ const shownPlaylists = computed(() =>
                 <AppIcon name="arrow-down" />
               </button>
               <button
-                class="sm ghost danger icon-only"
+                v-tooltip="`Remove`"
+                class="size-sm ghost danger icon-only"
                 aria-label="Remove"
-                title="Remove"
                 @click="removeEntry(index)"
               >
                 <AppIcon name="x" />

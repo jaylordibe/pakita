@@ -9,6 +9,9 @@ import { type Edges, moveBox, resizeBox } from '../text-box-edit';
 // From the keyboard (WCAG 2.5.7), the arrow keys move it (Shift: further) and
 // Alt with the arrow keys moves its right and bottom edges.
 const textBox = defineModel<ThemeTextBox>({ required: true });
+const props = withDefaults(defineProps<{ testId?: string }>(), {
+  testId: 'theme-text-box',
+});
 
 const area = ref<HTMLElement | null>(null);
 const hintId = useId();
@@ -107,7 +110,7 @@ function onKeydown(event: KeyboardEvent): void {
       aria-roledescription="movable text box"
       :aria-label="label"
       :aria-describedby="hintId"
-      data-testid="theme-text-box"
+      :data-testid="props.testId"
       @pointerdown="startDrag($event, null)"
       @pointermove="moveDrag"
       @pointerup="endDrag"
@@ -120,7 +123,7 @@ function onKeydown(event: KeyboardEvent): void {
         class="handle"
         :class="handle.name"
         aria-hidden="true"
-        :data-testid="`theme-text-box-${handle.name}`"
+        :data-testid="`${props.testId}-${handle.name}`"
         @pointerdown.stop="startDrag($event, handle.edges)"
         @pointermove="moveDrag"
         @pointerup="endDrag"

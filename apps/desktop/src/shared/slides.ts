@@ -3,6 +3,8 @@ import type { ThemeLook } from './theme-look';
 
 export type Song = components['schemas']['SongResponseDto'];
 export type SongSectionKind = Song['sections'][number]['kind'];
+/** A slide's own text box and alignment, drawn instead of its theme's. */
+export type SlideLayout = components['schemas']['SlideLayoutDto'];
 
 /** One screen of text on the projector. */
 export interface Slide {
@@ -26,11 +28,14 @@ export interface Slide {
    * starts; absent when it has none, or the laptop does not hold it.
    */
   readonly look?: ThemeLook;
+  /** The slide's own text box and alignment; absent: its theme's. */
+  readonly layout?: SlideLayout;
 }
 
 /**
  * How a live slide is drawn: a theme the operator chose live draws every
- * slide; otherwise the slide's own theme, else the presentation's.
+ * slide as it is; otherwise the slide's own theme, else the presentation's,
+ * with the slide's own text box and alignment over it when it has them.
  */
 export function lookOfSlide(
   state: {
@@ -40,7 +45,17 @@ export function lookOfSlide(
   slide: Slide | undefined,
 ): ThemeLook {
   if (state.isThemeChosenLive) return state.look;
-  return slide?.look ?? state.look;
+  return withLayout(slide?.look ?? state.look, slide?.layout);
+}
+
+/** A look with a slide's own text box and alignment, when it has them. */
+export function withLayout(
+  look: ThemeLook,
+  layout: SlideLayout | null | undefined,
+): ThemeLook {
+  return layout
+    ? { ...look, textBox: layout.textBox, textAlign: layout.textAlign }
+    : look;
 }
 
 export interface SlideVerse {
@@ -93,6 +108,9 @@ export function buildSongSlides(
         isSectionStart: position === 0,
         isItemStart: slides.length === 0,
         themeId: section.slideThemeIds[position] ?? null,
+        ...(section.slideLayouts[position]
+          ? { layout: section.slideLayouts[position] }
+          : {}),
       });
     });
   }
@@ -169,4 +187,28 @@ export function sectionStartsAround(
     if (slides[position]!.isSectionStart) starts.push(position);
   }
   return starts;
+}
+
+/**
+ * The live number keys: 1–9, then 0, for the sections of the song or
+ * passage holding `index`, in the order it is sung — by key (what a key
+ * jumps to) and by slide (which key a slide shows).
+ */
+export function sectionKeysAround(
+  slides: readonly Slide[],
+  index: number,
+): {
+  readonly byKey: ReadonlyMap<string, number>;
+  readonly bySlide: ReadonlyMap<number, string>;
+} {
+  const byKey = new Map<string, number>();
+  const bySlide = new Map<number, string>();
+  sectionStartsAround(slides, index)
+    .slice(0, MAX_SECTION_KEYS)
+    .forEach((slideIndex, position) => {
+      const key = String((position + 1) % 10);
+      byKey.set(key, slideIndex);
+      bySlide.set(slideIndex, key);
+    });
+  return { byKey, bySlide };
 }

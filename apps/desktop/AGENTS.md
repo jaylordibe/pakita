@@ -141,7 +141,7 @@ test/fixtures/ shared test data (a tiny USFM translation)
   own theme) is resolved at the same moment and held with the slides. The
   background is a layer of its own: the theme's default background, until the
   operator chooses another. The only changes while live are the operator's
-  own (a theme chosen in the live column or a background in the media bin,
+  own (a theme chosen in the live column or a background in its tiles,
   read from the laptop's copy, kept until Stop and saved nowhere). A playlist
   is presented as one deck of every entry the laptop holds
   (`playlist-deck.ts`), and each entry shows whether it is ready before the

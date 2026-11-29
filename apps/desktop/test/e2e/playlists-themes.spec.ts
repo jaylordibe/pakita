@@ -171,9 +171,12 @@ test('plans a playlist from the library and shows what is ready', async () => {
 
 test('runs the service from the Show workspace: a click fires only what is live', async () => {
   await operator.getByTestId('tab-show').click();
-  await operator
-    .getByTestId('show-playlist-select')
-    .selectOption({ label: 'Sunday service · 2026-12-06' });
+  // Found by typing part of its name, and opened under the library.
+  await operator.getByTestId('show-playlist-search').fill('sun');
+  await operator.getByTestId('show-playlist-option-Sunday service').click();
+  await expect(operator.getByTestId('show-playlist-name')).toHaveText(
+    'Sunday service',
+  );
 
   // An entry's slides, in the grid; browsing puts nothing on screen.
   await operator.getByTestId('show-entry-1').click();
@@ -353,9 +356,7 @@ test('switches the theme while live, on the same slide, until Stop', async () =>
     isDefault: false,
   });
   await operator.getByTestId('sync-now').click();
-  await expect(operator.getByTestId('sync-status')).toContainText(
-    'Synchronised',
-  );
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
 
   await operator.getByTestId('playlist-present').click();
   const projector = await findProjector(application);
@@ -529,9 +530,7 @@ test('jumps to a section by its number key, crossfading the text', async () => {
     ],
   });
   await operator.getByTestId('sync-now').click();
-  await expect(operator.getByTestId('sync-status')).toContainText(
-    'Synchronised',
-  );
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
   await operator.getByTestId('tab-show').click();
   await operator.getByTestId('library-song-Sections').click();
   await operator.getByTestId('go-live').click();
@@ -567,7 +566,8 @@ test('jumps to a section by its number key, crossfading the text', async () => {
     }).observe(document.getElementById('stage')!, { childList: true });
   });
   await operator.keyboard.press('4');
-  await expect(operator.getByTestId('live-slide-4')).toHaveAttribute(
+  // In Show, the grid is the live slide list.
+  await expect(operator.getByTestId('song-slide-4')).toHaveAttribute(
     'aria-current',
     'true',
   );
@@ -681,6 +681,92 @@ test('numbers each playlist item’s sections from 1', async () => {
   await operator.getByTestId('live-stop').click();
 });
 
+test('gives one slide its own text box and alignment, drawn live', async () => {
+  await api.request('POST', `/api/workspaces/${api.workspace.id}/songs`, {
+    title: 'Layouts',
+    sections: [
+      {
+        key: 'v1',
+        kind: 'verse',
+        label: 'Verse 1',
+        lyrics: 'First slide\n\nSecond slide',
+      },
+    ],
+  });
+  await operator.getByTestId('sync-now').click();
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
+  await operator.getByTestId('tab-show').click();
+  await operator.getByTestId('library-song-Layouts').click();
+  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+
+  // The second slide, chosen from its tile, moved up from the keyboard
+  // (Shift with an arrow: 5% a press) and aligned left.
+  await operator.getByTestId('editor-slide-0-1').click();
+  const box = operator.getByTestId('slide-text-box');
+  await box.focus();
+  for (let press = 0; press < 4; press += 1) {
+    await operator.keyboard.press('Shift+ArrowUp');
+  }
+  await operator.getByTestId('slide-align-left').check();
+  await expect(operator.getByTestId('editor-slide-0-1')).toContainText(
+    'Own layout',
+  );
+  await expect(operator.getByTestId('editor-slide-0-0')).not.toContainText(
+    'Own layout',
+  );
+  await operator.getByTestId('song-save').click();
+  await expect(operator.getByTestId('song-slide-0')).toBeVisible();
+
+  const songs = await api.request<{
+    data: Array<{
+      title: string;
+      sections: Array<{ slideLayouts: unknown[] }>;
+    }>;
+  }>('GET', `/api/workspaces/${api.workspace.id}/songs`);
+  expect(
+    songs.data.find((entry) => entry.title === 'Layouts')?.sections[0]
+      ?.slideLayouts,
+  ).toEqual([
+    null,
+    {
+      // The theme's box (Evening: 60% down, 31% high), 20% higher.
+      textBox: {
+        left: 5,
+        top: 40,
+        width: 90,
+        height: 31,
+        verticalAlign: 'bottom',
+      },
+      textAlign: 'left',
+    },
+  ]);
+
+  // Live, the first slide keeps the theme's box; the second has its own.
+  await operator.getByTestId('go-live').click();
+  const projector = await findProjector(application);
+  await expect(projector.locator('#slide')).toHaveText('First slide');
+  await expect
+    .poll(() => textBoxShare(projector))
+    .toEqual({ left: 5, top: 60, width: 90, height: 31 });
+  await operator.getByTestId('live-next').click();
+  await expect(projector.locator('#slide')).toHaveText('Second slide');
+  await expect
+    .poll(() => textBoxShare(projector))
+    .toEqual({ left: 5, top: 40, width: 90, height: 31 });
+  await expect(projector.locator('#stage')).toHaveCSS('text-align', 'left');
+
+  // Reset to its theme, it follows the theme again.
+  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+  await operator.getByTestId('editor-slide-0-1').click();
+  await operator.getByTestId('slide-layout-reset').click();
+  await expect(operator.getByTestId('editor-slide-0-1')).not.toContainText(
+    'Own layout',
+  );
+  await operator.getByTestId('song-save').click();
+  await expect(operator.getByTestId('song-slide-0')).toBeVisible();
+  await operator.getByTestId('live-stop').click();
+});
+
 /** The labels of a saved song's default order, as the server holds it. */
 async function savedOrder(title: string): Promise<Array<string | undefined>> {
   const songs = await api.request<{
@@ -748,9 +834,9 @@ test('sings a section again as a linked copy, and removes one', async () => {
     'true',
   );
   await expect(operator.getByTestId('section-lyrics-0')).toBeHidden();
-  await expect(
-    operator.locator('.preview .slide').filter({ visible: true }),
-  ).toHaveText(/Lord God Almighty/);
+  await expect(operator.getByTestId('editor-slide-1-0')).toHaveText(
+    /Lord God Almighty/,
+  );
 
   // Move the new Verse before Verse 1 with its card's step button.
   await expect(operator.getByTestId('section-label-1')).toHaveValue('Verse');
@@ -785,12 +871,14 @@ test('sings a section again as a linked copy, and removes one', async () => {
     'Lord God Almighty',
   );
 
-  // "All lyrics" shows every section once.
-  await operator.getByTestId('section-view-toggle').click();
-  await expect(operator.getByTestId('section-lyrics-0')).toBeVisible();
-  await expect(operator.getByTestId('section-lyrics-1')).toBeVisible();
-  await operator.getByTestId('section-card-1').click();
-  await operator.getByTestId('section-view-toggle').click();
+  // The slides show every section once, as tiles; a tile edits its section.
+  await expect(operator.getByTestId('editor-slide-0-0')).toBeVisible();
+  await expect(operator.getByTestId('editor-slide-1-0')).toBeVisible();
+  await operator.getByTestId('editor-slide-1-0').click();
+  await expect(operator.getByTestId('section-card-1')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
 
   // Sing Verse 1 twice more, save, and the server holds that order.
   await operator.getByTestId('section-repeat').click();

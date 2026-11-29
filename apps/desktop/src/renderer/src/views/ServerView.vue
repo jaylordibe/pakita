@@ -65,15 +65,15 @@ onMounted(() => {
     :display-name="props.account.displayName"
     @select="tab = $event"
   >
-    <template #account-actions>
+    <template #account-menu>
       <button
-        class="ghost sm icon-only"
-        title="Sign out"
+        role="menuitem"
+        class="menu-item"
         data-testid="sign-out"
         @click="signOut"
       >
         <AppIcon name="log-out" />
-        <span class="visually-hidden">Sign out</span>
+        Sign out
       </button>
     </template>
 

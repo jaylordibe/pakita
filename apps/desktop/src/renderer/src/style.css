@@ -75,9 +75,21 @@
     0 28px 70px -20px rgb(0 0 0 / 0.8), 0 4px 14px -4px rgb(0 0 0 / 0.5);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --control-height: 2.25rem;
+  /* Controls (buttons, fields, drop-downs) come in three sizes, set here
+     only: .size-xs, .size-sm or .size-md on a control, or on any container
+     (the values inherit). Components never set a control's own height or
+     font size (scripts/control-sizes.spec.ts). */
+  --control-xs: 1.45rem;
+  --control-sm: 1.75rem;
+  --control-md: 2rem;
+  --control-height: var(--control-md);
+  --control-font: 0.82rem;
+  --control-pad: 0.75rem;
+  --control-radius: var(--radius);
   /* The top bar, and the live column's head beside it. */
   --bar-height: 3.4rem;
+  /* Every list column: the Show sources and each mode's list. */
+  --list-width: 12.5rem;
 
   --font-ui: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-brand: 'Nunito', 'Inter', system-ui, sans-serif;
@@ -180,15 +192,15 @@ p {
 button {
   font: inherit;
   font-weight: 500;
-  font-size: 0.85rem;
+  font-size: var(--control-font);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
   min-height: var(--control-height);
-  padding: 0 0.85rem;
+  padding: 0 var(--control-pad);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   background: var(--surface-raised);
   color: var(--text);
   cursor: pointer;
@@ -240,7 +252,7 @@ button.go-live:hover:not(:disabled) {
 
 button.go-live {
   font-weight: 600;
-  padding: 0 1.05rem;
+  padding: 0 calc(var(--control-pad) + 0.3rem);
 }
 
 button.on-air {
@@ -282,15 +294,27 @@ button.icon-only {
   padding: 0;
 }
 
-button.sm {
-  --control-height: 1.9rem;
-  font-size: 0.8rem;
-  padding: 0 0.6rem;
-  border-radius: var(--radius-sm);
+/* The three control sizes. The list columns are condensed: extra small. */
+.size-xs,
+.panel-list {
+  --control-height: var(--control-xs);
+  --control-font: 0.72rem;
+  --control-pad: 0.45rem;
+  --control-radius: var(--radius-sm);
 }
 
-button.sm.icon-only {
-  padding: 0;
+.size-sm {
+  --control-height: var(--control-sm);
+  --control-font: 0.78rem;
+  --control-pad: 0.6rem;
+  --control-radius: var(--radius-sm);
+}
+
+.size-md {
+  --control-height: var(--control-md);
+  --control-font: 0.82rem;
+  --control-pad: 0.75rem;
+  --control-radius: var(--radius);
 }
 
 /* ---------- Fields ---------- */
@@ -299,13 +323,13 @@ input,
 select,
 textarea {
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--control-font);
   color: var(--text);
   background: var(--field);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   min-height: var(--control-height);
-  padding: 0 0.7rem;
+  padding: 0 var(--control-pad);
   min-width: 0;
   transition:
     border-color 160ms var(--ease-out),
@@ -313,8 +337,11 @@ textarea {
     background-color 160ms var(--ease-out);
 }
 
+/* A text box holds writing (lyrics, verses), not a control's label: it
+   keeps the body size whatever the controls around it. */
 textarea {
   padding: 0.6rem 0.7rem;
+  font-size: 0.875rem;
   line-height: 1.55;
   resize: vertical;
 }
@@ -477,6 +504,100 @@ progress::-webkit-progress-value {
   padding-left: 2.15rem;
 }
 
+/* ---------- Section colours (section-colours.ts) ---------- */
+
+/* Sets --band to the slide's section colour; the band draws it. */
+.band-verse {
+  --band: var(--section-verse);
+}
+
+.band-chorus {
+  --band: var(--section-chorus);
+}
+
+.band-bridge {
+  --band: var(--section-bridge);
+}
+
+.band-intro {
+  --band: var(--section-intro);
+}
+
+.band-other {
+  --band: var(--section-other);
+}
+
+/* ---------- Tooltip (tooltip.ts) ---------- */
+
+/* The name of a control that shows only an icon: a small raised label
+   beside it. */
+.tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  max-width: 18rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms var(--ease-out),
+    visibility 0s linear 120ms;
+}
+
+.tooltip.is-shown {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 120ms var(--ease-out);
+}
+
+/* ---------- Menus (AccountMenu.vue) ---------- */
+
+/* An item: a full-width row, icon then label. */
+.menu-item {
+  justify-content: flex-start;
+  gap: 0.6rem;
+  width: 100%;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--surface-hover);
+  border-color: transparent;
+}
+
+.menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.menu-item:active:not(:disabled) {
+  transform: none;
+}
+
+.menu-item.danger {
+  color: var(--danger);
+}
+
+.menu-rule {
+  height: 1px;
+  margin: 0.3rem 0.2rem;
+  border: none;
+  background: var(--border);
+}
+
 /* ---------- Text ---------- */
 
 .muted {
@@ -564,11 +685,16 @@ progress::-webkit-progress-value {
   white-space: nowrap;
 }
 
-/* ---------- List and detail panels (Songs, Bible, Playlists, Themes) ---------- */
+/* ---------- List and detail panels (Show's sources, Bible, Playlists,
+   Themes, Backgrounds, People) ---------- */
+
+/* List columns are condensed, as a presentation app's are: a thin header
+   strip, compact fields, and one line per item, so a long library or a
+   whole service fits without scrolling. */
 
 .panel {
   display: grid;
-  grid-template-columns: 17.5rem minmax(0, 1fr);
+  grid-template-columns: var(--list-width) minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }
@@ -576,53 +702,98 @@ progress::-webkit-progress-value {
 .panel-list {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.3rem;
+  min-width: 0;
   min-height: 0;
-  padding: 1.1rem 0.85rem 0.85rem;
+  padding-bottom: 0.3rem;
   background: var(--canvas);
   border-right: 1px solid var(--border);
 }
 
+.panel-list > :not(.panel-head, .list) {
+  margin-inline: 0.3rem;
+}
+
+.panel-list .search-field input {
+  padding-left: 1.6rem;
+}
+
+.panel-list .search-field .icon {
+  left: 0.45rem;
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+/* The header strip: the list's name and count, its actions as icons. */
 .panel-head {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  min-height: var(--control-height);
-  padding-left: 0.25rem;
+  gap: 0.15rem;
+  height: 1.6rem;
+  padding: 0 0.2rem 0 0.6rem;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
 }
 
 .panel-head h1 {
   flex: 1;
-  font-size: 1.05rem;
-  letter-spacing: -0.012em;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.panel-head .count {
+  flex: 1;
+  margin-left: 0.35rem;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.panel-head h1:has(+ .count) {
+  flex: none;
+}
+
+.panel-head button {
+  width: var(--control-height);
+  padding: 0;
+}
+
+.panel-head button .icon {
+  width: 0.8rem;
+  height: 0.8rem;
 }
 
 .list {
   flex: 1;
   min-height: 0;
-  margin: 0 -0.35rem;
-  padding: 0 0.35rem;
-  list-style: none;
-  overflow: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 2px;
+  margin: 0;
+  padding: 0 0.2rem;
+  list-style: none;
+  overflow-y: auto;
 }
 
+/* One line: the title, then anything else about it in grey, truncated. */
 .list-item {
-  display: grid;
-  gap: 0.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.4rem;
   width: 100%;
-  min-height: 0;
-  padding: 0.55rem 0.7rem;
+  min-height: 1.35rem;
+  padding: 0 0.4rem;
   border: 1px solid transparent;
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
-  text-align: left;
-  justify-content: stretch;
-  white-space: normal;
+  font-size: 0.75rem;
   font-weight: 500;
+  text-align: left;
 }
 
 .list-item:hover:not(:disabled) {
@@ -640,18 +811,27 @@ progress::-webkit-progress-value {
 }
 
 .item-title {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .item-sub {
-  font-size: 0.78rem;
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 0.7rem;
   font-weight: 400;
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.list-item .badge {
+  flex: none;
+  padding: 0 0.35rem;
+  font-size: 0.62rem;
+  line-height: 1rem;
 }
 
 /* The suggestion list under an editable combobox (BookPicker, AccountPicker). */
@@ -704,13 +884,13 @@ progress::-webkit-progress-value {
 /* "Show more" at the end of a list the server pages. */
 .list-more {
   width: 100%;
-  margin-top: 0.25rem;
+  margin-top: 0.2rem;
 }
 
 .list-empty {
-  padding: 1.5rem 0.75rem;
+  padding: 1rem 0.5rem;
   text-align: center;
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   line-height: 1.5;
 }
@@ -1061,4 +1241,10 @@ progress::-webkit-progress-value {
 .segmented label:has(input:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
+}
+
+@media (max-width: 1180px) {
+  :root {
+    --list-width: 11rem;
+  }
 }

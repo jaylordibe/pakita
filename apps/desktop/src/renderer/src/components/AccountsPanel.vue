@@ -15,6 +15,7 @@ import { messageOf } from '../errors';
 import { useServerList } from '../server-list';
 import AppIcon from './AppIcon.vue';
 import IssuedSecret from './IssuedSecret.vue';
+import { vTooltip } from '../tooltip';
 
 // The church server's accounts, for its administrator: Pakita has no public
 // sign-up, so every account is created here, with a one-time password the
@@ -105,9 +106,14 @@ onMounted(() => void people.reload());
     <aside class="panel-list">
       <div class="panel-head">
         <h1>People</h1>
-        <button class="sm primary" data-testid="account-new" @click="startNew">
+        <button
+          v-tooltip="`New account`"
+          class="ghost icon-only"
+          data-testid="account-new"
+          aria-label="New account"
+          @click="startNew"
+        >
           <AppIcon name="plus" />
-          New account
         </button>
       </div>
       <div class="search-field">
@@ -122,6 +128,7 @@ onMounted(() => void people.reload());
       <ul class="list">
         <li v-for="account in accounts" :key="account.id">
           <button
+            v-tooltip.truncated="`${account.displayName} — ${account.email}`"
             class="list-item"
             :aria-current="account.id === selected?.id ? 'true' : undefined"
             :data-testid="`account-${account.email}`"
@@ -146,7 +153,7 @@ onMounted(() => void people.reload());
         </li>
         <li v-if="hasMore">
           <button
-            class="ghost sm list-more"
+            class="ghost size-sm list-more"
             :disabled="isLoading"
             data-testid="accounts-show-more"
             @click="people.loadMore"
@@ -212,12 +219,12 @@ onMounted(() => void people.reload());
             Username <span class="faint">(optional)</span>
             <input
               v-model="form.username"
+              v-tooltip="`Letters, numbers, dot, underscore and dash`"
               data-testid="account-username"
               spellcheck="false"
               :minlength="limits.username.minLength"
               :maxlength="limits.username.maxLength"
               :pattern="limits.username.pattern"
-              title="Letters, numbers, dot, underscore and dash"
             />
           </label>
         </div>

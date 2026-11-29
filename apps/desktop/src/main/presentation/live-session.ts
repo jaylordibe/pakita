@@ -28,7 +28,7 @@ export interface ChosenBackground {
  *
  * - `changeLook`, a theme chosen in the live column, draws every slide (its own
  *   slide themes included) until `stop`;
- * - `setBackground`, a background chosen (or cleared) in the media bin, stays
+ * - `setBackground`, a background chosen (or cleared) in the live column, stays
  *   under the text until it is changed or the presentation stops, across
  *   slides and across another `start`. Until one is chosen, each `start`
  *   shows its theme's default background.

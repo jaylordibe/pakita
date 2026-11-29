@@ -141,12 +141,11 @@ test('says when the short name is already published, before and after submitting
 });
 
 test("arrives on a church's laptop with the next synchronisation", async () => {
+  await operator.getByTestId('account-menu').click();
   await operator.getByTestId('sign-out').click();
   await signIn(api.owner.identifier, api.owner.password);
   // The owner's only church opens without asking.
-  await expect(operator.getByTestId('sync-status')).toContainText(
-    'Synchronised',
-  );
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
   await operator.getByTestId('tab-bible').click();
   await expect(operator.getByTestId('bible-translation')).toContainText(
     'WEB — World English Bible',
