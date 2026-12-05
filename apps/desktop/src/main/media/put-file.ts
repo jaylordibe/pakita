@@ -1,11 +1,14 @@
 import { createReadStream } from 'node:fs';
-import { request as httpRequest } from 'node:http';
+import { type ClientRequest, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 // How long the upload may go without the server reading anything.
 const IDLE_TIMEOUT_MILLISECONDS = 60_000;
+// How long to wait for storage's go-ahead before sending the body anyway, for
+// a server that ignores `Expect` (curl waits 1 s too).
+const CONTINUE_WAIT_MILLISECONDS = 1_000;
 
 /**
  * Sends a file to a signed upload URL: one `PUT` of exactly its bytes, with
@@ -17,6 +20,11 @@ const IDLE_TIMEOUT_MILLISECONDS = 60_000;
  * measured) and otherwise either sends the body chunked, which storage
  * refuses for a signed length, or buffers it whole. The cost: this one request
  * does not follow the system's proxy settings.
+ *
+ * The request asks `Expect: 100-continue` (RFC 9110 §10.1.1) and sends the
+ * body only after storage's go-ahead: a refusal (say a bad signature) then
+ * arrives before any body, instead of racing a connection reset that some
+ * systems (Linux) answer by discarding the refusal.
  */
 export async function putFile(
   url: string,
@@ -32,7 +40,11 @@ export async function putFile(
   const send = target.protocol === 'https:' ? httpsRequest : httpRequest;
   const request = send(target, {
     method: 'PUT',
-    headers: { ...headers, 'content-length': String(sizeBytes) },
+    headers: {
+      ...headers,
+      'content-length': String(sizeBytes),
+      expect: '100-continue',
+    },
   });
   request.setTimeout(IDLE_TIMEOUT_MILLISECONDS, () =>
     request.destroy(new Error('The upload stalled.')),
@@ -64,7 +76,10 @@ export async function putFile(
     },
   });
   try {
-    await pipeline(createReadStream(path), counted, request);
+    request.flushHeaders();
+    if (!(await isAnsweredBeforeBody(request))) {
+      await pipeline(createReadStream(path), counted, request);
+    }
     const status = await response;
     if (!isSuccess(status)) throw new StorageRefusedError(status);
   } catch (error) {
@@ -78,6 +93,27 @@ export async function putFile(
       cause: error,
     });
   }
+}
+
+/** Waits for storage's go-ahead; true when it answered (refused) instead. */
+function isAnsweredBeforeBody(request: ClientRequest): Promise<boolean> {
+  return new Promise<boolean>((resolve, reject) => {
+    const settle = (isAnswered: boolean, error?: Error) => {
+      clearTimeout(timer);
+      request.off('continue', onContinue);
+      request.off('response', onResponse);
+      request.off('error', onError);
+      if (error) reject(error);
+      else resolve(isAnswered);
+    };
+    const onContinue = () => settle(false);
+    const onResponse = () => settle(true);
+    const onError = (error: Error) => settle(false, error);
+    const timer = setTimeout(onContinue, CONTINUE_WAIT_MILLISECONDS);
+    request.once('continue', onContinue);
+    request.once('response', onResponse);
+    request.once('error', onError);
+  });
 }
 
 const isSuccess = (status: number) => status >= 200 && status < 300;
