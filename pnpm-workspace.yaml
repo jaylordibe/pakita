@@ -56,6 +56,13 @@ minimumReleaseAgeExclude:
   # vulnerabilities; these releases had been public 11-12 days.
   - 'hono@4.13.16'
   - '@hono/node-server@2.1.6'
+  # Security fixes (2026-12-05): the oldest releases that fix the cross-spawn
+  # advisories (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh,
+  # GHSA-w3gc-668g-rf8f; in the server image) and tar's GHSA-ph3c-p786-j4rp
+  # (build tooling). Both sit inside every parent's range; these releases had
+  # been public 7 and 9 days.
+  - 'cross-spawn@7.1.1'
+  - 'tar@7.5.24'
 
 # Security fixes forced onto transitive dependencies whose parents' ranges
 # do not yet allow them. Why each one exists, and when to remove it, is in
