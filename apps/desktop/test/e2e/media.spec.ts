@@ -155,7 +155,14 @@ test('a second laptop downloads it and the projector plays it across slides', as
   await expect(projector.locator('#stage')).not.toHaveClass(/is-dark/);
   const hiddenAt = await timeOf();
   await expect.poll(timeOf).toBeGreaterThan(hiddenAt);
-  const before = await timeOf();
+  // A restart would load the video again; its own loop does not. (Its time
+  // proves nothing here: the short fixture loops back to 0 on a slow run.)
+  await projector.locator(`#${id}`).evaluate((video: HTMLVideoElement) => {
+    video.dataset.loads = '0';
+    video.addEventListener('loadstart', () => {
+      video.dataset.loads = String(Number(video.dataset.loads) + 1);
+    });
+  });
 
   // Moving on brings the text back.
   await operator.getByTestId('live-next').click();
@@ -165,7 +172,12 @@ test('a second laptop downloads it and the projector plays it across slides', as
     'id',
     id!,
   );
-  expect(await timeOf()).toBeGreaterThanOrEqual(before);
+  await expect(projector.locator(`#${id}`)).toHaveAttribute('data-loads', '0');
+  expect(
+    await projector
+      .locator(`#${id}`)
+      .evaluate((video: HTMLVideoElement) => video.paused),
+  ).toBe(false);
 
   // Cleared live: black under the same text; chosen again, it plays.
   await operator.getByTestId('live-background-clear').click();
