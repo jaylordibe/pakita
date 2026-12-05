@@ -214,4 +214,9 @@ test/fixtures/ shared test data (a tiny USFM translation)
   (development)", with its own keychain item and data folder, so it never
   shares an installed Pakita's sign-in or database.
   `PAKITA_TEST_USER_DATA_DIRECTORY` points it at a throwaway profile instead.
-  A packaged build ignores both.
+  The tests' launcher (`test/e2e/support/launch.ts`, the only way a test
+  starts the app) also sets `PAKITA_TEST_OFF_SCREEN`: the windows stay
+  see-through, click-through and unfocused, never go full screen, and the app
+  keeps out of the Dock (`off-screen-for-tests.ts`), so a run never takes over
+  the screen of the person running it or receives their typing.
+  A packaged build ignores all of these.

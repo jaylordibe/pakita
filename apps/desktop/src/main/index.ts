@@ -26,6 +26,7 @@ import { SHORTCUT_KEY } from '../shared/slides';
 import { AppController } from './app-controller';
 import { APP_VERSION } from './app-version';
 import { showDevelopmentDockIcon, windowIcon } from './app-icon';
+import { keepTestWindowsOffScreen } from './off-screen-for-tests';
 import { bibleTranslationInputSchema } from './bible/bible-translation-input';
 import { registerIpcHandler } from './ipc-registry';
 import {
@@ -61,6 +62,8 @@ if (!app.isPackaged) {
       join(app.getPath('appData'), app.getName()),
   );
 }
+
+keepTestWindowsOffScreen();
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

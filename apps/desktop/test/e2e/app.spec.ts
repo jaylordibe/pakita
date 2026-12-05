@@ -1,5 +1,4 @@
 import {
-  _electron as electron,
   type ElectronApplication,
   expect,
   type Page,
@@ -11,7 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { BUILT_APP } from './support/launch';
+import { launchApp } from './support/launch';
 
 // Runs the BUILT app (`BUILT_APP`), the same main, preload and renderer
 // bundles a package contains, against a throwaway profile.
@@ -22,17 +21,8 @@ let userDataDirectory: string;
 
 test.beforeAll(async () => {
   userDataDirectory = mkdtempSync(join(tmpdir(), 'pakita-e2e-'));
-  application = await electron.launch({
-    args: [BUILT_APP],
-    env: {
-      ...process.env,
-      PAKITA_TEST_USER_DATA_DIRECTORY: userDataDirectory,
-      // Never let a developer's dev-server URL leak into the built-app test.
-      ELECTRON_RENDERER_URL: '',
-    },
-  });
-  operatorPage = await application.firstWindow();
-  await operatorPage.waitForLoadState('domcontentloaded');
+  ({ application, operator: operatorPage } =
+    await launchApp(userDataDirectory));
 });
 
 test.afterAll(async () => {

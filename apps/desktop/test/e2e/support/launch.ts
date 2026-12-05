@@ -20,6 +20,8 @@ export async function launchApp(
     env: {
       ...process.env,
       PAKITA_TEST_USER_DATA_DIRECTORY: userDataDirectory,
+      // Never take over the screen of the person running the tests.
+      PAKITA_TEST_OFF_SCREEN: '1',
       // Never let a developer's dev-server URL leak into the built-app test.
       ELECTRON_RENDERER_URL: '',
     },
