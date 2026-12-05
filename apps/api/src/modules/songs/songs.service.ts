@@ -162,6 +162,7 @@ export class SongsService {
         transaction,
         workspaceId,
       );
+      await this.assertStillLive(transaction, songId);
       await transaction.song.update({
         where: { id: songId },
         data: {
@@ -280,6 +281,7 @@ export class SongsService {
         transaction,
         workspaceId,
       );
+      await this.assertStillLive(transaction, songId);
       await transaction.song.update({
         where: { id: songId },
         data: {
@@ -290,6 +292,19 @@ export class SongsService {
         },
       });
     });
+  }
+
+  // Under the counter's lock, which every song write takes: a song deleted
+  // since it was read is neither edited nor deleted again.
+  private async assertStillLive(
+    transaction: Prisma.TransactionClient,
+    songId: string,
+  ): Promise<void> {
+    const live = await transaction.song.findFirst({
+      where: { id: songId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!live) throw Errors.resourceNotFound('Song');
   }
 
   // The caller can already read the song (findById passed), so refusing the
@@ -325,9 +340,10 @@ interface ResolvedArrangement {
 
 /**
  * Checks what the DTO validators cannot see across fields: section keys are
- * unique, every arrangement names existing sections, and exactly one
- * arrangement is the default. Without arrangements, one default arrangement
- * presents every section once, in order.
+ * unique, arrangement names are unique (ignoring case), every arrangement
+ * names existing sections, and exactly one arrangement is the default.
+ * Without arrangements, one default arrangement presents every section once,
+ * in order.
  */
 export function resolveArrangements(
   sections: readonly SongSectionInputDto[],
@@ -356,7 +372,20 @@ export function resolveArrangements(
     ];
   }
 
+  // Playlist items name the arrangement they present, so a name is the
+  // arrangement's identity within its song.
+  const names = new Set<string>();
   arrangements.forEach((arrangement, index) => {
+    const name = arrangement.name.trim().toLowerCase();
+    if (names.has(name)) {
+      problems.push({
+        field: `arrangements[${index}].name`,
+        constraints: [
+          `arrangement name "${arrangement.name}" is used more than once`,
+        ],
+      });
+    }
+    names.add(name);
     const unknownKeys = arrangement.sectionKeys.filter((key) => !keys.has(key));
     if (unknownKeys.length > 0) {
       problems.push({

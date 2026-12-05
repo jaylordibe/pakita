@@ -90,16 +90,21 @@ export class MetaQueryDto {
 // defaults to 'desc' (typical "newest first" for createdAt) — pass 'asc'
 // when the natural default differs (e.g. ordering by name).
 //
+// `id` always follows as a second key: sorted columns are rarely unique (two
+// songs share a title, two rows a timestamp), and without a unique tiebreak
+// PostgreSQL may order ties differently per query, so a row can repeat on one
+// page and be skipped on the next.
+//
 //   buildOrderBy(query, ['name', 'createdAt', 'updatedAt'], 'createdAt')
-//   → { createdAt: 'desc' }   when query has no sortBy
-//   → { name: 'asc' }         when query is { sortBy: 'name', sortOrder: 'asc' }
+//   → [{ createdAt: 'desc' }, { id: 'desc' }]  when query has no sortBy
+//   → [{ name: 'asc' }, { id: 'asc' }]         when query is { sortBy: 'name', sortOrder: 'asc' }
 //   → throws 400 (Errors.badRequest) when query is { sortBy: 'password' }
 export function buildOrderBy<TColumn extends string>(
   query: MetaQueryDto,
   allowedColumns: readonly TColumn[],
   defaultColumn: TColumn,
   defaultOrder: SortOrder = SortOrder.DESC,
-): { [K in TColumn]?: SortOrder } {
+): Array<{ [K in TColumn | 'id']?: SortOrder }> {
   const requested = query.sortBy as TColumn | undefined;
   if (requested !== undefined && !allowedColumns.includes(requested)) {
     throw Errors.badRequest(
@@ -108,5 +113,7 @@ export function buildOrderBy<TColumn extends string>(
   }
   const column = requested ?? defaultColumn;
   const order = query.sortOrder ?? defaultOrder;
-  return { [column]: order } as { [K in TColumn]?: SortOrder };
+  return [{ [column]: order }, { id: order }] as Array<{
+    [K in TColumn | 'id']?: SortOrder;
+  }>;
 }

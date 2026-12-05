@@ -97,7 +97,7 @@ export class DeviceTokensService {
   }
 
   private buildListArgs(query: MetaQueryDto): {
-    orderBy: Prisma.DeviceTokenOrderByWithRelationInput;
+    orderBy: Prisma.DeviceTokenOrderByWithRelationInput[];
   } {
     return {
       orderBy: buildOrderBy(

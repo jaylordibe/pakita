@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { SeededRoleName } from '../src/common/enums/seeded-role-name.enum';
+import { SyncVersionService } from '../src/modules/sync/sync-version.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { truncateAll } from './setup/db';
 import {
@@ -17,6 +18,7 @@ import { createTestApp } from './setup/test-app';
 
 interface ErrorBody {
   errorCode: string;
+  details?: Array<{ field: string }>;
 }
 interface SongBody {
   id: string;
@@ -193,6 +195,15 @@ describe('Songs (e2e)', () => {
           sections: [
             AMAZING_GRACE.sections[0],
             { ...AMAZING_GRACE.sections[1], key: 'v1' },
+          ],
+        },
+      ],
+      [
+        'two arrangements with one name',
+        {
+          arrangements: [
+            { name: 'Full', isDefault: true, sectionKeys: ['v1'] },
+            { name: 'Full', isDefault: false, sectionKeys: ['c'] },
           ],
         },
       ],
@@ -376,6 +387,61 @@ describe('Songs (e2e)', () => {
       expect(updated.arrangements[0]?.sectionIds).toEqual([
         updated.sections[0]?.id,
       ]);
+    });
+
+    it('refuses an arrangement name already used, ignoring case and spaces', async () => {
+      const song = await createSong();
+      const response = await request(app.getHttpServer())
+        .patch(`${songsUrl()}/${song.id}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({
+          sections: AMAZING_GRACE.sections,
+          arrangements: [
+            { name: 'Short', isDefault: true, sectionKeys: ['v1'] },
+            { name: 'Full', isDefault: false, sectionKeys: ['v1', 'c'] },
+            { name: ' short ', isDefault: false, sectionKeys: ['c'] },
+          ],
+        })
+        .expect(400);
+      const body = response.body as ErrorBody;
+      expect(body.errorCode).toBe('VALIDATION_FAILED');
+      expect(body.details?.map((detail) => detail.field)).toEqual([
+        'arrangements[2].name',
+      ]);
+    });
+
+    it('does not edit a song deleted while the edit waited for the lock', async () => {
+      const song = await createSong();
+      const syncVersions = app.get(SyncVersionService);
+      const claimNextVersion = syncVersions.claimNextVersion.bind(syncVersions);
+      // The delete commits after the edit read the song, before it took the
+      // workspace counter's lock.
+      const claim = jest
+        .spyOn(syncVersions, 'claimNextVersion')
+        .mockImplementationOnce(async (transaction, workspaceId) => {
+          const version = await claimNextVersion(transaction, workspaceId);
+          await transaction.song.update({
+            where: { id: song.id },
+            data: { deletedAt: new Date() },
+          });
+          return version;
+        });
+      try {
+        const response = await request(app.getHttpServer())
+          .patch(`${songsUrl()}/${song.id}`)
+          .set('Authorization', `Bearer ${owner.token}`)
+          .send({ title: 'Edited' })
+          .expect(404);
+        expect((response.body as ErrorBody).errorCode).toBe(
+          'RESOURCE_NOT_FOUND',
+        );
+      } finally {
+        claim.mockRestore();
+      }
+      const stored = await app
+        .get(PrismaService)
+        .song.findUniqueOrThrow({ where: { id: song.id } });
+      expect(stored.title).toBe('Amazing Grace');
     });
 
     it('refuses arrangements without the sections they refer to', async () => {

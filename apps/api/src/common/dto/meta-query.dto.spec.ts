@@ -1,6 +1,11 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { MAX_PER_PAGE, MetaQueryDto } from './meta-query.dto';
+import {
+  buildOrderBy,
+  MAX_PER_PAGE,
+  MetaQueryDto,
+  SortOrder,
+} from './meta-query.dto';
 
 // Mirrors the global ValidationPipe: query strings arrive as strings and are
 // converted implicitly.
@@ -38,5 +43,34 @@ describe('MetaQueryDto perPage', () => {
   it.each(['0', '-5', 'abc', '2.5'])('rejects %s', async (perPage) => {
     const { errorCount } = await parse({ perPage });
     expect(errorCount).toBe(1);
+  });
+});
+
+describe('buildOrderBy', () => {
+  const COLUMNS = ['name', 'createdAt'] as const;
+  const queryOf = (fields: Partial<MetaQueryDto>): MetaQueryDto =>
+    Object.assign(new MetaQueryDto(), fields);
+
+  it('sorts by the default column, then by id as a unique tiebreak', () => {
+    expect(buildOrderBy(queryOf({}), COLUMNS, 'createdAt')).toEqual([
+      { createdAt: SortOrder.DESC },
+      { id: SortOrder.DESC },
+    ]);
+  });
+
+  it('breaks ties by id in the requested direction', () => {
+    expect(
+      buildOrderBy(
+        queryOf({ sortBy: 'name', sortOrder: SortOrder.ASC }),
+        COLUMNS,
+        'createdAt',
+      ),
+    ).toEqual([{ name: SortOrder.ASC }, { id: SortOrder.ASC }]);
+  });
+
+  it('refuses a column outside the allowlist', () => {
+    expect(() =>
+      buildOrderBy(queryOf({ sortBy: 'password' }), COLUMNS, 'createdAt'),
+    ).toThrow();
   });
 });

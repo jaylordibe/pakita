@@ -31,6 +31,7 @@ const SOFT_DELETE_MODELS: ReadonlySet<string> = new Set([
   'Song',
   'Media',
   'Playlist',
+  'Background',
 ]);
 
 // Put `deletedAt: null` FIRST so an explicit caller-supplied `deletedAt` (e.g.

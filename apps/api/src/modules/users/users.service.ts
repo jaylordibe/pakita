@@ -237,7 +237,7 @@ export class UsersService {
   // ordering. Pass-through for the buildOrderBy() 400 on disallowed sortBy.
   private buildListArgs(query: UserListQueryDto): {
     where: Prisma.UserWhereInput;
-    orderBy: Prisma.UserOrderByWithRelationInput;
+    orderBy: Prisma.UserOrderByWithRelationInput[];
   } {
     const filters: Prisma.UserWhereInput[] = [];
     if (query.isDeleted !== undefined) {
@@ -832,6 +832,11 @@ export class UsersService {
       false,
       { passwordHash: user.password },
     );
+    await this.auditService.record({
+      action: 'user.password_changed',
+      actorId: userId,
+      targetUserId: userId,
+    });
     const tokens = await this.refreshTokenService.startSession(
       userId,
       updated.passwordChangedAt,

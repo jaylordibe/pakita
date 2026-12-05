@@ -173,6 +173,23 @@ describe('Backgrounds and slide styles (e2e)', () => {
       // Creating is refused outright (403).
       await as(stranger).post(url('backgrounds'), NAVY).expect(403);
     });
+
+    it('hides a deleted background from the list and from a read by id', async () => {
+      const navy = await createBackground(NAVY);
+      await createBackground(DUSK);
+      await as(owner)
+        .delete(url(`backgrounds/${navy.id}`))
+        .expect(204);
+
+      const listed = (await as(owner).get(url('backgrounds')).expect(200))
+        .body as { data: BackgroundBody[]; meta: { total: number } };
+      expect(listed.data.map((row) => row.name)).toEqual(['Dusk']);
+      expect(listed.meta.total).toBe(1);
+      const missing = await as(owner)
+        .get(url(`backgrounds/${navy.id}`))
+        .expect(404);
+      expect((missing.body as ErrorBody).errorCode).toBe('RESOURCE_NOT_FOUND');
+    });
   });
 
   describe('slide styles', () => {

@@ -94,6 +94,11 @@ describe('Credential change revokes every session (e2e)', () => {
         .expect(200);
       expect(await liveTokenCount(userId)).toBe(1);
       await refresh(fresh.refreshToken).expect(200);
+
+      const audit = await app.get(PrismaService).auditLog.findFirstOrThrow({
+        where: { action: 'user.password_changed', targetUserId: userId },
+      });
+      expect(audit.actorId).toBe(userId);
     });
 
     it('administrative reset: PATCH /users/:id/password', async () => {

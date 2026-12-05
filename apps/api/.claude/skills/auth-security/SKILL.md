@@ -105,12 +105,15 @@ the count. A Redis failure fails closed.
 It is never a lockout, because of OWASP's device cookies
 (`SignInDeviceTokenService`): a successful `POST /auth/login` returns a signed
 `deviceToken` (account id, random device id, HMAC with a key derived from
-`JWT_SECRET`); a client sends the tokens it holds in `deviceTokens`, and one
-valid for the account moves that device's checks to its own count
-(`deviceSignInSubject`), which strangers' failures never reach and which is
-limited the same way. A token alone grants nothing — the password is still
-checked — so it is stateless and not revocable; rotating `JWT_SECRET` voids
-them all. The MCP OAuth sign-in page presents none.
+`JWT_SECRET` over both and the account's session cutoff); a client sends the
+tokens it holds in `deviceTokens`, and one valid for the account moves that
+device's checks to its own count (`deviceSignInSubject`), which strangers'
+failures never reach and which is limited the same way. A token alone grants
+nothing — the password is still checked — so it is stateless; whatever moves
+the session cutoff (password change or reset, logout everywhere,
+deactivation) retires the account's tokens, and rotating `JWT_SECRET` voids
+them all. A retired token is ignored, not refused. The MCP OAuth sign-in page
+presents none.
 
 Every other public route carries its own `@Throttle({ default: { limit, ttl }
 })` (`refresh`: 10/min). So does every route that checks `currentPassword`

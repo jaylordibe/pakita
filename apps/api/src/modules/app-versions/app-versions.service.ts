@@ -96,7 +96,7 @@ export class AppVersionsService {
   // this endpoint, and a reader should not have to open another file to learn
   // it — nor should a future change to that default silently reverse this list.
   private buildListArgs(query: MetaQueryDto): {
-    orderBy: Prisma.AppVersionOrderByWithRelationInput;
+    orderBy: Prisma.AppVersionOrderByWithRelationInput[];
   } {
     return {
       orderBy: buildOrderBy(

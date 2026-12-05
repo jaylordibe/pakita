@@ -249,6 +249,21 @@ describe('Auth (e2e)', () => {
       await login('bob@example.com', VALID_PASSWORD).expect(200);
     });
 
+    it('retires a device token once the account ends its sessions', async () => {
+      const first = await login('bob@example.com', VALID_PASSWORD).expect(200);
+      await request(app.getHttpServer())
+        .post('/api/auth/logout-all')
+        .set('Authorization', `Bearer ${first.body.accessToken as string}`)
+        .expect(204);
+
+      for (let attempt = 0; attempt < MAX_FAILED_SIGN_INS; attempt += 1) {
+        await login('bob@example.com', 'wrong-password-1').expect(401);
+      }
+      await login('bob@example.com', VALID_PASSWORD, undefined, [
+        first.body.deviceToken as string,
+      ]).expect(429);
+    });
+
     it('treats a device token for another account as no token', async () => {
       await createUser(app, { email: 'carol@example.com' });
       const carols = await login('carol@example.com', VALID_PASSWORD).expect(

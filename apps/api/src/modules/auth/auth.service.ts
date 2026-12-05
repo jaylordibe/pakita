@@ -55,7 +55,7 @@ export class AuthService {
     return {
       ...tokens,
       user: await this.usersService.toResponse(user),
-      deviceToken: this.signInDeviceTokens.issue(user.id),
+      deviceToken: this.signInDeviceTokens.issue(user),
     };
   }
 
@@ -98,7 +98,7 @@ export class AuthService {
     // Soft-deleted accounts resolve to null, the same as an unknown identifier.
     const user = await this.usersService.findByEmailOrUsername(identifier);
     const deviceId = user
-      ? this.signInDeviceTokens.deviceIdFor(user.id, deviceTokens)
+      ? this.signInDeviceTokens.deviceIdFor(user, deviceTokens)
       : null;
     const subject =
       user && deviceId
