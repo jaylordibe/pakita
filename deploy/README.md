@@ -34,7 +34,7 @@ Follow [`shared-server.md`](shared-server.md) instead.
    release's images.
 
    ```sh
-   git clone --depth 1 --branch v0.5.0 https://github.com/jaylordibe/pakita.git
+   git clone --depth 1 --branch v0.5.1 https://github.com/jaylordibe/pakita.git
    cd pakita/deploy
    ```
 
@@ -161,7 +161,7 @@ not part of the backups.
 ## Update
 
 ```sh
-./update.sh 0.5.0
+./update.sh 0.5.1
 ```
 
 A release is its images and the files in this folder (`compose.yaml`, the
@@ -171,8 +171,8 @@ downloads the release, migrates the database and starts the new version. If
 the release cannot be downloaded, the files go back to where they were and
 nothing else changes. Going back is the same: `./update.sh <old version>`.
 Read the release notes first: a release may require newer desktop apps, and
-says so. 0.5.0 keeps 0.4.1 desktops working, but a 0.5.0 desktop needs a
-0.5.0 server: update the server first, then the laptops.
+says so. 0.5.1 keeps 0.4.1 desktops working, but a 0.5.1 desktop needs a
+0.5.1 server: update the server first, then the laptops.
 
 ### Updating to 0.4.1: default styles replace themes
 
@@ -198,22 +198,22 @@ A server whose `update.sh` is from 0.3.1 or earlier checks out the tag itself,
 once, then updates as above from then on:
 
 ```sh
-git -C .. fetch --depth 1 origin tag v0.5.0
-git -C .. checkout v0.5.0
-./update.sh 0.5.0
+git -C .. fetch --depth 1 origin tag v0.5.1
+git -C .. checkout v0.5.1
+./update.sh 0.5.1
 ```
 
-### Updating to 0.5.0: a background owns its image or video
+### Updating to 0.5.1: a background owns its image or video
 
-From 0.5.0, an image or video is uploaded for the
+From 0.5.1, an image or video is uploaded for the
 background that shows it and is deleted with it. The update deletes every
 image and video no background shows: nothing on the laptops can choose them
 any more, and they count toward the church's storage. See what it will
 delete first, without changing anything, from this folder:
 
 ```sh
-PAKITA_VERSION=0.5.0 docker compose pull migrate
-PAKITA_VERSION=0.5.0 docker compose run --rm --no-deps migrate pnpm background-media:dry-run
+PAKITA_VERSION=0.5.1 docker compose pull migrate
+PAKITA_VERSION=0.5.1 docker compose run --rm --no-deps migrate pnpm background-media:dry-run
 ```
 
 It lists, per church, each file it deletes and the storage it frees. To keep
