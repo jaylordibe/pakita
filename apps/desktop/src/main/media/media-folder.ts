@@ -70,8 +70,44 @@ export class MediaDiskFullError extends Error {
   }
 }
 
+interface DownloadOptions {
+  readonly signal?: AbortSignal;
+  readonly onProgress?: (receivedBytes: number) => void;
+}
+
 export class MediaFolder {
   constructor(readonly directory: string) {}
+
+  /** One download per file at a time: a second caller shares the first. */
+  private readonly downloads = new Map<string, Promise<void>>();
+  /** Hashes of files being written now, with how many writers each. */
+  private readonly writing = new Map<string, number>();
+  /**
+   * Hashes of files this laptop uploaded that no synchronised row names
+   * yet: the upload's own copy is in place before the next sync writes the
+   * row. Kept from cleanup until a cleanup finds the row.
+   */
+  private readonly uploaded = new Set<string>();
+
+  /** Keeps an uploaded file's copy until the database names it. */
+  keepUploaded(sha256: string): void {
+    this.uploaded.add(sha256);
+  }
+
+  /** Runs `write`, during which cleanup leaves this hash's files alone. */
+  private async whileWriting<T>(
+    sha256: string,
+    write: () => Promise<T>,
+  ): Promise<T> {
+    this.writing.set(sha256, (this.writing.get(sha256) ?? 0) + 1);
+    try {
+      return await write();
+    } finally {
+      const writers = (this.writing.get(sha256) ?? 1) - 1;
+      if (writers > 0) this.writing.set(sha256, writers);
+      else this.writing.delete(sha256);
+    }
+  }
 
   fileNameOf(video: Pick<VideoIdentity, 'sha256' | 'contentType'>): string {
     return `${video.sha256}.${MEDIA_EXTENSIONS[video.contentType]}`;
@@ -100,11 +136,13 @@ export class MediaFolder {
 
   /** Saves a still frame the operator window drew from a local video. */
   async savePoster(sha256: string, webp: Uint8Array): Promise<void> {
-    await mkdir(this.directory, { recursive: true });
-    const target = this.pathOf(`${sha256}.webp`);
-    const partial = `${target}.partial`;
-    await pipeline(Readable.from([webp]), createWriteStream(partial));
-    await rename(partial, target);
+    await this.whileWriting(sha256, async () => {
+      await mkdir(this.directory, { recursive: true });
+      const target = this.pathOf(`${sha256}.webp`);
+      const partial = `${target}.partial`;
+      await pipeline(Readable.from([webp]), createWriteStream(partial));
+      await rename(partial, target);
+    });
   }
 
   /**
@@ -113,15 +151,29 @@ export class MediaFolder {
    * `signal` stops it (a presentation started); the partial file stays for
    * the next attempt. `urlFor` is asked for a fresh signed URL each attempt.
    */
-  async download(
+  download(
     video: VideoIdentity & { readonly name: string },
     urlFor: () => Promise<string>,
     fetchFunction: FetchFunction,
-    options: {
-      readonly signal?: AbortSignal;
-      readonly onProgress?: (receivedBytes: number) => void;
-    } = {},
+    options: DownloadOptions = {},
   ): Promise<void> {
+    const fileName = this.fileNameOf(video);
+    const running = this.downloads.get(fileName);
+    if (running) return running;
+    const started = this.whileWriting(video.sha256, () =>
+      this.downloadOnce(video, urlFor, fetchFunction, options),
+    ).finally(() => this.downloads.delete(fileName));
+    this.downloads.set(fileName, started);
+    return started;
+  }
+
+  private async downloadOnce(
+    video: VideoIdentity & { readonly name: string },
+    urlFor: () => Promise<string>,
+    fetchFunction: FetchFunction,
+    options: DownloadOptions,
+  ): Promise<void> {
+    if (await this.has(video)) return;
     const partialDirectory = join(this.directory, '.partial');
     await mkdir(partialDirectory, { recursive: true });
     const partial = join(partialDirectory, this.fileNameOf(video));
@@ -179,10 +231,19 @@ export class MediaFolder {
 
   /**
    * Deletes every video, poster and partial download no workspace on this
-   * laptop names any more.
+   * laptop names any more, except what is being written and an upload's own
+   * copy the database does not name yet.
    */
   async removeAllExcept(keptHashes: ReadonlySet<string>): Promise<void> {
+    for (const hash of keptHashes) this.uploaded.delete(hash);
     const isKept = (name: string) => {
+      const hash = /^([0-9a-f]{64})\./.exec(name)?.[1];
+      if (
+        hash !== undefined &&
+        (this.writing.has(hash) || this.uploaded.has(hash))
+      ) {
+        return true;
+      }
       const match = MEDIA_FILE_NAME.exec(name);
       return match !== null && keptHashes.has(match[1]!);
     };

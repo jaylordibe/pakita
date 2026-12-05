@@ -45,7 +45,10 @@ export class SyncEngine {
   };
   private running: Promise<SyncStatus> | null = null;
   private isRerunRequested = false;
-  private isRebuildRequested = false;
+  /** The workspace asked for last: each pass of a run syncs this one. */
+  private requestedWorkspaceId: string | null = null;
+  /** The workspace whose copy is to be downloaded again, if any. */
+  private rebuildWorkspaceId: string | null = null;
 
   constructor(
     private readonly dependencies: SyncDependencies,
@@ -59,14 +62,16 @@ export class SyncEngine {
   /**
    * Runs one synchronisation. A call while one is running joins it, and
    * makes it run once more when it finishes — so a change saved during a run
-   * is never left behind by it.
+   * is never left behind by it. That pass syncs the workspace asked for last:
+   * another church chosen meanwhile is the one pulled next.
    */
   syncWorkspace(workspaceId: string): Promise<SyncStatus> {
+    this.requestedWorkspaceId = workspaceId;
     if (this.running) {
       this.isRerunRequested = true;
       return this.running;
     }
-    this.running = this.runUntilSettled(workspaceId).finally(() => {
+    this.running = this.runUntilSettled().finally(() => {
       this.running = null;
     });
     return this.running;
@@ -78,15 +83,17 @@ export class SyncEngine {
    * run already paging — and, if this run fails, the next one does it.
    */
   rebuildWorkspace(workspaceId: string): Promise<SyncStatus> {
-    this.isRebuildRequested = true;
+    this.rebuildWorkspaceId = workspaceId;
     return this.syncWorkspace(workspaceId);
   }
 
-  private async runUntilSettled(workspaceId: string): Promise<SyncStatus> {
+  private async runUntilSettled(): Promise<SyncStatus> {
     let status: SyncStatus;
+    let workspaceId: string;
     do {
       this.isRerunRequested = false;
-      if (this.isRebuildRequested) {
+      workspaceId = this.requestedWorkspaceId!;
+      if (this.rebuildWorkspaceId === workspaceId) {
         const saved =
           await this.dependencies.database.getSyncState(workspaceId);
         if (saved) {
@@ -95,10 +102,15 @@ export class SyncEngine {
             saved.epoch,
           );
         }
-        this.isRebuildRequested = false;
+        this.rebuildWorkspaceId = null;
       }
       status = await this.run(workspaceId);
-    } while (this.isRerunRequested && status.state === 'idle');
+      // Run again for what changed meanwhile, and always for another
+      // workspace asked for meanwhile, even when this pass failed.
+    } while (
+      this.isRerunRequested &&
+      (status.state === 'idle' || this.requestedWorkspaceId !== workspaceId)
+    );
     return status;
   }
 

@@ -60,6 +60,7 @@ describe('syncBibleTranslations', () => {
       downloadContent,
       database,
       rejectedContent: new Set(),
+      isLive: () => false,
     });
     expect(downloadContent.mock.calls).toEqual([['new']]);
     expect(database.replaceBibleTranslation).toHaveBeenCalledWith(
@@ -82,6 +83,7 @@ describe('syncBibleTranslations', () => {
         downloadContent,
         database,
         rejectedContent,
+        isLive: () => false,
       });
     await expect(sync()).rejects.toBeInstanceOf(BibleIntegrityError);
     // The same bad copy is not downloaded again, and still reported.
@@ -93,5 +95,24 @@ describe('syncBibleTranslations', () => {
     expect(database.replaceBibleTranslation.mock.calls).toEqual([
       [contentOf('good')],
     ]);
+  });
+
+  it('stops when a presentation goes live, storing nothing more', async () => {
+    const database = databaseHolding([]);
+    let isLive = false;
+    const downloadContent = vi.fn(async (id: string) => {
+      // The operator presses Go live while the first one downloads.
+      isLive = true;
+      return contentOf(id);
+    });
+    await syncBibleTranslations({
+      listTranslations: async () => [summary('first'), summary('second')],
+      downloadContent,
+      database,
+      rejectedContent: new Set(),
+      isLive: () => isLive,
+    });
+    expect(downloadContent.mock.calls).toEqual([['first']]);
+    expect(database.replaceBibleTranslation).not.toHaveBeenCalled();
   });
 });

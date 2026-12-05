@@ -285,6 +285,7 @@ export async function uploadPickedVideo(
 
   // A copy for this laptop, put in place only if it still matches.
   const { folder } = dependencies;
+  folder.keepUploaded(media.sha256);
   await mkdir(folder.directory, { recursive: true });
   const target = folder.pathOf(
     folder.fileNameOf({

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 
 import type {
   DefaultStyle,
@@ -126,12 +126,27 @@ const snapshot = () =>
     artist.value,
     songContentOf(versions, defaultIndex.value),
   ]);
-const asImported = snapshot();
-const isConfirmingReview = ref(false);
-function review(): void {
-  if (snapshot() === asImported) emit('review');
-  else isConfirmingReview.value = true;
+const asOpened = snapshot();
+// Leaving a changed song asks first: Review, or the operator choosing
+// something else (another song, a playlist entry, another mode).
+const pendingLeave = shallowRef<{
+  readonly message: string;
+  readonly leave: () => void;
+} | null>(null);
+function leave(
+  then: () => void,
+  message = 'Leaving loses your changes to this song.',
+): void {
+  if (snapshot() === asOpened) then();
+  else pendingLeave.value = { message, leave: then };
 }
+function review(): void {
+  leave(
+    () => emit('review'),
+    'Going back to the preview loses your changes to this song.',
+  );
+}
+defineExpose({ leave });
 const errorMessage = ref<string | null>(null);
 const isSaving = ref(false);
 
@@ -537,6 +552,12 @@ const saveProblem = computed(() => {
   if (versions.some((version) => !version.name.trim())) {
     return 'Every version needs a name.';
   }
+  // A playlist names the version it presents, so names are told apart
+  // (as the server compares them: trimmed, ignoring case).
+  const names = versions.map((version) => version.name.trim().toLowerCase());
+  if (new Set(names).size !== names.length) {
+    return 'Two versions have the same name.';
+  }
   const [duplicate] = content.value.duplicateKeys;
   if (duplicate) {
     return `Shortcut key ${duplicate} is on two different slides: give one another key.`;
@@ -614,6 +635,20 @@ async function save(): Promise<void> {
         {{ isSaving ? 'Saving…' : 'Save' }}
       </button>
     </header>
+    <div v-if="pendingLeave" class="confirm" role="alert">
+      <span class="grow">{{ pendingLeave.message }}</span>
+      <button type="button" class="size-sm" @click="pendingLeave = null">
+        Keep editing
+      </button>
+      <button
+        type="button"
+        class="size-sm danger"
+        data-testid="song-leave-confirm"
+        @click="pendingLeave.leave()"
+      >
+        Discard changes
+      </button>
+    </div>
     <p v-if="errorMessage" class="error" role="alert">
       <AppIcon name="alert" />
       <span>{{ errorMessage }}</span>
@@ -652,26 +687,6 @@ async function save(): Promise<void> {
           <li v-for="line in imported.setAside" :key="line">{{ line }}</li>
         </ul>
       </details>
-      <div v-if="isConfirmingReview" class="confirm" role="alert">
-        <span class="grow">
-          Going back to the preview loses your changes to this song.
-        </span>
-        <button
-          type="button"
-          class="size-sm"
-          @click="isConfirmingReview = false"
-        >
-          Keep editing
-        </button>
-        <button
-          type="button"
-          class="size-sm danger"
-          data-testid="song-import-review-confirm"
-          @click="emit('review')"
-        >
-          Go back
-        </button>
-      </div>
     </div>
 
     <section
@@ -1604,8 +1619,7 @@ textarea {
   color: var(--text-muted);
 }
 
-.import-note .set-aside,
-.import-note .confirm {
+.import-note .set-aside {
   flex-basis: 100%;
 }
 

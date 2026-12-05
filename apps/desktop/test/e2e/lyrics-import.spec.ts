@@ -137,10 +137,14 @@ test('opens the editor with what was read, and saves to this church', async () =
   await operator.getByTestId('slide-part').fill('Opening verse');
   // Changed since it was read: going back asks first.
   await operator.getByTestId('song-import-review').click();
-  await expect(
-    operator.getByTestId('song-import-review-confirm'),
-  ).toBeVisible();
+  await expect(operator.getByTestId('song-leave-confirm')).toBeVisible();
   await operator.getByRole('button', { name: 'Keep editing' }).click();
+  // Leaving another way asks too: another New song keeps the changes until
+  // the operator says otherwise.
+  await operator.getByTestId('new-song').click();
+  await expect(operator.getByTestId('song-leave-confirm')).toBeVisible();
+  await operator.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(operator.getByTestId('song-title')).toHaveValue('Pasted Song');
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('library-song-Pasted Song')).toBeVisible();
 
@@ -204,6 +208,25 @@ test('starts a blank song in one click', async () => {
   );
   await expect(operator.getByTestId('song-title')).toHaveValue('');
   await expect(operator.getByTestId('song-import-note')).toHaveCount(0);
+  await operator.getByRole('button', { name: 'Cancel' }).click();
+});
+
+test('opens a fresh editor for every new song, and says why a paste failed', async () => {
+  await putOnClipboard(LYRICS);
+  await operator.getByTestId('paste-song').click();
+  await expect(operator.getByTestId('song-import-note')).toBeVisible();
+  // Unchanged since it was read: New song opens a blank editor of its own.
+  await operator.getByTestId('new-song').click();
+  await expect(operator.getByTestId('song-import-note')).toHaveCount(0);
+  await expect(operator.getByTestId('editor-slide-0')).toContainText(
+    'No words yet',
+  );
+  // With the editor open, an empty clipboard still says why nothing came.
+  await putOnClipboard('');
+  await operator.getByTestId('paste-song').click();
+  await expect(operator.getByRole('alert')).toContainText(
+    'The clipboard has no text. Copy the lyrics first.',
+  );
   await operator.getByRole('button', { name: 'Cancel' }).click();
 });
 

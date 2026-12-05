@@ -41,6 +41,7 @@ const publishedOn = computed(() =>
 
 async function load(): Promise<void> {
   try {
+    errorMessage.value = null;
     translations.value = (
       await window.pakita.bible.listServerTranslations()
     ).sort((first, second) => first.name.localeCompare(second.name));

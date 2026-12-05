@@ -90,7 +90,13 @@ function reset(): void {
   isDeleteArmed.value = false;
 }
 
+// What the panel holds (a church, or the new-church form); bumped whenever
+// another is opened, so an action that finishes afterwards changes nothing
+// on screen but the list.
+let opened = 0;
+
 function startNew(): void {
+  opened += 1;
   reset();
   Object.assign(newChurch, { name: '', owner: null });
   selected.value = null;
@@ -98,6 +104,7 @@ function startNew(): void {
 }
 
 function open(church: WorkspaceSummary): void {
+  opened += 1;
   reset();
   selected.value = church;
   isCreating.value = false;
@@ -111,20 +118,25 @@ function clearNewOwner(): void {
   newOwnerPickerKey.value += 1;
 }
 
-/** Runs one server action, showing its error or `success` when it finishes. */
+/**
+ * Runs one server action, showing its error or `success` when it finishes.
+ * `action` is told whether the panel still holds what it was started on.
+ */
 async function act(
-  action: () => Promise<void>,
+  action: (isStillOpen: () => boolean) => Promise<void>,
   success: string,
 ): Promise<void> {
   errorMessage.value = null;
   notice.value = null;
   isBusy.value = true;
+  const acting = opened;
+  const isStillOpen = () => acting === opened;
   try {
-    await action();
-    notice.value = success;
+    await action(isStillOpen);
+    if (isStillOpen()) notice.value = success;
     await Promise.all([churchList.reload(), loadOwner()]);
   } catch (error) {
-    errorMessage.value = messageOf(error);
+    if (isStillOpen()) errorMessage.value = messageOf(error);
   } finally {
     isBusy.value = false;
   }
@@ -133,11 +145,12 @@ async function act(
 async function create(): Promise<void> {
   const owner = newChurch.owner;
   if (!owner) return;
-  await act(async () => {
+  await act(async (isStillOpen) => {
     const church = await window.pakita.workspaces.create({
       name: newChurch.name.trim(),
       ownerEmail: owner.email,
     });
+    if (!isStillOpen()) return;
     isCreating.value = false;
     selected.value = church;
     renameTo.value = church.name;
@@ -147,11 +160,12 @@ async function create(): Promise<void> {
 async function rename(): Promise<void> {
   const church = selected.value;
   if (!church) return;
-  await act(async () => {
-    selected.value = await window.pakita.workspaces.rename(
+  await act(async (isStillOpen) => {
+    const renamed = await window.pakita.workspaces.rename(
       church.id,
       renameTo.value.trim(),
     );
+    if (isStillOpen()) selected.value = renamed;
   }, 'Renamed.');
 }
 
@@ -159,9 +173,9 @@ async function replaceOwner(): Promise<void> {
   const church = selected.value;
   const owner = newOwner.value;
   if (!church || !owner) return;
-  await act(async () => {
+  await act(async (isStillOpen) => {
     await window.pakita.workspaces.replaceOwner(church.id, owner.email);
-    clearNewOwner();
+    if (isStillOpen()) clearNewOwner();
   }, `${owner.email} now owns ${church.name}. Its former owner stays on as an administrator.`);
 }
 
@@ -172,9 +186,9 @@ async function remove(): Promise<void> {
     isDeleteArmed.value = true;
     return;
   }
-  await act(async () => {
+  await act(async (isStillOpen) => {
     await window.pakita.workspaces.delete(church.id);
-    selected.value = null;
+    if (isStillOpen()) selected.value = null;
   }, `${church.name} is deleted.`);
   isDeleteArmed.value = false;
 }

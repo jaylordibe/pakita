@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
@@ -17,6 +17,15 @@ const emit = defineEmits<{ done: [] }>();
 
 const isCopied = ref(false);
 const errorMessage = ref<string | null>(null);
+// "Copied" is about this secret: a newly issued one starts uncopied, so the
+// clipboard never holds someone else's while the button says otherwise.
+watch(
+  () => props.secret,
+  () => {
+    isCopied.value = false;
+    errorMessage.value = null;
+  },
+);
 
 async function copy(): Promise<void> {
   errorMessage.value = null;

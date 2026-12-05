@@ -56,24 +56,34 @@ async function loadLists(): Promise<void> {
 const NOT_YET_RECEIVED =
   'Saved on the server. It appears here after the next sync.';
 
-function show(view: PlaylistView | null): void {
+/**
+ * Shows `view`. With `keepsEdits` (a refresh after a sync), a name or date
+ * the operator has changed and not saved yet stays as they typed it.
+ */
+function show(view: PlaylistView | null, keepsEdits = false): void {
   if (!view) {
     savedNote.value = NOT_YET_RECEIVED;
     return;
   }
+  const before =
+    keepsEdits && playlist.value?.id === view.id ? playlist.value : null;
   playlist.value = view;
-  details.name = view.name;
-  details.serviceDate = view.serviceDate ?? '';
+  if (!before || details.name === before.name) details.name = view.name;
+  if (!before || details.serviceDate === (before.serviceDate ?? '')) {
+    details.serviceDate = view.serviceDate ?? '';
+  }
 }
 
-async function open(playlistId: string): Promise<void> {
-  errorMessage.value = null;
-  savedNote.value = null;
+async function open(playlistId: string, keepsEdits = false): Promise<void> {
+  if (!keepsEdits) {
+    errorMessage.value = null;
+    savedNote.value = null;
+  }
   // Another playlist: what was unsaved on the previous one is not saved here.
   if (playlist.value?.id !== playlistId) hasUnsavedChange = false;
   const view = await window.pakita.playlists.get(playlistId);
   // Null: deleted on the server since (or not received yet).
-  if (view) show(view);
+  if (view) show(view, keepsEdits);
   else playlist.value = null;
 }
 
@@ -146,10 +156,13 @@ async function startNew(): Promise<void> {
   newNameField.value?.focus();
 }
 
+const isCreatingPlaylist = ref(false);
 async function create(): Promise<void> {
   const name = newPlaylist.name.trim();
-  if (!name) return;
+  // One playlist per press: a second press while it is created adds nothing.
+  if (!name || isCreatingPlaylist.value) return;
   errorMessage.value = null;
+  isCreatingPlaylist.value = true;
   try {
     const created = await window.pakita.playlists.create({
       name,
@@ -161,6 +174,8 @@ async function create(): Promise<void> {
     await loadLists();
   } catch (error) {
     errorMessage.value = messageOf(error);
+  } finally {
+    isCreatingPlaylist.value = false;
   }
 }
 
@@ -252,7 +267,7 @@ onMounted(async () => {
     void loadLists();
     // Readiness changes as content arrives. Not during a save: it shows
     // the result itself, and a refresh would replace changes still unsaved.
-    if (playlist.value && !isSaving.value) void open(playlist.value.id);
+    if (playlist.value && !isSaving.value) void open(playlist.value.id, true);
   });
   await loadLists();
 });
@@ -352,7 +367,12 @@ const shownPlaylists = computed(() =>
         </div>
         <div class="form-actions">
           <button type="button" @click="isCreating = false">Cancel</button>
-          <button class="primary" type="submit" data-testid="playlist-create">
+          <button
+            class="primary"
+            type="submit"
+            data-testid="playlist-create"
+            :disabled="isCreatingPlaylist"
+          >
             <AppIcon name="check" />
             Create playlist
           </button>

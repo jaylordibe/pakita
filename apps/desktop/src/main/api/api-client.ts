@@ -85,11 +85,23 @@ export class ApiClient {
         signal: AbortSignal.timeout(
           request.timeoutMilliseconds ?? REQUEST_TIMEOUT_MILLISECONDS,
         ),
-        // Never follow a redirect off the server the operator chose.
-        redirect: 'error',
+        // Never follow a redirect off the server the operator chose; one is
+        // reported as such below, not as an unreachable server.
+        redirect: 'manual',
       });
     } catch (error) {
       throw new ServerUnreachableError(error);
+    }
+    if (
+      response.type === 'opaqueredirect' ||
+      (response.status >= 300 && response.status < 400)
+    ) {
+      await response.body?.cancel();
+      throw new ApiError(
+        response.status,
+        null,
+        'The church server answered from another address. Ask its administrator for the address to use, and connect to that one.',
+      );
     }
 
     if (!response.ok) {

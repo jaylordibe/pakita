@@ -44,12 +44,32 @@ describe('ApiClient', () => {
       RequestInit,
     ];
     expect(url).toBe('https://pakita.example.org/api/thing');
-    expect(init.redirect).toBe('error');
+    expect(init.redirect).toBe('manual');
     expect(init.headers).toMatchObject({
       Authorization: 'Bearer token',
       'Content-Type': 'application/json',
     });
     expect(init.body).toBe('{"name":"x"}');
+  });
+
+  it('says the server redirected, never that it could not be reached', async () => {
+    const client = new ApiClient(
+      'https://pakita.example.org',
+      vi.fn(
+        async () =>
+          new Response(null, {
+            status: 301,
+            headers: { Location: 'https://www.pakita.example.org/api/thing' },
+          }),
+      ),
+    );
+    const failure = client.request({
+      method: 'GET',
+      path: '/api/thing',
+      schema: pingSchema,
+    });
+    await expect(failure).rejects.toBeInstanceOf(ApiError);
+    await expect(failure).rejects.toThrow('answered from another address');
   });
 
   it('refuses a body larger than the request allows, declared or not', async () => {

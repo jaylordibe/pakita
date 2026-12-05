@@ -37,8 +37,13 @@ export async function putFile(
   request.setTimeout(IDLE_TIMEOUT_MILLISECONDS, () =>
     request.destroy(new Error('The upload stalled.')),
   );
+  // Storage may answer (a refusal, say a bad signature) before it has read
+  // the body, then close the connection: the answer is what the operator
+  // must see, not the broken pipe that follows it.
+  let answeredStatus: number | null = null;
   const response = new Promise<number>((resolve, reject) => {
     request.on('response', (incoming) => {
+      answeredStatus = incoming.statusCode ?? 0;
       // Drain the body; only the status matters.
       incoming.resume();
       incoming.on('end', () => resolve(incoming.statusCode ?? 0));
@@ -46,6 +51,9 @@ export async function putFile(
     });
     request.on('error', reject);
   });
+  // Awaited only once the body is sent; a failure before then is reported
+  // by the pipeline, so this one must not go unhandled.
+  response.catch(() => undefined);
 
   let sentBytes = 0;
   const counted = new Transform({
@@ -58,18 +66,25 @@ export async function putFile(
   try {
     await pipeline(createReadStream(path), counted, request);
     const status = await response;
-    if (status < 200 || status >= 300) {
-      throw new Error(
-        `The church server’s storage refused the video (HTTP ${status}).`,
-      );
-    }
+    if (!isSuccess(status)) throw new StorageRefusedError(status);
   } catch (error) {
     request.destroy();
-    if (error instanceof Error && error.message.startsWith('The church')) {
-      throw error;
+    if (error instanceof StorageRefusedError) throw error;
+    const status = answeredStatus as number | null;
+    if (status !== null && !isSuccess(status)) {
+      throw new StorageRefusedError(status);
     }
     throw new Error('The video could not be uploaded. Check the connection.', {
       cause: error,
     });
+  }
+}
+
+const isSuccess = (status: number) => status >= 200 && status < 300;
+
+class StorageRefusedError extends Error {
+  constructor(status: number) {
+    super(`The church server’s storage refused the video (HTTP ${status}).`);
+    this.name = 'StorageRefusedError';
   }
 }

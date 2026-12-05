@@ -265,4 +265,50 @@ describe('SyncEngine', () => {
     expect(titles).not.toContain('Stray');
     expect(server.requests.at(-3)).toBe(0);
   });
+
+  it('pulls the church chosen while another is syncing, not the first again', async () => {
+    const { fetchChanges } = fakeServer('epoch-1', []);
+    const asked: string[] = [];
+    const engine = engineFor(async (workspaceId, cursor, limit) => {
+      asked.push(workspaceId);
+      return fetchChanges(workspaceId, cursor, limit);
+    });
+
+    const first = engine.syncWorkspace('church-a');
+    const second = engine.syncWorkspace('church-b');
+    expect(second).toBe(first);
+    await second;
+
+    expect(asked).toEqual(['church-a', 'church-b']);
+  });
+
+  it('rebuilds the church it was asked to, even when another is syncing', async () => {
+    const { fetchChanges } = fakeServer('epoch-1', [song('a', 1, 'A')]);
+    const engine = engineFor(fetchChanges);
+    await engine.syncWorkspace('workspace');
+    const resynced: string[] = [];
+    const recording = database();
+    const watched = new SyncEngine(
+      {
+        fetchChanges,
+        database: {
+          ...recording,
+          beginResync: async (workspaceId: string, epoch: string) => {
+            resynced.push(workspaceId);
+            return recording.beginResync(workspaceId, epoch);
+          },
+        } as never,
+        syncBibleTranslations: async () => undefined,
+        now: () => new Date('2026-11-13T10:00:00.000Z'),
+      },
+      () => undefined,
+    );
+
+    const running = watched.syncWorkspace('other');
+    const rebuilt = watched.rebuildWorkspace('workspace');
+    await running;
+    await rebuilt;
+
+    expect(resynced).toEqual(['workspace']);
+  });
 });

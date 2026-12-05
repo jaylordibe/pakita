@@ -39,6 +39,8 @@ const identifier = ref('');
 const roleId = ref<string | null>(null);
 const isBusy = ref(false);
 const errorMessage = ref<string | null>(null);
+// Said under the Create an account form, where the operator pressed it.
+const createAccountError = ref<string | null>(null);
 const issued = ref<IssuedInvitation | null>(null);
 
 async function load(): Promise<void> {
@@ -78,7 +80,7 @@ async function invite(): Promise<void> {
 
 async function createAccount(): Promise<void> {
   if (!newPerson.roleId) return;
-  errorMessage.value = null;
+  createAccountError.value = null;
   isBusy.value = true;
   try {
     issuedPassword.value = await window.pakita.members.createAccount({
@@ -90,7 +92,7 @@ async function createAccount(): Promise<void> {
     });
     Object.assign(newPerson, { firstName: '', lastName: '', email: '' });
   } catch (error) {
-    errorMessage.value = messageOf(error);
+    createAccountError.value = messageOf(error);
   } finally {
     isBusy.value = false;
   }
@@ -249,6 +251,15 @@ onMounted(async () => {
             Create account
           </button>
         </form>
+        <p
+          v-if="createAccountError"
+          class="error"
+          role="alert"
+          data-testid="member-create-error"
+        >
+          <AppIcon name="alert" />
+          <span>{{ createAccountError }}</span>
+        </p>
         <IssuedSecret
           v-if="issuedPassword"
           :label="`One-time password for ${issuedPassword.account.displayName}`"

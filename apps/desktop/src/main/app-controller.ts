@@ -1684,7 +1684,7 @@ export class AppController {
     // nothing a synchronisation needs.
     if (!database || !session || !account || account.isPasswordChangeRequired)
       return;
-    this.syncEngine = new SyncEngine(
+    const engine: SyncEngine = new SyncEngine(
       {
         fetchChanges: (workspaceId, cursor, limit) =>
           session.request({
@@ -1694,10 +1694,11 @@ export class AppController {
           }),
         database,
         // Parsing and checking a whole translation takes the main process a
-        // moment; never during a presentation. The next run catches up.
+        // moment; never during a presentation (checked before each one, and
+        // again before it is stored). The next run catches up.
         syncBibleTranslations: async () => {
-          if (this.live.isLive) return;
           await syncBibleTranslations({
+            isLive: () => this.live.isLive,
             listTranslations: () =>
               session.request({
                 method: 'GET',
@@ -1718,8 +1719,14 @@ export class AppController {
         },
         now: () => new Date(),
       },
-      (status) => this.send(IpcEvent.syncStatus, status),
+      // An engine replaced since (sign-out, another account, a reopened
+      // database) finishes its run quietly: its status is no longer this
+      // laptop's.
+      (status) => {
+        if (this.syncEngine === engine) this.send(IpcEvent.syncStatus, status);
+      },
     );
+    this.syncEngine = engine;
     this.startMedia(database, session);
     if (this.settings.get().workspaceId) {
       this.startBackgroundSync();

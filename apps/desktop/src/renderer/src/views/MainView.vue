@@ -108,11 +108,29 @@ const arrangementId = ref<string | null>(null);
 const editing = ref<'paste' | 'new' | 'existing' | null>(null);
 const draft = ref<LyricsImport | null>(null);
 const pastedText = ref('');
+// Each new song gets an editor of its own: a second New song or Paste song
+// never reopens the one already open.
+const newSongCount = ref(0);
+const songEditor = ref<InstanceType<typeof SongEditor> | null>(null);
 
 function startNewSong(fromPaste: LyricsImport | null, text = ''): void {
   draft.value = fromPaste;
   pastedText.value = text;
+  newSongCount.value += 1;
   editing.value = 'new';
+}
+
+/** Runs `then`, after asking when the song editor holds unsaved changes. */
+function leaveEditor(then: () => void): void {
+  if (songEditor.value) songEditor.value.leave(then);
+  else then();
+}
+
+function chooseTab(next: Tab): void {
+  if (next === tab.value) return;
+  leaveEditor(() => {
+    tab.value = next;
+  });
 }
 
 const MAX_SECTION_LENGTH =
@@ -238,9 +256,19 @@ async function refreshLibrary(): Promise<void> {
   songs.value = await window.pakita.library.listSongs(search.value, false);
 }
 
+/** The operator chose a song: the grid shows it. */
 async function selectSong(songId: string): Promise<void> {
   errorMessage.value = null;
-  // Keep the operator's arrangement across edits (ids change; names don't).
+  focus.value = 'song';
+  await loadSong(songId);
+}
+
+// Reads the song into `selectedSong`, keeping the operator's arrangement
+// across edits (ids change; names don't). A read overtaken by another
+// choice is dropped.
+let songRead = 0;
+async function loadSong(songId: string): Promise<void> {
+  const read = ++songRead;
   const previous = selectedSong.value;
   const previousName =
     previous?.id === songId
@@ -248,19 +276,21 @@ async function selectSong(songId: string): Promise<void> {
           (arrangement) => arrangement.id === arrangementId.value,
         )?.name
       : undefined;
-  focus.value = 'song';
-  selectedSong.value = await window.pakita.library.getSong(songId);
-  const arrangements = selectedSong.value?.arrangements ?? [];
+  const song = await window.pakita.library.getSong(songId);
+  if (read !== songRead) return;
+  selectedSong.value = song;
+  const arrangements = song?.arrangements ?? [];
   arrangementId.value =
     arrangements.find((arrangement) => arrangement.name === previousName)?.id ??
     arrangements.find((arrangement) => arrangement.isDefault)?.id ??
     null;
 }
 
-// After a synchronisation, show the selected song as it now is.
+// After a synchronisation, the selected song as it now is, wherever the
+// grid is: a refresh never moves the operator off what they are showing.
 async function refreshSelectedSong(): Promise<void> {
   if (selectedSong.value && editing.value === null) {
-    await selectSong(selectedSong.value.id);
+    await loadSong(selectedSong.value.id);
   }
 }
 
@@ -316,11 +346,28 @@ function focusEntry(entryIndex: number): void {
 }
 
 function onService(view: PlaylistView | null): void {
+  const before = service.value;
+  const chosen = focus.value;
   service.value = view;
-  // The entry in focus is gone (removed, or another playlist chosen).
-  if (focusedEntryIndex.value !== null && !focusedEntry.value) {
+  if (typeof chosen !== 'object' || chosen === null) return;
+  // The chosen entry is followed by what it is, not where it sat: it moves
+  // when entries before it are added or removed, and focus clears when it
+  // is gone or another playlist is chosen.
+  const was = before?.entries[chosen.entryIndex];
+  if (!view || !was || before?.id !== view.id) {
     focus.value = null;
+    return;
   }
+  const key = JSON.stringify(was.input);
+  let nearest = -1;
+  view.entries.forEach((entry, index) => {
+    if (JSON.stringify(entry.input) !== key) return;
+    const distance = Math.abs(index - chosen.entryIndex);
+    if (nearest < 0 || distance < Math.abs(nearest - chosen.entryIndex)) {
+      nearest = index;
+    }
+  });
+  focus.value = nearest < 0 ? null : { entryIndex: nearest };
 }
 
 // A playlist's song slides are labelled with the song for the live deck;
@@ -541,7 +588,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
     :tabs="TABS"
     :active-tab="tab"
     :display-name="props.account.displayName"
-    @select="tab = $event"
+    @select="chooseTab($event)"
   >
     <template #status>
       <button
@@ -609,7 +656,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                 class="ghost icon-only"
                 data-testid="paste-song"
                 aria-label="Paste song"
-                @click="pasteSong"
+                @click="leaveEditor(() => void pasteSong())"
               >
                 <AppIcon name="copy" />
               </button>
@@ -618,7 +665,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                 class="ghost icon-only"
                 data-testid="new-song"
                 aria-label="New song"
-                @click="startNewSong(null)"
+                @click="leaveEditor(() => startNewSong(null))"
               >
                 <AppIcon name="plus" />
               </button>
@@ -644,7 +691,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                       : undefined
                   "
                   :data-testid="`library-song-${song.title}`"
-                  @click="selectSong(song.id)"
+                  @click="leaveEditor(() => void selectSong(song.id))"
                 >
                   <span class="item-title">{{ song.title }}</span>
                 </button>
@@ -661,13 +708,19 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
             :focused-index="focusedEntryIndex"
             :live-index="liveEntryIndex"
             @service="onService"
-            @focus="focusEntry"
-            @present="presentEntry"
+            @focus="(index: number) => leaveEditor(() => focusEntry(index))"
+            @present="
+              (index: number) => leaveEditor(() => void presentEntry(index))
+            "
           />
         </aside>
 
         <main class="stage">
           <div v-if="editing" class="editor">
+            <p v-if="errorMessage" class="error" role="alert">
+              <AppIcon name="alert" />
+              <span>{{ errorMessage }}</span>
+            </p>
             <LyricsPaste
               v-if="editing === 'paste'"
               :initial-text="pastedText"
@@ -677,7 +730,10 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
             />
             <SongEditor
               v-else
-              :key="editing === 'new' ? 'new' : selectedSong?.id"
+              ref="songEditor"
+              :key="
+                editing === 'new' ? `new-${newSongCount}` : selectedSong?.id
+              "
               :song="editing === 'existing' ? selectedSong : null"
               :draft="editing === 'new' ? draft : null"
               @saved="onSaved"

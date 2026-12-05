@@ -176,6 +176,20 @@ test("the church's owner creates an account, which arrives already in the church
     .getByTestId('issued-secret')
     .textContent())!.trim();
   expect(memberPassword).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/);
+  await operator.getByTestId('issued-copy').click();
+  await expect(operator.getByTestId('issued-copy')).toHaveText('Copied');
+  // Another account before Done: its password starts uncopied, since the
+  // clipboard still holds the first one.
+  await operator.getByTestId('member-first-name').fill('Naomi');
+  await operator.getByTestId('member-last-name').fill('Member');
+  await operator
+    .getByTestId('member-email')
+    .fill(`second-member-${process.pid}@example.org`);
+  await operator.getByTestId('member-create').click();
+  await expect(operator.getByTestId('issued-secret')).not.toHaveText(
+    memberPassword,
+  );
+  await expect(operator.getByTestId('issued-copy')).toHaveText('Copy');
   await operator.getByTestId('issued-done').click();
   await signOut();
 

@@ -82,12 +82,27 @@ async function load(): Promise<void> {
   if (!isDirty.value) fill(styles.value[kind.value]);
 }
 
+// Unsaved changes to a style, kept while the operator looks at the other
+// one: switching between Songs and Bible never throws edits away.
+const drafts: Partial<Record<DefaultStyleKind, DefaultStyleInput>> = {};
+
 function choose(next: DefaultStyleKind): void {
   if (next === kind.value) return;
+  if (isDirty.value) {
+    drafts[kind.value] = { ...form, textBox: { ...form.textBox } };
+  } else {
+    delete drafts[kind.value];
+  }
   kind.value = next;
   isSaved.value = false;
   errorMessage.value = null;
-  if (styles.value) fill(styles.value[next]);
+  const draft = drafts[next];
+  if (draft) {
+    // The form's watcher marks it changed, as it was when left.
+    Object.assign(form, { ...draft, textBox: { ...draft.textBox } });
+  } else if (styles.value) {
+    fill(styles.value[next]);
+  }
 }
 
 const look = computed(() =>

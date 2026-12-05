@@ -44,7 +44,8 @@ export class Session {
   private accessToken: AccessToken | null = null;
   private refreshInFlight: Promise<AccessToken> | null = null;
   /**
-   * Bumped by every sign-in and sign-out. A refresh that finishes in a later
+   * Bumped by every session adopted (a sign-in, a password change) and
+   * every sign-out. A refresh that finishes in a later
    * generation belongs to a session that no longer exists: its result is
    * discarded (and its new token ended), never stored.
    */
@@ -79,7 +80,9 @@ export class Session {
   }
 
   async signIn(identifier: string, password: string): Promise<StoredAccount> {
-    this.generation += 1;
+    // Read, not bumped: a sign-in that fails (a wrong password) leaves the
+    // current session, and any refresh of it in flight, as they were. One
+    // that succeeds starts a new generation when it is adopted.
     const generation = this.generation;
     const response = await this.api.request({
       method: 'POST',
@@ -123,10 +126,7 @@ export class Session {
       void this.endServerSession(response.refreshToken);
       throw new SignInRequiredError();
     }
-    // A new generation, as a sign-in starts one: a refresh still in flight
-    // spent the old token, and must not overwrite the session issued here.
-    this.generation += 1;
-    return this.adopt(response, this.generation);
+    return this.adopt(response, generation);
   }
 
   /** Makes a session the server just issued this laptop's session. */
@@ -139,6 +139,9 @@ export class Session {
       void this.endServerSession(response.refreshToken);
       throw new SignInRequiredError();
     }
+    // A new generation: a refresh still in flight was made for the session
+    // this one replaces, and must not overwrite it.
+    this.generation += 1;
     const account: StoredAccount = {
       origin: this.api.origin,
       userId: response.user.id,

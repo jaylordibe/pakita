@@ -16,41 +16,54 @@ const playlists = ref<PlaylistSummary[]>([]);
 const message = ref<string | null>(null);
 const isError = ref(false);
 
+const isAdding = ref(false);
+const entryKey = () => JSON.stringify(props.entry);
+
 async function add(event: Event): Promise<void> {
   const select = event.target as HTMLSelectElement;
   const playlistId = select.value;
   select.value = '';
   select.blur();
-  if (!playlistId || !props.entry) return;
+  const entry = props.entry;
+  if (!playlistId || !entry || isAdding.value) return;
+  // The note is about this entry: one chosen meanwhile never shows it.
+  const key = entryKey();
+  const report = (text: string, failed: boolean): void => {
+    if (entryKey() !== key) return;
+    message.value = text;
+    isError.value = failed;
+  };
   message.value = null;
   isError.value = false;
+  isAdding.value = true;
   try {
     const playlist = await window.pakita.playlists.get(playlistId);
-    if (!playlist) return;
+    if (!playlist) {
+      report('That playlist is no longer on this laptop.', true);
+      return;
+    }
     await window.pakita.playlists.update(playlistId, {
       name: playlist.name,
       serviceDate: playlist.serviceDate,
-      items: [...playlist.entries.map((entry) => entry.input), props.entry],
+      items: [...playlist.entries.map((item) => item.input), entry],
       expectedSyncVersion: playlist.syncVersion,
     });
-    message.value = `Added to ${playlist.name}.`;
+    report(`Added to ${playlist.name}.`, false);
     emit('added');
   } catch (error) {
-    message.value = messageOf(error);
-    isError.value = true;
+    report(messageOf(error), true);
+  } finally {
+    isAdding.value = false;
   }
 }
 
 // The note reports what happened to one entry: choosing another song,
 // arrangement or passage clears it. Compared by value, so a refreshed copy of
 // the same entry (a sync reloading the song) keeps it.
-watch(
-  () => JSON.stringify(props.entry),
-  () => {
-    message.value = null;
-    isError.value = false;
-  },
-);
+watch(entryKey, () => {
+  message.value = null;
+  isError.value = false;
+});
 
 onMounted(async () => {
   playlists.value = await window.pakita.playlists.list();
@@ -64,7 +77,7 @@ onMounted(async () => {
       <select
         aria-label="Add to playlist"
         data-testid="add-to-playlist"
-        :disabled="!props.entry || playlists.length === 0"
+        :disabled="!props.entry || playlists.length === 0 || isAdding"
         @change="add"
       >
         <option value="">Add to playlist…</option>

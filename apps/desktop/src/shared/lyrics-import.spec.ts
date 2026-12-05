@@ -299,6 +299,18 @@ describe('importLyrics', () => {
     expect(result.sections[0]!.lyrics).toBe('Real lyric\n© 2020 Someone');
   });
 
+  it('still reads the title when credit lines are kept as lyrics', () => {
+    const result = importLyrics(
+      'Amazing Grace\n\n[Verse 1]\nAmazing grace\n\n© 2020 Someone',
+      { ...four, keepsMetadata: true },
+    );
+    expect(result.title).toBe('Amazing Grace');
+    expect(
+      result.sections.map((section) => section.lyrics).join('\n'),
+    ).not.toContain('Amazing Grace\n');
+    expect(result.sections.at(-1)!.lyrics).toContain('© 2020 Someone');
+  });
+
   it("sets aside a lyrics site's suggested songs, up to the next blank line", () => {
     const text = [
       '[Chorus]',

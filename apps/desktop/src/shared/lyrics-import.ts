@@ -446,9 +446,13 @@ export function importLyrics(
 ): LyricsImport {
   const notices: ImportNotice[] = [];
   const normalized = normalizeLyrics(text);
-  const { title, lines } = options.keepsMetadata
-    ? { title: null, lines: normalized }
-    : takeTitle(takeMetadata(takeSuggestions(normalized, notices), notices));
+  // Keeping the listed lines as lyrics keeps the credits and suggestions;
+  // the first line is still read as the title.
+  const { title, lines } = takeTitle(
+    options.keepsMetadata
+      ? normalized
+      : takeMetadata(takeSuggestions(normalized, notices), notices),
+  );
 
   const drafts: Draft[] = [];
   const sequence: string[] = [];

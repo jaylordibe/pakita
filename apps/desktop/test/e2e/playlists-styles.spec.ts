@@ -186,6 +186,17 @@ test('runs the service from the Show workspace: a click fires only what is live'
   await expect(slide).toHaveText(/Be thou/);
   await slide.click();
   await expect(operator.getByTestId('live-title')).toHaveText('Not presenting');
+  // A synchronisation refreshes the library song chosen earlier, and never
+  // moves the grid off the entry the operator chose.
+  await operator.getByTestId('sync-now').click();
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
+  // The refresh reads the song after the status arrives: let it land.
+  await operator.waitForTimeout(500);
+  await expect(operator.getByTestId('show-entry-1')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(slide).toHaveText(/Be thou/);
 
   // A double-click presents the playlist from that very slide.
   await slide.dblclick();

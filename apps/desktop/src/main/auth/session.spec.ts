@@ -53,6 +53,8 @@ function fakeServer() {
     /** When set, a refresh waits for it before answering. */
     refreshGate: null as Promise<void> | null,
     loggedOutTokens: [] as string[],
+    /** When set, every sign-in is refused (a wrong password). */
+    isLoginRefused: false,
   };
   const fetchFunction = async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname;
@@ -61,6 +63,9 @@ function fakeServer() {
       refreshToken?: string;
     } & Record<string, unknown>;
     if (path === '/api/auth/login') {
+      if (state.isLoginRefused) {
+        return json(401, { errorCode: 'INVALID_CREDENTIALS' });
+      }
       state.presentedDeviceTokens.push(body.deviceTokens);
       state.signIns += 1;
       return json(200, {
@@ -263,6 +268,18 @@ describe('Session', () => {
       expect(existsSync(join(directory, 'credentials.bin'))).toBe(false);
       expect(store.loadAccount()).toBeNull();
       expect(session.isSignedIn).toBe(false);
+    });
+
+    it('keeps the session when a sign-in fails meanwhile', async () => {
+      const { request, release } = await pendingRefresh();
+      server.state.isLoginRefused = true;
+
+      await expect(session.signIn('operator', 'wrong')).rejects.toThrow();
+      release();
+
+      await expect(request).resolves.toEqual({ token: 'access-2' });
+      expect(session.isSignedIn).toBe(true);
+      await expect(store.loadRefreshToken()).resolves.toBe('refresh-2');
     });
 
     it('cannot replace the tokens of someone who signed in meanwhile', async () => {

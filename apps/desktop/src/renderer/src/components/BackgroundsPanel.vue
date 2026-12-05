@@ -99,7 +99,12 @@ async function load(): Promise<void> {
   ]);
 }
 
+// Which background the form holds; bumped whenever another one is opened, so
+// a save or delete that finishes afterwards never retargets the form.
+let opened = 0;
+
 function startNew(): void {
+  opened += 1;
   Object.assign(form, blank());
   backgroundId.value = null;
   isEditing.value = true;
@@ -107,6 +112,7 @@ function startNew(): void {
 }
 
 function open(item: BackgroundItem): void {
+  opened += 1;
   errorMessage.value = null;
   Object.assign(form, {
     name: item.name,
@@ -131,6 +137,7 @@ async function save(): Promise<void> {
     return;
   }
   isSaving.value = true;
+  const saving = opened;
   try {
     const input: BackgroundInput = {
       name: form.name.trim(),
@@ -142,11 +149,13 @@ async function save(): Promise<void> {
     const saved = backgroundId.value
       ? await window.pakita.backgrounds.update(backgroundId.value, input)
       : await window.pakita.backgrounds.create(input);
-    backgroundId.value = saved.id;
-    isSaved.value = true;
+    if (saving === opened) {
+      backgroundId.value = saved.id;
+      isSaved.value = true;
+    }
     await load();
   } catch (error) {
-    errorMessage.value = messageOf(error);
+    if (saving === opened) errorMessage.value = messageOf(error);
   } finally {
     isSaving.value = false;
   }
@@ -155,13 +164,16 @@ async function save(): Promise<void> {
 async function remove(): Promise<void> {
   if (!backgroundId.value) return;
   errorMessage.value = null;
+  const removing = opened;
   try {
     await window.pakita.backgrounds.delete(backgroundId.value);
-    isEditing.value = false;
-    backgroundId.value = null;
+    if (removing === opened) {
+      isEditing.value = false;
+      backgroundId.value = null;
+    }
     await load();
   } catch (error) {
-    errorMessage.value = messageOf(error);
+    if (removing === opened) errorMessage.value = messageOf(error);
   }
 }
 

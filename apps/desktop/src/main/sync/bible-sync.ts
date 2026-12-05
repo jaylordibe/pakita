@@ -18,6 +18,12 @@ export interface BibleSyncDependencies {
    * app's lifetime so a bad copy is not downloaded again every few minutes.
    */
   readonly rejectedContent: Set<string>;
+  /**
+   * Whether a presentation is live. Checking and storing a whole translation
+   * takes the main process a moment, so none is downloaded or written while
+   * one is; the next run catches up.
+   */
+  isLive(): boolean;
 }
 
 /** The server sent a translation that is not the one it published. */
@@ -60,6 +66,7 @@ export async function syncBibleTranslations(
 
   let firstFailure: unknown = null;
   for (const translation of published) {
+    if (dependencies.isLive()) return;
     if (local.get(translation.id)?.contentHash === translation.contentHash) {
       continue;
     }
@@ -70,6 +77,8 @@ export async function syncBibleTranslations(
     }
     try {
       const content = await dependencies.downloadContent(translation.id);
+      // Went live during the download: leave it for the next run.
+      if (dependencies.isLive()) return;
       const isIntact =
         content.translation.id === translation.id &&
         content.translation.contentHash === translation.contentHash &&

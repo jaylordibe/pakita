@@ -40,6 +40,8 @@ const activeIndex = ref(-1);
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 /** Numbers each search, so an answer overtaken by a newer one is ignored. */
 let latestSearch = 0;
+/** What the suggestions shown were found for. */
+let resultsTerm: string | null = null;
 
 const matches = computed(() =>
   results.value.filter((account) => !props.isExcluded?.(account)),
@@ -64,6 +66,7 @@ async function runSearch(): Promise<void> {
     const found = await props.search(term);
     if (searchNumber !== latestSearch) return;
     results.value = found;
+    resultsTerm = term;
     searchError.value = null;
     activeIndex.value = matches.value.length > 0 ? 0 : -1;
     // Typing a whole address chooses its account, as picking it would.
@@ -111,6 +114,13 @@ function move(step: number): void {
 }
 
 function onEnter(event: KeyboardEvent): void {
+  // The suggestions are for something typed earlier (a newer search is
+  // waiting or running): choosing one would pick the wrong account, and
+  // submitting would skip choosing. Wait for the answer.
+  if (isOpen.value && resultsTerm !== query.value.trim()) {
+    event.preventDefault();
+    return;
+  }
   const account = isOpen.value ? matches.value[activeIndex.value] : undefined;
   if (!account) return;
   // Choosing a suggestion must not also submit the form.

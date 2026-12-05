@@ -147,4 +147,38 @@ describe('MediaFolder', () => {
     );
     expect(readdirSync(join(directory, '.partial'))).toEqual([`${kept}.mp4`]);
   });
+
+  it('downloads a file once when two callers ask for it at the same time', async () => {
+    const server = storage(BYTES);
+    await Promise.all([
+      folder.download(VIDEO, url, server.fetchFunction),
+      folder.download(VIDEO, url, server.fetchFunction),
+    ]);
+    expect(server.ranges).toHaveLength(1);
+    expect(await folder.has(VIDEO)).toBe(true);
+  });
+
+  it('leaves a file being written, and an upload not synchronised yet, to their writers', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const slow = async (input: string, init?: RequestInit) => {
+      await held;
+      return storage(BYTES).fetchFunction(input, init);
+    };
+    const downloading = folder.download(VIDEO, url, slow);
+    const uploaded = 'c'.repeat(64);
+    folder.keepUploaded(uploaded);
+    writeFileSync(join(directory, `${uploaded}.mp4`), 'x');
+
+    await folder.removeAllExcept(new Set());
+    release();
+    await downloading;
+
+    expect(await folder.has(VIDEO)).toBe(true);
+    expect(readdirSync(directory)).toContain(`${uploaded}.mp4`);
+    // Once a synchronisation names the upload, it is an ordinary file.
+    await folder.removeAllExcept(new Set([uploaded]));
+    await folder.removeAllExcept(new Set());
+    expect(readdirSync(directory)).not.toContain(`${uploaded}.mp4`);
+  });
 });
