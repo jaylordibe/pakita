@@ -49,7 +49,9 @@ import { resolve } from 'node:path';
 //    `slideThemeIds` on song sections are gone; a background is chosen
 //    live only (no `backgroundId` in a style). Not backward compatible:
 //    raise MINIMUM_DESKTOP_VERSION to the release that carries this.
-export const API_LEVEL = 16;
+// 17: `expectedSyncVersion` on a song update (refused with 409 when the
+//    song changed since). Backward compatible.
+export const API_LEVEL = 17;
 // 0.4.1: API level 16 removed themes; an older desktop cannot read the feed.
 export const MINIMUM_DESKTOP_VERSION = '0.4.1';
 
