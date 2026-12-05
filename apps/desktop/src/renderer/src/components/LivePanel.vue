@@ -11,10 +11,12 @@ import ThemePreview from './ThemePreview.vue';
 const props = defineProps<{
   state: LiveState;
   /**
-   * Show is open: its grid shows the slides, so this column holds the
-   * backgrounds instead of the slide list.
+   * Where the background tiles go. `instead-of-slides`: Show is open, its
+   * grid shows the slides, so this column holds the backgrounds instead of
+   * the slide list. `under-slides`: Bible is open, so the slide list stays
+   * and the backgrounds sit under it. `none`: elsewhere.
    */
-  showsBackgrounds: boolean;
+  backgrounds: 'instead-of-slides' | 'under-slides' | 'none';
 }>();
 const live = window.pakita.live;
 
@@ -108,8 +110,7 @@ const currentSlide = computed(() =>
 const strip = ref<HTMLOListElement | null>(null);
 // Also when the list appears (another mode opened), at the slide on screen.
 watch(
-  () =>
-    [props.state.index, props.state.isLive, props.showsBackgrounds] as const,
+  () => [props.state.index, props.state.isLive, props.backgrounds] as const,
   async () => {
     await nextTick();
     strip.value
@@ -251,7 +252,7 @@ onUnmounted(() => {
     <p v-if="!state.isLive" class="idle-hint">
       Double-click a slide, or press Go live, to put it on the screen.
     </p>
-    <MediaBin v-if="showsBackgrounds" :live="state" />
+    <MediaBin v-if="backgrounds === 'instead-of-slides'" :live="state" />
     <template v-else-if="state.isLive">
       <div class="deck-head">
         <span>Slides</span>
@@ -287,6 +288,11 @@ onUnmounted(() => {
         </li>
       </ol>
     </template>
+    <MediaBin
+      v-if="backgrounds === 'under-slides'"
+      class="under-slides"
+      :live="state"
+    />
   </aside>
 </template>
 
@@ -484,6 +490,12 @@ button.on-air .kbd {
 
 /* The running order of what is live: every slide, the current one ringed
    in red, the start of each song or passage of a playlist marked. */
+/* Under the slide list (Bible): the slides keep most of the column. */
+.under-slides {
+  flex: 0 1 auto;
+  max-height: 45%;
+}
+
 .deck {
   flex: 1;
   min-height: 0;

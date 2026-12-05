@@ -153,6 +153,11 @@ test("arrives on a church's laptop with the next synchronisation", async () => {
       textBox: { left: 5, top: 5, width: 90, height: 90, verticalAlign: 'top' },
     },
   );
+  await api.request('POST', `/api/workspaces/${api.workspace.id}/backgrounds`, {
+    name: 'Navy',
+    kind: 'solid',
+    color: '#102030',
+  });
   await operator.getByTestId('account-menu').click();
   await operator.getByTestId('sign-out').click();
   await signIn(api.owner.identifier, api.owner.password);
@@ -198,6 +203,18 @@ test('finds a passage and presents the chosen verses together on one slide', asy
     'color',
     'rgb(255, 238, 204)',
   );
+  // The backgrounds sit under the slide list here too, a click away.
+  await expect(operator.getByTestId('live-slide-0')).toBeVisible();
+  await operator.getByTestId('live-background-Navy').click();
+  await expect(projector.locator('#stage')).toHaveCSS(
+    'background-color',
+    'rgb(16, 32, 48)',
+  );
+  await expect(operator.getByTestId('live-background-Navy')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await operator.getByTestId('live-background-clear').click();
   await operator.getByTestId('live-stop').click();
 });
 

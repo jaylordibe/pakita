@@ -85,8 +85,14 @@ const isLivePanelShown = computed(
 );
 
 // The mode open in the church library: in Show, the grid shows the slides
-// and the live column holds the backgrounds instead.
+// and the live column holds the backgrounds instead; in Bible, they sit
+// under its slide list, so the background is one click away there too.
 const mainMode = ref<string>('show');
+const liveBackgrounds = computed(() => {
+  if (screen.value !== 'main') return 'none';
+  if (mainMode.value === 'show') return 'instead-of-slides';
+  return mainMode.value === 'bible' ? 'under-slides' : 'none';
+});
 
 function showChurchList(): void {
   isChurchListRequested.value = true;
@@ -216,7 +222,7 @@ onUnmounted(() => {
       <LivePanel
         v-if="isLivePanelShown"
         :state="liveState"
-        :shows-backgrounds="screen === 'main' && mainMode === 'show'"
+        :backgrounds="liveBackgrounds"
       />
     </div>
   </div>
