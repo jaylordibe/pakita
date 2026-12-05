@@ -180,6 +180,7 @@ export const apiConstraints = {
     artist: { maxLength: 200 },
     sections: { minItems: 1 },
     arrangements: { minItems: 1 },
+    expectedSyncVersion: { minimum: 1 },
   },
   UpdateUserDto: {
     username: { minLength: 3, maxLength: 30, pattern: '^[a-zA-Z0-9._-]+$' },

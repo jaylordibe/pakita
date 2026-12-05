@@ -9459,6 +9459,11 @@
             "items": {
               "$ref": "#/components/schemas/SongArrangementInputDto"
             }
+          },
+          "expectedSyncVersion": {
+            "type": "number",
+            "description": "The `syncVersion` this edit was made from. When the song has changed\nsince, the edit is refused (409) instead of overwriting that change.",
+            "minimum": 1
           }
         }
       },

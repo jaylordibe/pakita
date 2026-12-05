@@ -389,6 +389,38 @@ describe('Songs (e2e)', () => {
       ]);
     });
 
+    it('refuses an edit made from an older version, and keeps the newer one', async () => {
+      const song = await createSong();
+      const edit = (body: object) =>
+        request(app.getHttpServer())
+          .patch(`${songsUrl()}/${song.id}`)
+          .set('Authorization', `Bearer ${owner.token}`)
+          .send(body);
+      // Another laptop saves first.
+      const newer = (
+        await edit({
+          title: 'Newer',
+          expectedSyncVersion: song.syncVersion,
+        }).expect(200)
+      ).body as SongBody;
+      // This one edited the version it opened, now out of date.
+      const refused = await edit({
+        title: 'Older',
+        expectedSyncVersion: song.syncVersion,
+      }).expect(409);
+      expect((refused.body as ErrorBody).errorCode).toBe('RESOURCE_CONFLICT');
+      const stored = (
+        await request(app.getHttpServer())
+          .get(`${songsUrl()}/${song.id}`)
+          .set('Authorization', `Bearer ${owner.token}`)
+          .expect(200)
+      ).body as SongBody;
+      expect(stored.title).toBe('Newer');
+      expect(stored.syncVersion).toBe(newer.syncVersion);
+      // Saved without a version, as "save mine anyway" does, it wins.
+      await edit({ title: 'Older' }).expect(200);
+    });
+
     it('refuses an arrangement name already used, ignoring case and spaces', async () => {
       const song = await createSong();
       const response = await request(app.getHttpServer())

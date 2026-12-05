@@ -4,9 +4,11 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsInt,
   IsOptional,
   IsString,
   MaxLength,
+  Min,
   MinLength,
   ValidateIf,
   ValidateNested,
@@ -62,4 +64,13 @@ export class UpdateSongDto {
   @ValidateNested({ each: true })
   @Type(() => SongArrangementInputDto)
   arrangements?: SongArrangementInputDto[];
+
+  /**
+   * The `syncVersion` this edit was made from. When the song has changed
+   * since, the edit is refused (409) instead of overwriting that change.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedSyncVersion?: number;
 }

@@ -2338,6 +2338,11 @@ export interface components {
       isArchived?: boolean;
       sections?: components['schemas']['SongSectionInputDto'][];
       arrangements?: components['schemas']['SongArrangementInputDto'][];
+      /**
+       * @description The `syncVersion` this edit was made from. When the song has changed
+       *     since, the edit is refused (409) instead of overwriting that change.
+       */
+      expectedSyncVersion?: number;
     };
     CopySongDto: {
       /**

@@ -139,7 +139,13 @@ export class SongsService {
     ability: AppAbility,
     actorId: string,
   ): Promise<SongWithContent> {
-    rejectNullFields(dto, ['title', 'isArchived', 'sections', 'arrangements']);
+    rejectNullFields(dto, [
+      'title',
+      'isArchived',
+      'sections',
+      'arrangements',
+      'expectedSyncVersion',
+    ]);
     const existing = await this.findById(workspaceId, songId, ability);
     this.assertMayAct(ability, 'update', existing);
     if (dto.arrangements && !dto.sections) {
@@ -162,7 +168,15 @@ export class SongsService {
         transaction,
         workspaceId,
       );
-      await this.assertStillLive(transaction, songId);
+      const current = await this.assertStillLive(transaction, songId);
+      if (
+        dto.expectedSyncVersion !== undefined &&
+        dto.expectedSyncVersion !== current.syncVersion
+      ) {
+        throw Errors.resourceConflict(
+          'This song was changed elsewhere; refresh it and try again',
+        );
+      }
       await transaction.song.update({
         where: { id: songId },
         data: {
@@ -299,12 +313,13 @@ export class SongsService {
   private async assertStillLive(
     transaction: Prisma.TransactionClient,
     songId: string,
-  ): Promise<void> {
+  ): Promise<{ syncVersion: number }> {
     const live = await transaction.song.findFirst({
       where: { id: songId, deletedAt: null },
-      select: { id: true },
+      select: { syncVersion: true },
     });
     if (!live) throw Errors.resourceNotFound('Song');
+    return live;
   }
 
   // The caller can already read the song (findById passed), so refusing the
