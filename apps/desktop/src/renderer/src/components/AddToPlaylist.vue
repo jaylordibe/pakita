@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 
 import type {
   PlaylistItemInput,
@@ -40,6 +40,17 @@ async function add(event: Event): Promise<void> {
     isError.value = true;
   }
 }
+
+// The note reports what happened to one entry: choosing another song,
+// arrangement or passage clears it. Compared by value, so a refreshed copy of
+// the same entry (a sync reloading the song) keeps it.
+watch(
+  () => JSON.stringify(props.entry),
+  () => {
+    message.value = null;
+    isError.value = false;
+  },
+);
 
 onMounted(async () => {
   playlists.value = await window.pakita.playlists.list();

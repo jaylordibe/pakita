@@ -126,6 +126,9 @@ test('plans a playlist from the library and shows what is ready', async () => {
   await operator.getByTestId('tab-show').click();
   for (const title of ['Amazing Grace', 'Be Thou My Vision']) {
     await operator.getByTestId(`library-song-${title}`).click();
+    // The note belongs to the song it was added for: another song starts
+    // without it.
+    await expect(operator.getByRole('status')).toHaveCount(0);
     await operator.getByTestId('add-to-playlist').selectOption({
       label: 'Sunday service',
     });
