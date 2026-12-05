@@ -49,9 +49,8 @@ export async function putFile(
   request.setTimeout(IDLE_TIMEOUT_MILLISECONDS, () =>
     request.destroy(new Error('The upload stalled.')),
   );
-  // Storage may answer (a refusal, say a bad signature) before it has read
-  // the body, then close the connection: the answer is what the operator
-  // must see, not the broken pipe that follows it.
+  // Storage's answer, once it has one, is what the operator must see, not a
+  // broken pipe or early close the stream reports around it.
   let answeredStatus: number | null = null;
   const response = new Promise<number>((resolve, reject) => {
     request.on('response', (incoming) => {
@@ -85,8 +84,12 @@ export async function putFile(
   } catch (error) {
     request.destroy();
     if (error instanceof StorageRefusedError) throw error;
+    // Storage's answer is the result, even when the stream reported a close
+    // first: it answers a signed upload only once it has the whole body, and
+    // that answer can arrive before this side has seen its last write finish.
     const status = answeredStatus as number | null;
-    if (status !== null && !isSuccess(status)) {
+    if (status !== null) {
+      if (isSuccess(status)) return;
       throw new StorageRefusedError(status);
     }
     throw new Error('The video could not be uploaded. Check the connection.', {
