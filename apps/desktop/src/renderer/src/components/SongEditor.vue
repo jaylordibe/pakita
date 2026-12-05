@@ -1108,13 +1108,12 @@ async function save(): Promise<void> {
   flex: 1 1 14rem;
   min-width: 0;
   display: grid;
-  gap: 0.1rem;
+  gap: 0.4rem;
 }
 
 .song-title,
 .song-artist {
   width: 100%;
-  margin-left: -0.5rem;
 }
 
 .group {

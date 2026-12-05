@@ -550,7 +550,6 @@ const shownPlaylists = computed(() =>
 /* The playlist's name reads as the page title and edits in place. */
 .name {
   flex: 1 1 16rem;
-  margin-left: -0.5rem;
 }
 
 .toolbar {

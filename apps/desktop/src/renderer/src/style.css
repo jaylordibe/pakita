@@ -562,16 +562,11 @@ progress::-webkit-progress-value {
 
 /* ---------- Text edited where it is shown ---------- */
 
-/* An input that reads as the title, subtitle or label it edits (a song's or
-   a playlist's name, a section's name), outlined only on hover and focus. */
+/* An input set in the type of the title, subtitle or label it edits (a
+   song's or a playlist's name, a section's name), and still a field: the
+   Well and its hairline at rest, so it reads as something to type in. */
 .editable {
-  padding: 0 0.5rem;
-  border-color: transparent;
-  background: transparent;
-}
-
-.editable:hover:not(:focus) {
-  border-color: var(--border);
+  padding: 0 0.6rem;
 }
 
 .editable::placeholder {
