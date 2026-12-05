@@ -169,6 +169,7 @@ const songInputSchema = z
       .min(1)
       .max(20)
       .optional(),
+    expectedSyncVersion: z.number().int().positive().optional(),
   })
   .strict();
 

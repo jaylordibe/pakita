@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  blankSlide,
+  type EditorSlide,
   type EditorVersion,
   isCopyOf,
+  lyricsTextOf,
+  slidesFromLyricsText,
   slidesInOrder,
   songContentOf,
 } from './song-slides';
@@ -108,5 +112,82 @@ describe('songContentOf', () => {
     slides[3]!.text = 'Sing again';
     const content = songContentOf([{ name: 'Default', slides }], 0);
     expect(content.duplicateKeys).toEqual(['C']);
+  });
+});
+
+describe('editing all the lyrics as text', () => {
+  const slide = (
+    label: string,
+    kind: EditorSlide['kind'],
+    text: string,
+  ): EditorSlide => ({ ...blankSlide(label, kind), text });
+
+  it('writes each part under its name, a blank line between slides', () => {
+    expect(
+      lyricsTextOf([
+        slide('Verse 1', 'verse', 'One\nTwo'),
+        slide('Verse 1', 'verse', 'Three'),
+        slide('Chorus', 'chorus', 'Sing'),
+      ]),
+    ).toBe('[Verse 1]\nOne\nTwo\n\nThree\n\n[Chorus]\nSing');
+  });
+
+  it('reads the text back into the same slides', () => {
+    const before = [
+      slide('Verse 1', 'verse', 'One\nTwo'),
+      slide('Verse 1', 'verse', 'Three'),
+      slide('Opening', 'custom', 'Hello'),
+      slide('Chorus', 'chorus', 'Sing'),
+    ];
+    const after = slidesFromLyricsText(lyricsTextOf(before), before);
+    expect(after.map(({ label, kind, text }) => [label, kind, text])).toEqual(
+      before.map(({ label, kind, text }) => [label, kind, text]),
+    );
+  });
+
+  it('starts a slide at each blank line, as typed', () => {
+    const before = [slide('Verse', 'verse', 'One\nTwo\nThree')];
+    const after = slidesFromLyricsText(
+      '[Verse]\nOne\n\nTwo\nThree\n\n\n[Chorus 2]\nSing',
+      before,
+    );
+    expect(after.map(({ label, kind, text }) => [label, kind, text])).toEqual([
+      ['Verse', 'verse', 'One'],
+      ['Verse', 'verse', 'Two\nThree'],
+      ['Chorus 2', 'chorus', 'Sing'],
+    ]);
+  });
+
+  it('keeps each slide’s key and look at its place, words changed or not', () => {
+    const before = [
+      { ...slide('Verse', 'verse', 'One'), shortcutKey: '1' },
+      slide('Chorus', 'chorus', 'Sing'),
+      {
+        ...slide('Chorus', 'chorus', 'Sing'),
+        style: { textColor: '#ff0000' },
+      },
+    ];
+    // A typo fixed in the verse; the chorus sung twice, as before.
+    const after = slidesFromLyricsText(
+      '[Verse]\nOne!\n\n[Chorus]\nSing\n\n[Chorus]\nSing',
+      before,
+    );
+    expect(after.map((entry) => entry.shortcutKey)).toEqual(['1', null, null]);
+    expect(after.map((entry) => entry.style)).toEqual([
+      null,
+      null,
+      { textColor: '#ff0000' },
+    ]);
+  });
+
+  it('puts lyrics before any part name in the first part', () => {
+    const after = slidesFromLyricsText('One\n\nTwo', [
+      slide('Intro', 'intro', 'x'),
+    ]);
+    expect(after.map(({ label, kind }) => [label, kind])).toEqual([
+      ['Intro', 'intro'],
+      ['Intro', 'intro'],
+    ]);
+    expect(slidesFromLyricsText('[Verse]\n\n', [])).toEqual([]);
   });
 });

@@ -329,7 +329,20 @@ export interface SongInput {
     readonly isDefault: boolean;
     readonly sectionKeys: readonly string[];
   }>;
+  /**
+   * When updating: the `syncVersion` the edit was made from; a song changed
+   * since is refused instead of overwritten. Left out, the edit wins.
+   */
+  readonly expectedSyncVersion?: number;
 }
+
+/**
+ * An edit's outcome: the saved song, or word that the song was changed
+ * elsewhere since the edit began (the newer copy is on this laptop by then).
+ */
+export type SongUpdateResult =
+  | { readonly song: Song }
+  | { readonly isChangedElsewhere: true };
 
 export interface BibleTranslation {
   readonly id: string;
@@ -715,7 +728,7 @@ export interface PakitaApi {
   };
   readonly songs: {
     create(input: SongInput): Promise<Song>;
-    update(songId: string, input: SongInput): Promise<Song>;
+    update(songId: string, input: SongInput): Promise<SongUpdateResult>;
     /** Copies the song to another workspace the person belongs to. */
     copy(songId: string, targetWorkspaceId: string): Promise<void>;
   };

@@ -60,6 +60,7 @@ import {
   type ServerConnection,
   type Song,
   type SongInput,
+  type SongUpdateResult,
   type SongSummary,
   type SyncStatus,
   type WorkspaceSummary,
@@ -833,8 +834,30 @@ export class AppController {
     });
   }
 
-  async updateSong(songId: string, input: SongInput): Promise<Song> {
-    return this.writeOnline('PATCH', `songs/${songId}`, songSchema, input);
+  async updateSong(
+    songId: string,
+    input: SongInput,
+  ): Promise<SongUpdateResult> {
+    try {
+      return {
+        song: await this.writeOnline(
+          'PATCH',
+          `songs/${songId}`,
+          songSchema,
+          input,
+        ),
+      };
+    } catch (error) {
+      if (
+        !(error instanceof ApiError) ||
+        error.errorCode !== 'RESOURCE_CONFLICT'
+      ) {
+        throw error;
+      }
+      // Bring the newer copy down, for the operator to compare or keep.
+      await this.syncNow();
+      return { isChangedElsewhere: true };
+    }
   }
 
   // ── Bible (offline) and importing (online) ────────────────────────────

@@ -5,6 +5,8 @@ import {
   test,
 } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -61,6 +63,30 @@ test.afterAll(async () => {
   rmSync(userDataDirectory, { recursive: true, force: true });
 });
 
+test('says so when the server answers from another address', async () => {
+  // Every request is sent elsewhere: the app never follows it.
+  const redirecting = createServer((_request, response) => {
+    response.writeHead(302, { Location: 'https://elsewhere.invalid/' });
+    response.end();
+  });
+  await new Promise<void>((resolve) =>
+    redirecting.listen(0, '127.0.0.1', resolve),
+  );
+  try {
+    const { port } = redirecting.address() as AddressInfo;
+    await operator
+      .getByTestId('server-address')
+      .fill(`http://127.0.0.1:${port}`);
+    await operator.getByRole('button', { name: 'Connect' }).click();
+    await expect(operator.getByRole('alert')).toContainText(
+      'The church server answered from another address.',
+    );
+  } finally {
+    redirecting.closeAllConnections();
+    await new Promise((resolve) => redirecting.close(resolve));
+  }
+});
+
 test('signs in', async () => {
   await operator.getByTestId('server-address').fill(api.origin);
   await operator.getByRole('button', { name: 'Connect' }).click();
@@ -73,10 +99,8 @@ test('signs in', async () => {
 test('makes a song from the clipboard in one click', async () => {
   await putOnClipboard(LYRICS);
   await operator.getByTestId('paste-song').click();
-  // Straight into the editor, the song already read.
-  await expect(operator.getByTestId('song-import-note')).toContainText(
-    'Read from the pasted lyrics: 3 sections · 5 slides live',
-  );
+  // Straight into the editor, the song already read, the paste a click away.
+  await expect(operator.getByTestId('song-import-review')).toBeVisible();
   // Every slide, in the order it is sung.
   for (const position of [0, 1, 2, 3, 4]) {
     await expect(
@@ -184,9 +208,8 @@ test('remembers the slide size on this laptop for the next paste', async () => {
   await operator.getByRole('button', { name: 'Cancel' }).click();
 
   await operator.getByTestId('paste-song').click();
-  await expect(operator.getByTestId('song-import-note')).toContainText(
-    '3 sections · 6 slides live',
-  );
+  await expect(operator.getByTestId('editor-slide-5')).toBeVisible();
+  await expect(operator.getByTestId('editor-slide-6')).toHaveCount(0);
   await operator.getByTestId('song-import-review').click();
   await operator.getByTestId('lines-per-slide-4').check();
   await operator.getByRole('button', { name: 'Cancel' }).click();
@@ -207,17 +230,17 @@ test('starts a blank song in one click', async () => {
     'No words yet',
   );
   await expect(operator.getByTestId('song-title')).toHaveValue('');
-  await expect(operator.getByTestId('song-import-note')).toHaveCount(0);
+  await expect(operator.getByTestId('song-import-review')).toHaveCount(0);
   await operator.getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('opens a fresh editor for every new song, and says why a paste failed', async () => {
   await putOnClipboard(LYRICS);
   await operator.getByTestId('paste-song').click();
-  await expect(operator.getByTestId('song-import-note')).toBeVisible();
+  await expect(operator.getByTestId('song-import-review')).toBeVisible();
   // Unchanged since it was read: New song opens a blank editor of its own.
   await operator.getByTestId('new-song').click();
-  await expect(operator.getByTestId('song-import-note')).toHaveCount(0);
+  await expect(operator.getByTestId('song-import-review')).toHaveCount(0);
   await expect(operator.getByTestId('editor-slide-0')).toContainText(
     'No words yet',
   );
@@ -258,9 +281,8 @@ test('keeps the stanza breaks a web page shows but its text copy loses', async (
 
   // Paste song reads the breaks back from the HTML copy.
   await operator.getByTestId('paste-song').click();
-  await expect(operator.getByTestId('song-import-note')).toContainText(
-    '3 sections · 4 slides live',
-  );
+  await expect(operator.getByTestId('editor-slide-3')).toBeVisible();
+  await expect(operator.getByTestId('editor-slide-4')).toHaveCount(0);
   await operator.getByTestId('song-import-review').click();
   const text = operator.getByTestId('lyrics-paste-text');
   await expect(text).toHaveValue(expected);
@@ -275,4 +297,47 @@ test('keeps the stanza breaks a web page shows but its text copy loses', async (
   await text.fill('');
   await operator.getByTestId('lyrics-paste-clipboard').click();
   await expect(text).toHaveValue(expected);
+});
+
+test('edits a saved song’s lyrics as text, a blank line starting each slide', async () => {
+  await api.request('POST', `/api/workspaces/${api.workspace.id}/songs`, {
+    title: 'Whole Song',
+    sections: [
+      { key: 'v', kind: 'verse', label: 'Verse 1', lyrics: 'One\nTwo' },
+      { key: 'c', kind: 'chorus', label: 'Chorus', lyrics: 'Sing' },
+    ],
+  });
+  await operator.getByTestId('sync-now').click();
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
+  await operator.getByTestId('library-song-Whole Song').click();
+  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+
+  await operator.getByTestId('song-edit-all-lyrics').click();
+  const text = operator.getByTestId('song-all-lyrics');
+  await expect(text).toHaveValue('[Verse 1]\nOne\nTwo\n\n[Chorus]\nSing');
+  // Nothing is saved while the text is unapplied.
+  await expect(operator.getByTestId('song-save')).toBeDisabled();
+  await text.fill('[Verse 1]\nOne\n\nTwo\n\n[Chorus]\nSing');
+  await expect(operator.getByTestId('song-all-lyrics-summary')).toHaveText(
+    '2 parts · 3 slides',
+  );
+  await operator.getByTestId('song-all-lyrics-apply').click();
+  await expect(operator.getByTestId('editor-slide-2')).toContainText('Sing');
+  await operator.getByTestId('song-save').click();
+  await expect(operator.getByTestId('song-slide-0')).toBeVisible();
+
+  const songs = await api.request<{
+    data: Array<{
+      title: string;
+      sections: Array<{ label: string; lyrics: string }>;
+    }>;
+  }>('GET', `/api/workspaces/${api.workspace.id}/songs`);
+  expect(
+    songs.data
+      .find((song) => song.title === 'Whole Song')!
+      .sections.map(({ label, lyrics }) => ({ label, lyrics })),
+  ).toEqual([
+    { label: 'Verse 1', lyrics: 'One\n\nTwo' },
+    { label: 'Chorus', lyrics: 'Sing' },
+  ]);
 });

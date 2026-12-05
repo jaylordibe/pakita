@@ -72,6 +72,18 @@ describe('ApiClient', () => {
     await expect(failure).rejects.toThrow('answered from another address');
   });
 
+  it('says the server redirected when Electron refuses to follow it', async () => {
+    const client = new ApiClient(
+      'https://pakita.example.org',
+      vi.fn(async () => {
+        throw new Error('Redirect was cancelled');
+      }),
+    );
+    await expect(
+      client.request({ method: 'GET', path: '/api/thing', schema: pingSchema }),
+    ).rejects.toThrow('answered from another address');
+  });
+
   it('refuses a body larger than the request allows, declared or not', async () => {
     const big = JSON.stringify({ isOk: true, padding: 'x'.repeat(200) });
     const request = {

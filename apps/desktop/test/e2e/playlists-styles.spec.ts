@@ -892,6 +892,52 @@ test('keeps a key on its own slide when its words come back', async () => {
   ).toEqual(['V', 'W']);
 });
 
+test('says when a song was saved elsewhere meanwhile, and lets the operator choose', async () => {
+  const songs = await api.request<{
+    data: Array<{ id: string; title: string }>;
+  }>('GET', `/api/workspaces/${api.workspace.id}/songs`);
+  const songId = songs.data.find((entry) => entry.title === 'Recurring')!.id;
+  const saveElsewhere = (newTitle: string) =>
+    api.request(
+      'PATCH',
+      `/api/workspaces/${api.workspace.id}/songs/${songId}`,
+      {
+        title: newTitle,
+      },
+    );
+  const title = operator.getByTestId('song-title');
+
+  // Theirs kept: this laptop's changes are let go.
+  await operator.getByTestId('library-song-Recurring').click();
+  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+  await saveElsewhere('Recurring (theirs)');
+  await title.fill('Recurring (mine)');
+  await operator.getByTestId('song-save').click();
+  await expect(operator.getByTestId('song-changed-elsewhere')).toBeVisible();
+  // The changes stay on screen until the operator chooses.
+  await expect(title).toHaveValue('Recurring (mine)');
+  await operator.getByTestId('song-show-theirs').click();
+  await expect(title).toHaveCount(0);
+  await expect(
+    operator.getByTestId('library-song-Recurring (theirs)'),
+  ).toBeVisible();
+
+  // Mine kept: saved over the newer copy, on request.
+  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+  await saveElsewhere('Recurring (newer)');
+  await title.fill('Recurring (mine)');
+  await operator.getByTestId('song-save').click();
+  await operator.getByTestId('song-save-mine').click();
+  await expect(
+    operator.getByTestId('library-song-Recurring (mine)'),
+  ).toBeVisible();
+  const stored = await api.request<{ title: string }>(
+    'GET',
+    `/api/workspaces/${api.workspace.id}/songs/${songId}`,
+  );
+  expect(stored.title).toBe('Recurring (mine)');
+});
+
 /** The labels of a saved song's default order, as the server holds it. */
 async function savedOrder(title: string): Promise<Array<string | undefined>> {
   const songs = await api.request<{

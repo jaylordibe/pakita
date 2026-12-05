@@ -12,6 +12,11 @@ export type FetchFunction = (
 ) => Promise<Response>;
 
 /** A request that reached the server and was refused. */
+const ANSWERED_ELSEWHERE =
+  'The church server answered from another address. Ask its administrator for the address to use, and connect to that one.';
+/** How Electron's net.fetch rejects a redirect it was told not to follow. */
+const REDIRECT_CANCELLED = 'Redirect was cancelled';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -90,6 +95,11 @@ export class ApiClient {
         redirect: 'manual',
       });
     } catch (error) {
+      // Electron's net.fetch does not return a manual redirect: it rejects
+      // the request, saying so.
+      if (error instanceof Error && error.message === REDIRECT_CANCELLED) {
+        throw new ApiError(0, null, ANSWERED_ELSEWHERE);
+      }
       throw new ServerUnreachableError(error);
     }
     if (
@@ -97,11 +107,7 @@ export class ApiClient {
       (response.status >= 300 && response.status < 400)
     ) {
       await response.body?.cancel();
-      throw new ApiError(
-        response.status,
-        null,
-        'The church server answered from another address. Ask its administrator for the address to use, and connect to that one.',
-      );
+      throw new ApiError(response.status, null, ANSWERED_ELSEWHERE);
     }
 
     if (!response.ok) {

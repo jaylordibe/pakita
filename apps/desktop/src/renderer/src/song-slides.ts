@@ -3,6 +3,7 @@ import {
   type SongSectionKind,
   splitIntoSlides,
 } from '../../shared/slides';
+import { parseHeader } from '../../shared/lyrics-import';
 import { kindName } from '../../shared/song-sections';
 
 // The song editor works as a presentation editor does: a song is a list of
@@ -169,6 +170,102 @@ export function songContentOf(
     })),
     duplicateKeys: [...duplicates],
   };
+}
+
+/**
+ * A version's slides as one text, to edit the whole song at once: each part
+ * opens with its name in brackets, and a blank line starts the next slide.
+ */
+export function lyricsTextOf(slides: readonly EditorSlide[]): string {
+  return runsOf(slides)
+    .map((run) =>
+      [
+        `[${partName(run[0]!)}]\n${wordsOf(run[0]!.text)}`.trimEnd(),
+        ...run.slice(1).map((slide) => wordsOf(slide.text)),
+      ].join('\n\n'),
+    )
+    .join('\n\n');
+}
+
+const BRACKETED_NAME = /^\[([^\]]+)\]$/u;
+
+/**
+ * The slides a song's text describes (see `lyricsTextOf`): a line in
+ * brackets starts a part of that name, a blank line the next slide. Each
+ * slide keeps the look and shortcut key of the slide at its place before
+ * (the same part, sung the same time, at the same position), so changing a
+ * slide's words keeps them. A part's kind is the kind it had, else the one
+ * its name says ("Chorus 2"), else custom.
+ */
+export function slidesFromLyricsText(
+  text: string,
+  previous: readonly EditorSlide[],
+): EditorSlide[] {
+  const before = new Map<string, EditorSlide[]>();
+  const kindByName = new Map<string, SongSectionKind>();
+  const occurrences = new Map<string, number>();
+  const placeOf = (name: string): string => {
+    const lower = name.toLowerCase();
+    const occurrence = occurrences.get(lower) ?? 0;
+    occurrences.set(lower, occurrence + 1);
+    return `${lower}#${occurrence}`;
+  };
+  for (const run of runsOf(previous)) {
+    const name = partName(run[0]!);
+    kindByName.set(name.toLowerCase(), run[0]!.kind);
+    before.set(placeOf(name), run);
+  }
+  occurrences.clear();
+
+  const first = previous[0];
+  const parts: Array<{ name: string; slides: string[][] }> = [];
+  let part: (typeof parts)[number] | null = null;
+  let lines: string[] = [];
+  const endSlide = (): void => {
+    if (lines.length === 0) return;
+    if (!part) {
+      part = { name: first ? partName(first) : kindName('verse'), slides: [] };
+      parts.push(part);
+    }
+    part.slides.push(lines);
+    lines = [];
+  };
+  for (const raw of text.replace(/\r\n?/gu, '\n').split('\n')) {
+    const line = raw.trim();
+    const named = BRACKETED_NAME.exec(line)?.[1]?.trim();
+    if (named) {
+      endSlide();
+      part = { name: named, slides: [] };
+      parts.push(part);
+    } else if (line === '') {
+      endSlide();
+    } else {
+      lines.push(line);
+    }
+  }
+  endSlide();
+
+  return parts.flatMap(({ name, slides }) => {
+    if (slides.length === 0) return [];
+    const kind =
+      kindByName.get(name.toLowerCase()) ??
+      parseHeader(`[${name}]`)?.kind ??
+      'custom';
+    const had = before.get(placeOf(name)) ?? [];
+    return slides.map((slideLines, position) => ({
+      uid: nextSlideUid(),
+      label: name,
+      kind,
+      text: slideLines.join('\n'),
+      style: had[position]?.style ?? null,
+      shortcutKey: had[position]?.shortcutKey ?? null,
+    }));
+  });
+}
+
+/** A part's name as the operator sees it. */
+function partName(slide: EditorSlide): string {
+  return slide.label.trim() || kindName(slide.kind);
 }
 
 /** A slide's style as a plain object, or null when it sets nothing. */

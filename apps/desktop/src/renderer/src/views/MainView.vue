@@ -256,6 +256,12 @@ async function refreshLibrary(): Promise<void> {
   songs.value = await window.pakita.library.listSongs(search.value, false);
 }
 
+/** A song chosen in the library: the editor, once left, closes for it. */
+function showSong(songId: string): void {
+  editing.value = null;
+  void selectSong(songId);
+}
+
 /** The operator chose a song: the grid shows it. */
 async function selectSong(songId: string): Promise<void> {
   errorMessage.value = null;
@@ -691,7 +697,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                       : undefined
                   "
                   :data-testid="`library-song-${song.title}`"
-                  @click="leaveEditor(() => void selectSong(song.id))"
+                  @click="leaveEditor(() => void showSong(song.id))"
                 >
                   <span class="item-title">{{ song.title }}</span>
                 </button>
@@ -737,6 +743,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
               :song="editing === 'existing' ? selectedSong : null"
               :draft="editing === 'new' ? draft : null"
               @saved="onSaved"
+              @replaced="onSaved"
               @cancel="editing = null"
               @review="editing = 'paste'"
             />

@@ -35,8 +35,10 @@ import {
   type EditorSlide,
   type EditorVersion,
   isCopyOf,
+  lyricsTextOf,
   nextSlideUid,
   plainStyle,
+  slidesFromLyricsText,
   slidesInOrder,
   songContentOf,
   wordsOf,
@@ -69,7 +71,13 @@ const props = defineProps<{
   /** A new song read from pasted lyrics: sections, order, title, notices. */
   draft?: LyricsImport | null;
 }>();
-const emit = defineEmits<{ saved: [song: Song]; cancel: []; review: [] }>();
+const emit = defineEmits<{
+  saved: [song: Song];
+  /** The operator chose the copy saved elsewhere over their own changes. */
+  replaced: [song: Song];
+  cancel: [];
+  review: [];
+}>();
 
 const title = ref(props.song?.title ?? props.draft?.title ?? '');
 const artist = ref(props.song?.artist ?? '');
@@ -101,24 +109,10 @@ const defaultIndex = ref(
 const activeIndex = ref(defaultIndex.value);
 const active = computed(() => versions[activeIndex.value]!);
 
-// What a pasted song was read as, shown until it is saved; Review goes back to
-// the paste preview, asking first when the song has been changed since.
-const imported = props.draft
-  ? {
-      sections: props.draft.sections.length,
-      slides: props.draft.sequence.reduce(
-        (total, key) =>
-          total +
-          splitIntoSlides(
-            props.draft!.sections.find((section) => section.key === key)
-              ?.lyrics ?? '',
-          ).length,
-        0,
-      ),
-      title: props.draft.title,
-      setAside: props.draft.notices.map((notice) => notice.text),
-    }
-  : null;
+// A pasted song's lines not read as lyrics (credits, a licence line), listed
+// until it is saved; Review goes back to the paste preview, asking first when
+// the song has been changed since.
+const setAside = props.draft?.notices.map((notice) => notice.text) ?? [];
 // The song as typed, leaving out what only the editor uses (slide ids).
 const snapshot = () =>
   JSON.stringify([
@@ -137,7 +131,7 @@ function leave(
   then: () => void,
   message = 'Leaving loses your changes to this song.',
 ): void {
-  if (snapshot() === asOpened) then();
+  if (snapshot() === asOpened && !hasUnappliedLyrics()) then();
   else pendingLeave.value = { message, leave: then };
 }
 function review(): void {
@@ -148,6 +142,54 @@ function review(): void {
 }
 defineExpose({ leave });
 const errorMessage = ref<string | null>(null);
+/**
+ * The song was saved elsewhere since it was opened here: the operator keeps
+ * their changes on screen and chooses whose to keep.
+ */
+const isChangedElsewhere = ref(false);
+
+// ---------- Editing all the lyrics as text ----------
+
+/**
+ * The open version's lyrics as text while they are edited at once, as a
+ * text editor shows a song (a blank line starts a slide); null otherwise.
+ */
+const lyricsDraft = ref<string | null>(null);
+let lyricsAsOpened = '';
+const hasUnappliedLyrics = () =>
+  lyricsDraft.value !== null && lyricsDraft.value !== lyricsAsOpened;
+/** The slides the text would make, for its count and for Apply. */
+const lyricsSlides = computed(() =>
+  lyricsDraft.value === null
+    ? []
+    : slidesFromLyricsText(lyricsDraft.value, active.value.slides),
+);
+const lyricsSummary = computed(() => {
+  const slides = lyricsSlides.value.length;
+  const parts = new Set(lyricsSlides.value.map((slide) => slide.label)).size;
+  return `${parts} ${parts === 1 ? 'part' : 'parts'} · ${slides} ${slides === 1 ? 'slide' : 'slides'}`;
+});
+
+function editAllLyrics(): void {
+  stopTextEdit();
+  copyOffer.value = null;
+  lyricsAsOpened = lyricsTextOf(active.value.slides);
+  lyricsDraft.value = lyricsAsOpened;
+}
+
+/** The text's slides replace the open version's. */
+function applyLyrics(): void {
+  if (lyricsSlides.value.length === 0) return;
+  active.value.slides.splice(
+    0,
+    active.value.slides.length,
+    ...lyricsSlides.value,
+  );
+  lyricsDraft.value = null;
+  keyProblem.value = null;
+  keyNote.value = null;
+  openAt.value = 0;
+}
 const isSaving = ref(false);
 
 // The church's song style, to draw each slide's words as they will look: the
@@ -569,6 +611,9 @@ const saveProblem = computed(() => {
   if (new Set(names).size !== names.length) {
     return 'Two versions have the same name.';
   }
+  if (lyricsDraft.value !== null) {
+    return 'Apply or cancel the lyrics you are editing first.';
+  }
   const [duplicate] = content.value.duplicateKeys;
   if (duplicate) {
     return `Shortcut key ${duplicate} is on two different slides: give one another key.`;
@@ -576,22 +621,32 @@ const saveProblem = computed(() => {
   return null;
 });
 
-async function save(): Promise<void> {
+/**
+ * Saves the song. An edit is checked against the version it was opened
+ * from, unless the operator chose to keep theirs over a newer one.
+ */
+async function save(isOverwriting = false): Promise<void> {
   if (saveProblem.value) return;
   isSaving.value = true;
   errorMessage.value = null;
+  isChangedElsewhere.value = false;
   const { sections, arrangements } = content.value;
   const input: SongInput = {
     title: title.value.trim(),
     artist: artist.value.trim() || null,
     sections,
     arrangements,
+    ...(props.song &&
+      !isOverwriting && { expectedSyncVersion: props.song.syncVersion }),
   };
   try {
-    const song = props.song
-      ? await window.pakita.songs.update(props.song.id, input)
-      : await window.pakita.songs.create(input);
-    emit('saved', song);
+    if (!props.song) {
+      emit('saved', await window.pakita.songs.create(input));
+      return;
+    }
+    const result = await window.pakita.songs.update(props.song.id, input);
+    if ('isChangedElsewhere' in result) isChangedElsewhere.value = true;
+    else emit('saved', result.song);
   } catch (error) {
     errorMessage.value = messageOf(error);
   } finally {
@@ -601,7 +656,7 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <form class="song-editor" @submit.prevent="save">
+  <form class="song-editor" @submit.prevent="save()">
     <header class="song-head">
       <div class="song-names">
         <input
@@ -621,6 +676,31 @@ async function save(): Promise<void> {
           maxlength="200"
         />
       </div>
+      <button
+        v-if="draft"
+        v-tooltip="
+          'Back to the pasted lyrics, to choose how many lines go on each slide'
+        "
+        type="button"
+        class="size-sm"
+        data-testid="song-import-review"
+        @click="review"
+      >
+        Review
+      </button>
+      <button
+        v-tooltip="
+          'The whole song as text: a blank line starts a slide, a line such as [Chorus] starts a part'
+        "
+        type="button"
+        class="size-sm"
+        :aria-pressed="lyricsDraft !== null"
+        data-testid="song-edit-all-lyrics"
+        @click="lyricsDraft === null ? editAllLyrics() : (lyricsDraft = null)"
+      >
+        <AppIcon name="pencil" />
+        Edit all lyrics
+      </button>
       <button
         type="button"
         class="size-sm"
@@ -660,45 +740,47 @@ async function save(): Promise<void> {
         Discard changes
       </button>
     </div>
+    <div
+      v-else-if="isChangedElsewhere && song"
+      class="confirm"
+      role="alert"
+      data-testid="song-changed-elsewhere"
+    >
+      <span class="grow">
+        This song was changed on another laptop after you opened it.
+      </span>
+      <button
+        type="button"
+        class="size-sm danger"
+        data-testid="song-show-theirs"
+        @click="emit('replaced', song)"
+      >
+        Discard mine, show theirs
+      </button>
+      <button
+        type="button"
+        class="size-sm"
+        data-testid="song-save-mine"
+        :disabled="saveProblem !== null || isSaving"
+        @click="save(true)"
+      >
+        Save mine anyway
+      </button>
+    </div>
     <p v-if="errorMessage" class="error" role="alert">
       <AppIcon name="alert" />
       <span>{{ errorMessage }}</span>
     </p>
 
-    <div v-if="imported" class="import-note" data-testid="song-import-note">
-      <p class="grow">
-        <AppIcon name="copy" />
-        <span>
-          Read from the pasted lyrics:
-          {{ imported.sections }}
-          {{ imported.sections === 1 ? 'section' : 'sections' }} ·
-          {{ imported.slides }}
-          {{ imported.slides === 1 ? 'slide' : 'slides' }} live<template
-            v-if="imported.title"
-          >
-            · title from its first line</template
-          >.
-        </span>
-      </p>
-      <button
-        type="button"
-        class="size-sm"
-        data-testid="song-import-review"
-        @click="review"
-      >
-        Review
-      </button>
-      <details v-if="imported.setAside.length" class="set-aside">
-        <summary data-testid="song-import-set-aside">
-          {{ imported.setAside.length }}
-          {{ imported.setAside.length === 1 ? 'line' : 'lines' }} not imported
-          as lyrics
-        </summary>
-        <ul>
-          <li v-for="line in imported.setAside" :key="line">{{ line }}</li>
-        </ul>
-      </details>
-    </div>
+    <details v-if="setAside.length" class="set-aside">
+      <summary data-testid="song-import-set-aside">
+        {{ setAside.length }}
+        {{ setAside.length === 1 ? 'line' : 'lines' }} not imported as lyrics
+      </summary>
+      <ul>
+        <li v-for="line in setAside" :key="line">{{ line }}</li>
+      </ul>
+    </details>
 
     <section
       v-if="showsVersions"
@@ -790,7 +872,46 @@ async function save(): Promise<void> {
       </p>
     </div>
 
-    <div class="split">
+    <section
+      v-if="lyricsDraft !== null"
+      class="all-lyrics"
+      aria-label="All lyrics"
+    >
+      <p class="muted all-lyrics-help">
+        A blank line starts a new slide. A line in brackets, such as
+        <code>[Chorus]</code>, starts a part.<template
+          v-if="versions.length > 1"
+        >
+          This changes the {{ active.name.trim() || 'open' }} version.</template
+        >
+      </p>
+      <textarea
+        v-model="lyricsDraft"
+        class="all-lyrics-text"
+        aria-label="All lyrics"
+        spellcheck="false"
+        data-testid="song-all-lyrics"
+      ></textarea>
+      <div class="all-lyrics-bar">
+        <span class="muted" data-testid="song-all-lyrics-summary">{{
+          lyricsSummary
+        }}</span>
+        <span class="grow"></span>
+        <button type="button" class="size-sm" @click="lyricsDraft = null">
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="primary size-sm"
+          data-testid="song-all-lyrics-apply"
+          :disabled="lyricsSlides.length === 0"
+          @click="applyLyrics"
+        >
+          Apply
+        </button>
+      </div>
+    </section>
+    <div v-else class="split">
       <!-- The song's slides, in the order they are sung: click one to edit
            it beside the list; drag one to move it. -->
       <ol
@@ -1205,6 +1326,35 @@ textarea {
   gap: 0.35rem;
   font-size: 0.78rem;
   color: var(--warning);
+}
+
+/* The whole song as text, in place of the slides. */
+.all-lyrics {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.all-lyrics-help {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.all-lyrics-text {
+  flex: 1 1 auto;
+  min-height: 16rem;
+  resize: none;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.all-lyrics-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
 }
 
 .split {
@@ -1622,29 +1772,8 @@ textarea {
   margin-top: -0.3rem;
 }
 
-.import-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-  margin-bottom: 1rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+.set-aside {
   font-size: 0.85rem;
-}
-
-.import-note > p {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin: 0;
-  color: var(--text-muted);
-}
-
-.import-note .set-aside {
-  flex-basis: 100%;
 }
 
 .set-aside summary {
