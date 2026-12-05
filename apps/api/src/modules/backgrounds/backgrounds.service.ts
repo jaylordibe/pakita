@@ -159,9 +159,9 @@ export class BackgroundsService {
         transaction,
         workspaceId,
       );
-      await this.assertStillLive(transaction, backgroundId);
+      const before = await this.assertStillLive(transaction, backgroundId);
       await this.assertMediaUsable(transaction, workspaceId, shape);
-      return transaction.background.update({
+      const updated = await transaction.background.update({
         where: { id: backgroundId },
         data: {
           ...(dto.name !== undefined && { name: dto.name }),
@@ -171,11 +171,22 @@ export class BackgroundsService {
           updatedBy: actorId,
         },
       });
+      // Another file (or none): the one it showed goes with it.
+      if (before.mediaId && before.mediaId !== shape.mediaId) {
+        await this.mediaService.releaseFromBackground(
+          transaction,
+          workspaceId,
+          before.mediaId,
+          actorId,
+        );
+      }
+      return updated;
     });
   }
 
   /**
-   * Soft delete, so the deletion reaches laptops as a tombstone.
+   * Soft delete, so the deletion reaches laptops as a tombstone. Its image
+   * or video is deleted with it, unless another background shows it.
    */
   async remove(
     workspaceId: string,
@@ -190,7 +201,7 @@ export class BackgroundsService {
         transaction,
         workspaceId,
       );
-      await this.assertStillLive(transaction, backgroundId);
+      const before = await this.assertStillLive(transaction, backgroundId);
       await transaction.background.update({
         where: { id: backgroundId },
         data: {
@@ -200,6 +211,15 @@ export class BackgroundsService {
           syncVersion,
         },
       });
+      // A background owns its image or video: deleting one deletes the other.
+      if (before.mediaId) {
+        await this.mediaService.releaseFromBackground(
+          transaction,
+          workspaceId,
+          before.mediaId,
+          actorId,
+        );
+      }
     });
   }
 
@@ -222,12 +242,13 @@ export class BackgroundsService {
   private async assertStillLive(
     transaction: Prisma.TransactionClient,
     backgroundId: string,
-  ): Promise<void> {
+  ): Promise<{ mediaId: string | null }> {
     const background = await transaction.background.findFirst({
       where: { id: backgroundId, deletedAt: null },
-      select: { id: true },
+      select: { mediaId: true },
     });
     if (!background) throw Errors.resourceNotFound('Background');
+    return background;
   }
 
   // The caller can already read the background (findById passed), so

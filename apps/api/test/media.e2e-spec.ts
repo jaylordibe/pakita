@@ -405,7 +405,7 @@ describe('Media (e2e)', () => {
       );
     });
 
-    it('refuses to delete a video a background shows, then deletes it once unused', async () => {
+    it('refuses to delete a video a background shows, and deletes it with the background', async () => {
       const media = await uploadVideo();
       const background = (
         await as(owner)
@@ -421,11 +421,9 @@ describe('Media (e2e)', () => {
         details: { backgroundIds: [background.id] },
       });
 
+      // A background owns its video: deleting it deletes the video.
       await as(owner)
         .delete(url(`backgrounds/${background.id}`))
-        .expect(204);
-      await as(owner)
-        .delete(url(`media/${media.id}`))
         .expect(204);
       await as(owner)
         .get(url(`media/${media.id}`))
@@ -446,6 +444,47 @@ describe('Media (e2e)', () => {
       expect(sync.media).toEqual([
         expect.objectContaining({ id: media.id, isDeleted: true }),
       ]);
+    });
+
+    it('deletes the video a background showed when it is given another', async () => {
+      const first = await uploadVideo();
+      const second = await uploadVideo(mp4(2000));
+      const background = (
+        await as(owner)
+          .post(url('backgrounds'), backgroundOf('video', first.id))
+          .expect(201)
+      ).body as { id: string };
+
+      await as(owner)
+        .patch(url(`backgrounds/${background.id}`), { mediaId: second.id })
+        .expect(200);
+
+      await as(owner)
+        .get(url(`media/${first.id}`))
+        .expect(404);
+      await as(owner)
+        .get(url(`media/${second.id}`))
+        .expect(200);
+    });
+
+    it('keeps a video another background still shows', async () => {
+      // Backgrounds made before they owned their files could share one.
+      const media = await uploadVideo();
+      await as(owner)
+        .post(url('backgrounds'), backgroundOf('video', media.id))
+        .expect(201);
+      const deleted = (
+        await as(owner)
+          .post(url('backgrounds'), backgroundOf('video', media.id))
+          .expect(201)
+      ).body as { id: string };
+
+      await as(owner)
+        .delete(url(`backgrounds/${deleted.id}`))
+        .expect(204);
+      await as(owner)
+        .get(url(`media/${media.id}`))
+        .expect(200);
     });
 
     it('lets a deleted video free its quota', async () => {

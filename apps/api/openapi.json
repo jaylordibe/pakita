@@ -9541,7 +9541,7 @@
           "mediaId": {
             "type": "string",
             "nullable": true,
-            "description": "Required for an `image` or `video` background: media of that kind.",
+            "description": "Required for an `image` or `video` background: media of that kind,\nuploaded for it. The background owns it: giving the background other\nmedia, or deleting the background, deletes this media too, unless\nanother background still shows it.",
             "format": "uuid"
           },
           "name": {
@@ -9582,7 +9582,7 @@
           "mediaId": {
             "type": "string",
             "nullable": true,
-            "description": "Required for an `image` or `video` background: media of that kind.",
+            "description": "Required for an `image` or `video` background: media of that kind,\nuploaded for it. The background owns it: giving the background other\nmedia, or deleting the background, deletes this media too, unless\nanother background still shows it.",
             "format": "uuid"
           },
           "name": {

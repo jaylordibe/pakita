@@ -2362,7 +2362,10 @@ export interface components {
       gradient?: components['schemas']['ThemeBackground'] | null;
       /**
        * Format: uuid
-       * @description Required for an `image` or `video` background: media of that kind.
+       * @description Required for an `image` or `video` background: media of that kind,
+       *     uploaded for it. The background owns it: giving the background other
+       *     media, or deleting the background, deletes this media too, unless
+       *     another background still shows it.
        */
       mediaId?: string | null;
       name: string;
@@ -2378,7 +2381,10 @@ export interface components {
       gradient?: components['schemas']['ThemeBackground'] | null;
       /**
        * Format: uuid
-       * @description Required for an `image` or `video` background: media of that kind.
+       * @description Required for an `image` or `video` background: media of that kind,
+       *     uploaded for it. The background owns it: giving the background other
+       *     media, or deleting the background, deletes this media too, unless
+       *     another background still shows it.
        */
       mediaId?: string | null;
       name?: string;

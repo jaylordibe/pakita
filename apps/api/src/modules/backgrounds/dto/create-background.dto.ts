@@ -59,7 +59,12 @@ export class CreateBackgroundDto {
   })
   gradient?: ThemeBackground | null;
 
-  /** Required for an `image` or `video` background: media of that kind. */
+  /**
+   * Required for an `image` or `video` background: media of that kind,
+   * uploaded for it. The background owns it: giving the background other
+   * media, or deleting the background, deletes this media too, unless
+   * another background still shows it.
+   */
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
   @ValidateIf(
     (dto: CreateBackgroundDto) =>

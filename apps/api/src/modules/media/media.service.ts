@@ -301,20 +301,61 @@ export class MediaService {
       if (backgrounds.length > 0) {
         throw Errors.mediaInUse(backgrounds.map((background) => background.id));
       }
-      await transaction.media.update({
-        where: { id: mediaId },
-        data: {
-          fileAssetId: null,
-          deletedAt: new Date(),
-          deletedBy: actorId,
-          updatedBy: actorId,
-          syncVersion,
-        },
-      });
-      if (live.fileAssetId) {
-        await this.filesService.markDeleting(transaction, [live.fileAssetId]);
-      }
+      await this.softDelete(transaction, live, actorId, syncVersion);
     });
+  }
+
+  /**
+   * Deletes a background's file once no live background shows it: a
+   * background owns the image or video uploaded for it, so deleting the
+   * background, or giving it another file, deletes the old one. A file
+   * another background still shows (backgrounds made before they owned
+   * their files could share one) is kept. Call inside the background write's
+   * transaction, after that write, so its own row no longer names the file.
+   */
+  async releaseFromBackground(
+    transaction: Prisma.TransactionClient,
+    workspaceId: string,
+    mediaId: string,
+    actorId: string,
+  ): Promise<void> {
+    const live = await transaction.media.findFirst({
+      where: { id: mediaId, workspaceId, deletedAt: null },
+      select: { id: true, fileAssetId: true },
+    });
+    if (!live) return;
+    const stillShown = await transaction.background.count({
+      where: { mediaId, deletedAt: null },
+    });
+    if (stillShown > 0) return;
+    // A version of its own: every synchronised row has a distinct one.
+    const syncVersion = await this.syncVersionService.claimNextVersion(
+      transaction,
+      workspaceId,
+    );
+    await this.softDelete(transaction, live, actorId, syncVersion);
+  }
+
+  /** Marks the media deleted, and its stored file for removal. */
+  private async softDelete(
+    transaction: Prisma.TransactionClient,
+    media: { readonly id: string; readonly fileAssetId: string | null },
+    actorId: string,
+    syncVersion: number,
+  ): Promise<void> {
+    await transaction.media.update({
+      where: { id: media.id },
+      data: {
+        fileAssetId: null,
+        deletedAt: new Date(),
+        deletedBy: actorId,
+        updatedBy: actorId,
+        syncVersion,
+      },
+    });
+    if (media.fileAssetId) {
+      await this.filesService.markDeleting(transaction, [media.fileAssetId]);
+    }
   }
 
   /**
@@ -360,10 +401,10 @@ export class MediaService {
   private async assertStillLive(
     transaction: Prisma.TransactionClient,
     mediaId: string,
-  ): Promise<{ fileAssetId: string | null }> {
+  ): Promise<{ id: string; fileAssetId: string | null }> {
     const media = await transaction.media.findFirst({
       where: { id: mediaId, deletedAt: null },
-      select: { fileAssetId: true },
+      select: { id: true, fileAssetId: true },
     });
     if (!media) throw Errors.resourceNotFound('Media');
     return media;

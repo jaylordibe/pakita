@@ -202,6 +202,25 @@ git -C .. checkout v0.4.1
 ./update.sh 0.4.1
 ```
 
+### Updating past 0.4.1: a background owns its image or video
+
+From the release after 0.4.1, an image or video is uploaded for the
+background that shows it and is deleted with it. The update deletes every
+image and video no background shows: nothing on the laptops can choose them
+any more, and they count toward the church's storage. See what it will
+delete first, without changing anything, from this folder (`<version>` is
+the release you are updating to):
+
+```sh
+PAKITA_VERSION=<version> docker compose pull migrate
+PAKITA_VERSION=<version> docker compose run --rm --no-deps migrate pnpm background-media:dry-run
+```
+
+It lists, per church, each file it deletes and the storage it frees. To keep
+one, give it a background before updating. Going back to an earlier version
+afterwards does not bring the deleted files back: restore the backup
+`update.sh` took instead.
+
 ## Back up and restore
 
 ```sh
