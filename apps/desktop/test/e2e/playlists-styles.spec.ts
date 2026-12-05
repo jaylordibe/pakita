@@ -812,6 +812,9 @@ test('gives slides shortcut keys, and one press shows that slide', async () => {
   await key.blur();
   await expect(operator.getByTestId('editor-slide-key-0')).toHaveText(/C/);
   await expect(operator.getByTestId('editor-slide-key-2')).toHaveCount(0);
+  await expect(operator.getByTestId('slide-key-note')).toHaveText(
+    'C moved here from slide 3.',
+  );
   await operator.getByTestId('editor-slide-2').click();
   await key.fill('x');
   await key.blur();
@@ -842,6 +845,51 @@ test('gives slides shortcut keys, and one press shows that slide', async () => {
   await expect(projector.locator('#slide')).toHaveText('First line');
   await expect(operator.getByTestId('live-section-key-2')).toHaveText(/X/);
   await operator.getByTestId('live-stop').click();
+});
+
+test('keeps a key on its own slide when its words come back', async () => {
+  await api.request('POST', `/api/workspaces/${api.workspace.id}/songs`, {
+    title: 'Recurring',
+    sections: [
+      // The verse's first line comes back mid-verse.
+      {
+        key: 'v',
+        kind: 'verse',
+        label: 'Verse',
+        lyrics: 'One\n\nTwo\n\nOne\n\nThree',
+      },
+    ],
+  });
+  await operator.getByTestId('sync-now').click();
+  await expect(operator.getByTestId('sync-status')).toContainText('Synced');
+  await operator.getByTestId('library-song-Recurring').click();
+  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+
+  const key = operator.getByTestId('slide-shortcut-key');
+  await operator.getByTestId('editor-slide-0').click();
+  await key.fill('v');
+  await key.blur();
+  await expect(operator.getByTestId('editor-slide-key-0')).toHaveText(/V/);
+  await expect(operator.getByTestId('editor-slide-key-2')).toHaveCount(0);
+  // The same words on another slide take a key of their own.
+  await operator.getByTestId('editor-slide-2').click();
+  await key.fill('w');
+  await key.blur();
+  await operator.getByTestId('song-save').click();
+  await expect(operator.getByTestId('song-slide-0')).toBeVisible();
+
+  const songs = await api.request<{
+    data: Array<{
+      title: string;
+      sections: Array<{ slideShortcutKeys: Array<string | null> }>;
+    }>;
+  }>('GET', `/api/workspaces/${api.workspace.id}/songs`);
+  expect(
+    songs.data
+      .find((entry) => entry.title === 'Recurring')!
+      .sections.flatMap((section) => section.slideShortcutKeys)
+      .filter((entry) => entry !== null),
+  ).toEqual(['V', 'W']);
 });
 
 /** The labels of a saved song's default order, as the server holds it. */

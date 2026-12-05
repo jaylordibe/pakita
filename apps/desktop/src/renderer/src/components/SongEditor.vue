@@ -171,6 +171,7 @@ function openSlide(at: number): void {
   stopTextEdit();
   copyOffer.value = null;
   keyProblem.value = null;
+  keyNote.value = null;
   openAt.value = at;
 }
 
@@ -352,19 +353,22 @@ const slideTextBox = computed<ThemeTextBox>({
 });
 /** Why the key typed cannot be used; null when it can (or is empty). */
 const keyProblem = ref<string | null>(null);
+/** Where the key typed was taken from; null when it was on no other slide. */
+const keyNote = ref<string | null>(null);
 /**
  * Gives the open slide a shortcut key: 1–9, 0 or a letter (not B or T, the
  * live controls'). A key shows one slide, so it leaves any other slide that
- * had it — but stays on the slide's own repeats, which are the same slide.
+ * had it, even one with the same words, and says which one.
  */
 function setShortcutKey(event: Event): void {
   const slide = current.value;
   const field = event.target as HTMLInputElement;
   const key = field.value.trim().toUpperCase();
   if (!slide) return;
+  keyNote.value = null;
   if (key === '') {
     keyProblem.value = null;
-    for (const other of [slide, ...copiesOf(slide)]) other.shortcutKey = null;
+    slide.shortcutKey = null;
     return;
   }
   if (!SHORTCUT_KEY.test(key)) {
@@ -377,12 +381,19 @@ function setShortcutKey(event: Event): void {
   }
   keyProblem.value = null;
   field.value = key;
-  for (const version of versions) {
-    for (const other of version.slides) {
-      if (other.shortcutKey === key) other.shortcutKey = null;
-    }
-  }
-  for (const other of [slide, ...copiesOf(slide)]) other.shortcutKey = key;
+  let from: string | null = null;
+  versions.forEach((version, index) => {
+    version.slides.forEach((other, position) => {
+      if (other === slide || other.shortcutKey !== key) return;
+      other.shortcutKey = null;
+      from ??=
+        index === activeIndex.value
+          ? `slide ${position + 1}`
+          : `slide ${position + 1} of ${version.name.trim() || 'another version'}`;
+    });
+  });
+  if (from) keyNote.value = `${key} moved here from ${from}.`;
+  slide.shortcutKey = key;
 }
 
 /** The slide's repeats: the same words in the same part, in any version. */
@@ -1049,6 +1060,14 @@ async function save(): Promise<void> {
           <span v-if="keyProblem" class="key-problem" role="alert">
             {{ keyProblem }}
           </span>
+          <span
+            v-else-if="keyNote"
+            class="key-note"
+            role="status"
+            data-testid="slide-key-note"
+          >
+            {{ keyNote }}
+          </span>
           <span class="grow"></span>
           <button
             type="button"
@@ -1520,6 +1539,11 @@ textarea {
 .key-problem {
   font-size: 0.75rem;
   color: var(--warning);
+}
+
+.key-note {
+  font-size: 0.75rem;
+  color: var(--text-muted);
 }
 
 /* After a slide's words change: its repeats can change too. */
