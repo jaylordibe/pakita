@@ -83,12 +83,20 @@ test('uploads a video from one laptop as a saved background', async () => {
 
   await operator.getByTestId('tab-backgrounds').click();
   await operator.getByTestId('background-new').click();
-  await operator.getByTestId('background-name').fill('Moving');
+  // A new background names itself after what it shows, until a name is typed.
+  const name = operator.getByTestId('background-name');
+  await expect(name).toHaveValue('Black');
   await operator.getByTestId('background-kind-video').check();
+  // A video is uploaded for the background: no older one is offered.
+  await expect(operator.locator('.media-picker .tile')).toHaveCount(1);
   await operator.getByTestId('media-upload').click();
   const tile = operator.getByTestId('media-background-loop');
   await expect(tile).toContainText('On this laptop', { timeout: 30_000 });
-  await expect(tile).toHaveAttribute('aria-pressed', 'true');
+  await expect(name).toHaveValue('background-loop');
+  await expect(operator.getByTestId('media-upload')).toContainText(
+    'Replace the video',
+  );
+  await name.fill('Moving');
   // Its still frame, drawn from the local copy, shows in the preview.
   await expect(operator.locator('.preview .poster')).toBeVisible({
     timeout: 15_000,
@@ -264,12 +272,15 @@ test('shows a still image as the background, uploaded through the API', async ()
   await operator.getByTestId('go-live').click();
   await operator.getByTestId('tab-backgrounds').click();
   await operator.getByTestId('background-new').click();
-  await operator.getByTestId('background-name').fill('Still');
   await operator.getByTestId('background-kind-image').check();
+  // Only the upload is offered: the videos uploaded for other backgrounds
+  // are theirs.
+  await expect(operator.locator('.media-picker .tile')).toHaveCount(1);
   await operator.getByTestId('media-upload-image').click();
   const tile = operator.getByTestId('media-cross');
   await expect(tile).toContainText('On this laptop', { timeout: 30_000 });
-  await expect(tile).toHaveAttribute('aria-pressed', 'true');
+  await expect(operator.getByTestId('background-name')).toHaveValue('cross');
+  await operator.getByTestId('background-name').fill('Still');
   await expect(
     operator.getByTestId('background-preview').locator('.poster'),
   ).toBeVisible();

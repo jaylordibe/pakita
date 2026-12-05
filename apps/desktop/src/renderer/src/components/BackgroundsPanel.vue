@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
 import { themeBackgroundValues } from '../../../shared/api/enums';
+import { nearestColorName } from '../../../shared/color-names';
 import type {
   BackgroundInput,
   BackgroundItem,
@@ -24,10 +25,10 @@ import MediaPicker from './MediaPicker.vue';
 import ThemePreview from './ThemePreview.vue';
 import { vTooltip } from '../tooltip';
 
-// The saved backgrounds: what is drawn under the slide text. A colour, a
-// bundled gradient, or a still image or looping video from the media
-// library. A default style or a slide names one; while live, the operator
-// picks any of them.
+// The saved backgrounds: what is drawn under the slide text. A color, a
+// bundled gradient, or a still image or looping video uploaded for it (the
+// background owns its file: replacing or deleting it deletes the file).
+// While live, the operator picks any of them.
 
 const backgrounds = ref<BackgroundItem[]>([]);
 /** The background being edited; null for a new one. */
@@ -85,6 +86,43 @@ const look = computed<BackgroundLook>(() => ({
       : null,
 }));
 
+// A new background names itself after what it shows (the color's name, the
+// gradient's, the uploaded file's) until the operator types a name.
+const isNameTyped = ref(false);
+const uploadedName = ref<string | null>(null);
+const suggestedName = computed(() => {
+  switch (form.kind) {
+    case 'solid':
+      return nearestColorName(form.color) ?? '';
+    case 'gradient':
+      return GRADIENT_LABELS[form.gradient];
+    default:
+      return chosenMedia.value?.name ?? uploadedName.value ?? '';
+  }
+});
+watch(suggestedName, (name) => {
+  if (!isNameTyped.value) form.name = name.slice(0, 60);
+});
+function onNameInput(): void {
+  // Emptied, it follows what the background shows again.
+  isNameTyped.value = form.name.trim() !== '';
+}
+
+// A file uploaded in this form and not yet saved with the background. One
+// that is never saved (replaced, or the form left) is deleted again, so no
+// file lingers that no background shows.
+let unsavedUpload: string | null = null;
+function discardUnsavedUpload(): void {
+  const mediaId = unsavedUpload;
+  unsavedUpload = null;
+  if (mediaId) void window.pakita.media.delete(mediaId).catch(() => undefined);
+}
+function onUploaded(media: { id: string; name: string }): void {
+  discardUnsavedUpload();
+  unsavedUpload = media.id;
+  uploadedName.value = media.name;
+}
+
 function chooseKind(kind: BackgroundKind): void {
   form.kind = kind;
   if (chosenMedia.value && chosenMedia.value.kind !== kind) {
@@ -105,7 +143,11 @@ let opened = 0;
 
 function startNew(): void {
   opened += 1;
+  discardUnsavedUpload();
+  isNameTyped.value = false;
+  uploadedName.value = null;
   Object.assign(form, blank());
+  form.name = suggestedName.value;
   backgroundId.value = null;
   isEditing.value = true;
   errorMessage.value = null;
@@ -113,6 +155,10 @@ function startNew(): void {
 
 function open(item: BackgroundItem): void {
   opened += 1;
+  discardUnsavedUpload();
+  // An existing background keeps the name it was given.
+  isNameTyped.value = true;
+  uploadedName.value = null;
   errorMessage.value = null;
   Object.assign(form, {
     name: item.name,
@@ -146,9 +192,16 @@ async function save(): Promise<void> {
       gradient: form.kind === 'gradient' ? form.gradient : null,
       mediaId: isMedia.value ? form.mediaId : null,
     };
+    const upload = unsavedUpload;
     const saved = backgroundId.value
       ? await window.pakita.backgrounds.update(backgroundId.value, input)
       : await window.pakita.backgrounds.create(input);
+    // Saved with it, the upload is the background's now; left out (another
+    // kind chosen since), it is deleted.
+    if (upload !== null && unsavedUpload === upload) {
+      if (input.mediaId === upload) unsavedUpload = null;
+      else discardUnsavedUpload();
+    }
     if (saving === opened) {
       backgroundId.value = saved.id;
       isSaved.value = true;
@@ -184,7 +237,10 @@ onMounted(async () => {
   });
   await load();
 });
-onUnmounted(() => unsubscribe?.());
+onUnmounted(() => {
+  unsubscribe?.();
+  discardUnsavedUpload();
+});
 
 // The list's search box: names containing what was typed, as songs search.
 const search = ref('');
@@ -302,6 +358,7 @@ const shownBackgrounds = computed(() =>
                 required
                 maxlength="60"
                 data-testid="background-name"
+                @input="onNameInput"
               />
             </label>
             <fieldset class="wide kind">
@@ -344,6 +401,7 @@ const shownBackgrounds = computed(() =>
                 v-model="form.mediaId"
                 :kind="form.kind"
                 @changed="mediaItems = $event"
+                @uploaded="onUploaded"
               />
             </div>
             <label v-if="form.kind !== 'gradient'" class="wide">

@@ -10,17 +10,27 @@ import { messageOf } from '../errors';
 import { inspectVideo, normalizeVideo } from '../video-normalize';
 import AppIcon from './AppIcon.vue';
 
-// A background's image or video: one of the church's, or a new one
-// uploaded from this laptop. Videos never play here: each shows a still frame
-// this laptop draws once from its downloaded copy.
+// A background's image or video: the one uploaded for it, shown with its
+// state, and the button that uploads it (or a replacement) from this laptop.
+// A background owns its file: there is no library to choose an older one
+// from, and the file goes when the background does. Videos never play here:
+// each shows a still frame this laptop draws once from its downloaded copy.
 
 const props = defineProps<{ kind: 'image' | 'video' }>();
 const selected = defineModel<string | null>({ required: true });
-const emit = defineEmits<{ changed: [items: MediaItem[]] }>();
+const emit = defineEmits<{
+  changed: [items: MediaItem[]];
+  /** A file was uploaded for this background (not saved with it yet). */
+  uploaded: [media: { id: string; name: string }];
+}>();
 
 const items = ref<MediaItem[]>([]);
-const shownItems = computed(() =>
-  items.value.filter((item) => item.kind === props.kind),
+/** The background's own file, when this laptop has its row. */
+const chosen = computed(
+  () =>
+    items.value.find(
+      (item) => item.id === selected.value && item.kind === props.kind,
+    ) ?? null,
 );
 const isUploadingImage = ref(false);
 // Background downloads wait for a presentation to end; the tiles say so.
@@ -143,6 +153,7 @@ async function uploadVideo(): Promise<void> {
       ...measured,
     });
     selected.value = added.id;
+    emit('uploaded', { id: added.id, name });
     await load();
   } catch (error) {
     errorMessage.value = messageOf(error);
@@ -164,22 +175,12 @@ async function uploadImage(): Promise<void> {
         .trim() || 'Image';
     const added = await window.pakita.media.uploadImage(picked.token, name);
     selected.value = added.id;
+    emit('uploaded', { id: added.id, name });
     await load();
   } catch (error) {
     errorMessage.value = messageOf(error);
   } finally {
     isUploadingImage.value = false;
-  }
-}
-
-async function remove(item: MediaItem): Promise<void> {
-  errorMessage.value = null;
-  try {
-    await window.pakita.media.delete(item.id);
-    if (selected.value === item.id) selected.value = null;
-    await load();
-  } catch (error) {
-    errorMessage.value = messageOf(error);
   }
 }
 
@@ -299,33 +300,19 @@ onUnmounted(() => unsubscribers.forEach((unsubscribe) => unsubscribe()));
       }}
     </p>
     <ul class="tiles">
-      <li v-for="item in shownItems" :key="item.id" class="tile-wrap">
-        <button
-          type="button"
-          class="tile"
-          :aria-pressed="selected === item.id"
-          :data-testid="`media-${item.name}`"
-          @click="selected = item.id"
-        >
+      <li v-if="chosen">
+        <div class="tile" :data-testid="`media-${chosen.name}`">
           <span class="frame">
-            <img v-if="item.posterUrl" :src="item.posterUrl" alt="" />
+            <img v-if="chosen.posterUrl" :src="chosen.posterUrl" alt="" />
           </span>
-          <span class="tile-name">{{ item.name }}</span>
+          <span class="tile-name">{{ chosen.name }}</span>
           <span
             class="tile-state"
-            :class="{ failed: item.file.state === 'failed' }"
+            :class="{ failed: chosen.file.state === 'failed' }"
           >
-            {{ stateOf(item) }} · {{ megabytes(item.sizeBytes) }}
+            {{ stateOf(chosen) }} · {{ megabytes(chosen.sizeBytes) }}
           </span>
-        </button>
-        <button
-          type="button"
-          class="ghost danger size-sm remove"
-          :aria-label="`Delete ${item.name}`"
-          @click="remove(item)"
-        >
-          <AppIcon name="trash" />
-        </button>
+        </div>
       </li>
       <li>
         <button
@@ -338,7 +325,13 @@ onUnmounted(() => unsubscribers.forEach((unsubscribe) => unsubscribe()));
         >
           <span class="frame empty-frame"><AppIcon name="upload" /></span>
           <span class="tile-name">
-            {{ upload ? uploadLabel : 'Upload a video' }}
+            {{
+              upload
+                ? uploadLabel
+                : chosen
+                  ? 'Replace the video'
+                  : 'Upload a video'
+            }}
           </span>
           <span class="tile-state">
             MP4, MOV or WebM. Larger than 1080p is converted.
@@ -354,7 +347,13 @@ onUnmounted(() => unsubscribers.forEach((unsubscribe) => unsubscribe()));
         >
           <span class="frame empty-frame"><AppIcon name="upload" /></span>
           <span class="tile-name">
-            {{ isUploadingImage ? 'Uploading…' : 'Upload an image' }}
+            {{
+              isUploadingImage
+                ? 'Uploading…'
+                : chosen
+                  ? 'Replace the image'
+                  : 'Upload an image'
+            }}
           </span>
           <span class="tile-state">JPEG, PNG or WebP, up to 20 MB.</span>
         </button>
@@ -399,11 +398,7 @@ legend {
   min-width: 0;
 }
 
-.tile-wrap {
-  position: relative;
-}
-
-/* A card, not a control: undo the global button's centring, single line and
+/* A card: undo the global button's centring, single line and
    fixed height, which would shrink a frame to its icon and let long text
    push a tile over its neighbour. */
 .tile {
@@ -423,7 +418,8 @@ legend {
   background: transparent;
 }
 
-.tile[aria-pressed='true'] {
+/* The background's own file: shown as chosen. */
+div.tile {
   background: var(--accent-soft);
   border-color: rgb(139 108 255 / 0.28);
 }
@@ -463,11 +459,5 @@ legend {
 .tile-state.failed {
   color: var(--danger);
   opacity: 1;
-}
-
-.remove {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
 }
 </style>
