@@ -16,6 +16,7 @@ describe('capabilitiesOf', () => {
       { action: 'create', subject: 'Workspace' },
       { action: 'read', subject: 'User' },
       { action: 'create', subject: 'User' },
+      { action: 'update', subject: 'User' },
       { action: 'resetPassword', subject: 'User' },
       { action: 'create', subject: 'BibleTranslation' },
     ]);
@@ -68,18 +69,27 @@ describe('capabilitiesOf', () => {
     expect(capabilitiesOf(rules, null).canCreateMemberAccounts).toBe(false);
   });
 
-  it('needs both creating accounts and setting passwords to manage accounts', () => {
+  it('needs creating, editing any account and setting passwords to manage accounts', () => {
     const createOnly = packed([
       { action: 'read', subject: 'User' },
       { action: 'create', subject: 'User' },
     ]);
     expect(capabilitiesOf(createOnly, null).canManageAccounts).toBe(false);
-    const both = packed([
+    // Everyone may edit their own account: that is not editing any account.
+    const ownOnly = packed([
       { action: 'read', subject: 'User' },
       { action: 'create', subject: 'User' },
+      { action: 'update', subject: 'User', conditions: { id: 'me' } },
       { action: 'resetPassword', subject: 'User' },
     ]);
-    expect(capabilitiesOf(both, null).canManageAccounts).toBe(true);
+    expect(capabilitiesOf(ownOnly, null).canManageAccounts).toBe(false);
+    const all = packed([
+      { action: 'read', subject: 'User' },
+      { action: 'create', subject: 'User' },
+      { action: 'update', subject: 'User' },
+      { action: 'resetPassword', subject: 'User' },
+    ]);
+    expect(capabilitiesOf(all, null).canManageAccounts).toBe(true);
   });
 
   it('refuses everything when there are no rules', () => {

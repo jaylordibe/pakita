@@ -357,6 +357,11 @@ async function start(): Promise<void> {
   handle(IpcChannel.accountsResetPassword, uuid, (accountId) =>
     controller.resetAccountPassword(accountId),
   );
+  handle(
+    IpcChannel.accountsUpdate,
+    z.object({ accountId: uuid, input: newAccountInputSchema }).strict(),
+    ({ accountId, input }) => controller.updateAccount(accountId, input),
+  );
   handle(IpcChannel.invitationsListRoles, noPayload, () =>
     controller.listInvitableRoles(),
   );

@@ -24,6 +24,10 @@ export const NO_CAPABILITIES: AccountCapabilities = {
 // belongs to (a rule conditioned on each one's id), so only a rule with no
 // condition — every platform role's "read any workspace" — reads this one.
 const UNKNOWN_CHURCH_ID = '00000000-0000-0000-0000-000000000000';
+// Likewise an account that is nobody's own: everyone may edit their own
+// account (a rule conditioned on their id), so only "edit any account" edits
+// this one.
+const UNKNOWN_ACCOUNT_ID = '00000000-0000-0000-0000-000000000000';
 
 /**
  * Which administrative actions these rules allow. `workspaceId` is the open
@@ -45,11 +49,15 @@ export function capabilitiesOf(
       subject('Workspace', { id: UNKNOWN_CHURCH_ID }) as never,
     ),
     canImportBibles: ability.can('create', 'BibleTranslation'),
-    // Creating accounts and setting their passwords are separate permissions
-    // on the server; the account screen needs both.
+    // Creating, editing and setting the passwords of accounts are separate
+    // permissions on the server; the account screen needs all three.
     canManageAccounts:
       ability.can('read', 'User') &&
       ability.can('create', 'User') &&
+      ability.can(
+        'update',
+        subject('User', { id: UNKNOWN_ACCOUNT_ID }) as never,
+      ) &&
       ability.can('resetPassword', 'User'),
     canManageChurches: ability.can('create', 'Workspace'),
     canInviteMembers:

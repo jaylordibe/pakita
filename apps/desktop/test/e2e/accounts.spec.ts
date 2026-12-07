@@ -296,6 +296,68 @@ test('the administrator starts a church, naming its owner, and later replaces th
   await signOut();
 });
 
+test("the administrator corrects a person's name, email and username", async () => {
+  const MISTYPED_EMAIL = `mistyped-${process.pid}@example.org`;
+  const CORRECTED_EMAIL = `corrected-${process.pid}@example.org`;
+  await api.adminRequest('POST', '/api/users', {
+    email: MISTYPED_EMAIL,
+    firstName: 'Marc',
+    lastName: 'Mistyped',
+    password: 'first-password-1',
+  });
+  await signIn(api.administrator.identifier, api.administrator.password);
+  await operator.getByTestId('tab-people').click();
+  await operator.getByTestId(`account-${MISTYPED_EMAIL}`).click();
+
+  await operator.getByTestId('account-edit').click();
+  await expect(operator.getByTestId('account-first-name')).toHaveValue('Marc');
+  await expect(operator.getByTestId('account-email')).toHaveValue(
+    MISTYPED_EMAIL,
+  );
+  // An email another account has is refused, and the form stays open.
+  await operator.getByTestId('account-email').fill(api.owner.identifier);
+  await expect(operator.getByTestId('account-email-change-note')).toBeVisible();
+  await operator.getByTestId('account-save').click();
+  await expect(operator.getByRole('alert')).toBeVisible();
+  await expect(operator.getByTestId('account-save')).toBeVisible();
+
+  await operator.getByTestId('account-first-name').fill('Mark');
+  await operator.getByTestId('account-last-name').fill('Corrected');
+  await operator.getByTestId('account-email').fill(CORRECTED_EMAIL);
+  await operator.getByTestId('account-username').fill(`mark-${process.pid}`);
+  await operator.getByTestId('account-save').click();
+
+  await expect(
+    operator.getByRole('heading', { name: 'Mark Corrected' }),
+  ).toBeVisible();
+  await expect(operator.getByRole('alert')).toHaveCount(0);
+  await expect(
+    operator.getByTestId(`account-${CORRECTED_EMAIL}`),
+  ).toContainText('Mark Corrected');
+  await expect(operator.getByTestId(`account-${MISTYPED_EMAIL}`)).toHaveCount(
+    0,
+  );
+
+  // The person signs in with the new email; the old one is gone.
+  const signInWith = (identifier: string) =>
+    fetch(`${api.origin}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, password: 'first-password-1' }),
+    });
+  expect((await signInWith(CORRECTED_EMAIL)).ok).toBe(true);
+  expect((await signInWith(MISTYPED_EMAIL)).status).toBe(401);
+
+  // A username, once set, can be changed but not left empty.
+  await operator.getByTestId('account-edit').click();
+  await expect(operator.getByTestId('account-username')).toHaveAttribute(
+    'required',
+    '',
+  );
+  await operator.getByTestId('account-edit-cancel').click();
+  await signOut();
+});
+
 test('platform staff without administration see what their role is for, and no church', async () => {
   const engineer = await api.adminRequest<{ id: string }>(
     'POST',

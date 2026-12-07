@@ -493,6 +493,31 @@ export class AppController {
     return { account: toManagedAccount(user), temporaryPassword };
   }
 
+  /**
+   * An administrator corrects someone's name, email or username. A changed
+   * email is what they sign in with from then on; the server keeps their
+   * sessions, and records the change. It cannot remove a username, so `null`
+   * leaves the current one.
+   */
+  async updateAccount(
+    accountId: string,
+    input: NewAccountInput,
+  ): Promise<ManagedAccount> {
+    await this.sessionReady;
+    const user = await this.requireSession().request({
+      method: 'PATCH',
+      path: `/api/users/${accountId}`,
+      schema: managedUserSchema,
+      body: {
+        email: input.email,
+        ...(input.username ? { username: input.username } : {}),
+        firstName: input.firstName,
+        lastName: input.lastName,
+      },
+    });
+    return toManagedAccount(user);
+  }
+
   // ── Invitations to the open church ────────────────────────────────────
 
   /** The roles the signed-in person may give in the open church. */
@@ -739,6 +764,8 @@ export class AppController {
         id: user.id,
         email: user.email,
         username: input.username,
+        firstName: user.firstName,
+        lastName: user.lastName,
         displayName: `${user.firstName} ${user.lastName}`.trim(),
         isActive: true,
         isPasswordChangeRequired: true,
@@ -2164,6 +2191,8 @@ function toManagedAccount(user: z.infer<typeof userSchema>): ManagedAccount {
     id: user.id,
     email: user.email,
     username: user.username,
+    firstName: user.firstName,
+    lastName: user.lastName,
     displayName: `${user.firstName} ${user.lastName}`.trim(),
     isActive: user.isActive,
     isPasswordChangeRequired: user.isPasswordChangeRequired,

@@ -20,8 +20,9 @@ import { vTooltip } from '../tooltip';
 // The church server's accounts, for its administrator: Pakita has no public
 // sign-up, so every account is created here, with a one-time password the
 // person replaces at their first sign-in. A forgotten password is replaced
-// the same way. Each account shows what it belongs to: the server's staff
-// hold platform roles; everyone else belongs to churches, or to none yet.
+// the same way, and a wrong name, email or username is corrected here. Each
+// account shows what it belongs to: the server's staff hold platform roles;
+// everyone else belongs to churches, or to none yet.
 // The list is searched and paged on the server.
 
 const limits = apiConstraints.CreateUserDto;
@@ -31,6 +32,8 @@ const { search, items: accounts, hasMore, isLoading } = people;
 /** Kept apart from the list: a new search must not close the open account. */
 const selected = ref<ListedAccount | null>(null);
 const isCreating = ref(false);
+/** Correcting the selected account's name, email or username. */
+const isEditing = ref(false);
 const isBusy = ref(false);
 const errorMessage = ref<string | null>(null);
 const issued = ref<IssuedPassword | null>(null);
@@ -38,8 +41,21 @@ const issued = ref<IssuedPassword | null>(null);
 const blank = () => ({ email: '', username: '', firstName: '', lastName: '' });
 const form = reactive(blank());
 
+/** The server cannot remove a username once set, so editing keeps one. */
+const hasUsername = computed(
+  () => isEditing.value && Boolean(selected.value?.username),
+);
+
 const shownError = computed(
   () => errorMessage.value ?? people.errorMessage.value,
+);
+
+/** The email the open form started with, to say when sign-in will change. */
+const originalEmail = ref('');
+const isEmailChanged = computed(
+  () =>
+    isEditing.value &&
+    form.email.trim().toLowerCase() !== originalEmail.value.toLowerCase(),
 );
 
 function startNew(): void {
@@ -47,14 +63,40 @@ function startNew(): void {
   selected.value = null;
   issued.value = null;
   errorMessage.value = null;
+  isEditing.value = false;
   isCreating.value = true;
 }
 
 function open(account: ListedAccount): void {
   selected.value = account;
   isCreating.value = false;
+  isEditing.value = false;
   issued.value = null;
   errorMessage.value = null;
+}
+
+function startEdit(): void {
+  const account = selected.value;
+  if (!account) return;
+  Object.assign(form, {
+    email: account.email,
+    username: account.username ?? '',
+    firstName: account.firstName,
+    lastName: account.lastName,
+  });
+  originalEmail.value = account.email;
+  issued.value = null;
+  errorMessage.value = null;
+  isEditing.value = true;
+}
+
+function cancelEdit(): void {
+  isEditing.value = false;
+  errorMessage.value = null;
+}
+
+function submit(): Promise<void> {
+  return isEditing.value ? save() : create();
 }
 
 async function create(): Promise<void> {
@@ -74,6 +116,28 @@ async function create(): Promise<void> {
       platformRoles: [],
       churches: [],
     };
+    await people.reload();
+  } catch (error) {
+    errorMessage.value = messageOf(error);
+  } finally {
+    isBusy.value = false;
+  }
+}
+
+async function save(): Promise<void> {
+  const account = selected.value;
+  if (!account) return;
+  errorMessage.value = null;
+  isBusy.value = true;
+  try {
+    const updated = await window.pakita.accounts.update(account.id, {
+      email: form.email.trim(),
+      username: form.username.trim() || null,
+      firstName: form.firstName.trim(),
+      lastName: form.lastName.trim(),
+    });
+    selected.value = { ...account, ...updated };
+    isEditing.value = false;
     await people.reload();
   } catch (error) {
     errorMessage.value = messageOf(error);
@@ -165,8 +229,37 @@ onMounted(() => void people.reload());
     </aside>
 
     <main class="panel-content">
-      <form v-if="isCreating" class="editor" @submit.prevent="create">
-        <div class="page-head">
+      <form
+        v-if="isCreating || (isEditing && selected)"
+        class="editor"
+        @submit.prevent="submit"
+      >
+        <div v-if="isEditing && selected" class="page-head">
+          <div class="titles">
+            <h2>Edit {{ selected.displayName }}</h2>
+            <p class="muted">
+              Their password, churches and roles stay as they are.
+            </p>
+          </div>
+          <button
+            type="button"
+            :disabled="isBusy"
+            data-testid="account-edit-cancel"
+            @click="cancelEdit"
+          >
+            Cancel
+          </button>
+          <button
+            class="primary"
+            type="submit"
+            :disabled="isBusy"
+            data-testid="account-save"
+          >
+            <AppIcon name="check" />
+            {{ isBusy ? 'Saving…' : 'Save' }}
+          </button>
+        </div>
+        <div v-else class="page-head">
           <div class="titles">
             <h2>New account</h2>
             <p class="muted">
@@ -216,7 +309,7 @@ onMounted(() => void people.reload());
             />
           </label>
           <label>
-            Username <span class="faint">(optional)</span>
+            {{ hasUsername ? 'Username' : 'Username (optional)' }}
             <input
               v-model="form.username"
               v-tooltip="`Letters, numbers, dot, underscore and dash`"
@@ -225,9 +318,17 @@ onMounted(() => void people.reload());
               :minlength="limits.username.minLength"
               :maxlength="limits.username.maxLength"
               :pattern="limits.username.pattern"
+              :required="hasUsername"
             />
           </label>
         </div>
+        <p
+          v-if="isEmailChanged"
+          class="muted"
+          data-testid="account-email-change-note"
+        >
+          They will sign in with the new email from now on. Let them know.
+        </p>
       </form>
 
       <template v-else-if="selected">
@@ -241,6 +342,14 @@ onMounted(() => void people.reload());
               >
             </p>
           </div>
+          <button
+            :disabled="isBusy"
+            data-testid="account-edit"
+            @click="startEdit"
+          >
+            <AppIcon name="pencil" />
+            Edit
+          </button>
           <button
             :disabled="isBusy"
             data-testid="account-reset-password"

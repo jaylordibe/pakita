@@ -56,6 +56,8 @@ const pakita: PakitaApi = {
     create: (input) => invoke(IpcChannel.accountsCreate, input),
     resetPassword: (accountId) =>
       invoke(IpcChannel.accountsResetPassword, accountId),
+    update: (accountId, input) =>
+      invoke(IpcChannel.accountsUpdate, { accountId, input }),
   },
   invitations: {
     listRoles: () => invoke(IpcChannel.invitationsListRoles),

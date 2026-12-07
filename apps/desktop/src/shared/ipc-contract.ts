@@ -35,6 +35,7 @@ export const IpcChannel = {
   accountsList: 'accounts:list',
   accountsCreate: 'accounts:create',
   accountsResetPassword: 'accounts:reset-password',
+  accountsUpdate: 'accounts:update',
   invitationsListRoles: 'invitations:list-roles',
   invitationsList: 'invitations:list',
   invitationsCreate: 'invitations:create',
@@ -175,6 +176,8 @@ export interface ManagedAccount {
   readonly id: string;
   readonly email: string;
   readonly username: string | null;
+  readonly firstName: string;
+  readonly lastName: string;
   readonly displayName: string;
   readonly isActive: boolean;
   /** Still on a password an administrator chose. */
@@ -674,6 +677,11 @@ export interface PakitaApi {
     create(input: NewAccountInput): Promise<IssuedPassword>;
     /** Gives the account a new one-time password and ends its sessions. */
     resetPassword(accountId: string): Promise<IssuedPassword>;
+    /**
+     * Changes the account's name, email and username (the fields it was
+     * created with). The server cannot remove a username: `null` keeps it.
+     */
+    update(accountId: string, input: NewAccountInput): Promise<ManagedAccount>;
   };
   /** Invitations to the open church. */
   readonly invitations: {
