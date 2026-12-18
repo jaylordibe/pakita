@@ -99,14 +99,17 @@ export const ALLOWLISTED_ADVISORIES = [
       'GHSA-xm6h-2993-3ch9',
       'GHSA-9hmx-4f52-v64x',
       'GHSA-9239-v992-p74f',
+      'GHSA-5qxq-cgm8-6j7r',
+      'GHSA-343g-5v7x-x325',
     ],
     package: 'tar',
     reason:
       'node-tar extraction flaws (symlink escapes, PAX header parsing, memory ' +
       'and CPU exhaustion) fixed only in tar 8, a new API: node-gyp still ' +
       'calls `stream.pipe(tar.extract())`, which tar 8 removed, and both ' +
-      'parents (electron-builder 26.18, node-gyp 13.1, the latest) declare ' +
-      'tar ^7.5.7, so no compatible patched version exists. tar is build ' +
+      'parents (electron-builder 26.18, the latest; node-gyp 12.4, which ' +
+      '@electron/rebuild 4.2, the latest, requires) accept only tar 7, so ' +
+      'no compatible patched version exists. tar is build ' +
       'tooling only: it is in neither the server image nor the installed ' +
       'app, and it only reads archives the build itself downloads from the ' +
       'Electron and Node.js release servers, checked against their ' +
