@@ -219,6 +219,23 @@ jobs:
         if: failure()
         run: docker compose --env-file .env.test logs --no-color --tail=200
 
+  # One stable result for the e2e shards, for the branch ruleset to require.
+  # The shards' own names ("E2E (shard 2/4)") change with the shard count, so
+  # they cannot be required checks without making the count a second knob.
+  # This fails unless every shard passed, including when one was skipped.
+  e2e-result:
+    name: E2E
+    needs: [e2e]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.e2e.result }}
+        run: test "$RESULT" = success
+
   # The application refuses to boot when the permission catalog in the code
   # and the rows in the database disagree, so this runs on a throwaway
   # database rather than surfacing at deploy time when the healthcheck fails
