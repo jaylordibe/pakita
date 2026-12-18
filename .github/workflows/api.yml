@@ -229,6 +229,11 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    # Nothing is checked out here, so the workflow's default apps/api does not
+    # exist; the workspace itself always does.
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
 
     steps:
       - name: Every shard passed
