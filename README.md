@@ -103,15 +103,16 @@ that church. These are the sample church's, all with the password
 
 **Platform accounts** run the server itself and belong to no church.
 `prisma:seed` creates them from the `SEED_*` values in `apps/api/.env`
-(below are the defaults in `apps/api/.env.example`):
+(below are the defaults in `apps/api/.env.example`; each password is the
+matching `SEED_*_PASSWORD` there):
 
-| Platform role | Email | Password | What it is for |
-|---|---|---|---|
-| Platform admin | `admin@example.com` | `admin-local-dev-1` | Server staff, on the Server screen: creates accounts, creates churches and names their owners, imports and publishes Bibles for every church |
-| Platform engineer | `engineer@example.com` | `engineer-local-dev-1` | Server staff: diagnostics and background jobs, in the API |
-| Platform technical support | `tech-support@example.com` | `tech-support-local-dev-1` | Server staff: incident investigation and retries, in the API |
-| Platform app support | `app-support@example.com` | `app-support-local-dev-1` | Server staff: account status and signing accounts out, in the API |
-| None | `user@example.com` | `user-local-dev-1` | An account with no church yet: join one with an invitation code |
+| Platform role | Email | What it is for |
+|---|---|---|
+| Platform admin | `admin@example.com` | Server staff, on the Server screen: creates accounts, creates churches and names their owners, imports and publishes Bibles for every church |
+| Platform engineer | `engineer@example.com` | Server staff: diagnostics and background jobs, in the API |
+| Platform technical support | `tech-support@example.com` | Server staff: incident investigation and retries, in the API |
+| Platform app support | `app-support@example.com` | Server staff: account status and signing accounts out, in the API |
+| None | `user@example.com` | An account with no church yet: join one with an invitation code |
 
 Platform accounts never join a church; someone who is both uses two accounts.
 In the desktop app they land on the **Server** screen instead of a church.
