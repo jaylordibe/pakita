@@ -27,9 +27,13 @@ A church runs its own Pakita server with Docker Compose: see
 [`deploy/README.md`](deploy/README.md), or
 [`deploy/shared-server.md`](deploy/shared-server.md) on a machine whose
 existing reverse proxy (nginx) already serves other sites. Uploaded videos
-and images stay on the server, or in a Google Cloud Storage bucket. Desktop
-installers are on the
-[releases page](https://github.com/jaylordibe/pakita/releases).
+and images stay on the server, or in a Google Cloud Storage bucket.
+
+Desktop installers for macOS (Apple Silicon and Intel), Windows (x64) and
+Linux (x64, AppImage and .deb) are on the
+[releases page](https://github.com/jaylordibe/pakita/releases). They are not
+code-signed yet, so each OS warns on first launch: see
+[first launch on each OS](deploy/README.md#desktop-installers).
 
 ## Develop locally
 
@@ -143,10 +147,16 @@ they invite existing accounts, or create accounts that arrive already in the
 church. Importing a full Bible from USFM files (eBible.org downloads work) is
 the platform admin's job, on the Server screen.
 
-Tests, lint and the other commands, and which of them each change must
-pass, are listed in each app's `AGENTS.md`:
+Build, lint or unit-test every app from the repository root with
+`pnpm build`, `pnpm lint` and `pnpm test`. The other commands, and which of
+them each change must pass, are listed in each app's `AGENTS.md`:
 [`apps/api/AGENTS.md`](apps/api/AGENTS.md) and
 [`apps/desktop/AGENTS.md`](apps/desktop/AGENTS.md).
+
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md); please don't
+open a public issue.
 
 ## Licence
 

@@ -3,8 +3,8 @@
 > is recorded in the root [`NOTICE`](../../NOTICE)). The documentation below is
 > the template's, kept because it describes this code. Two differences: run
 > commands from a pnpm workspace (see the root [`AGENTS.md`](../../AGENTS.md)),
-> and the image publishing workflow is not part of Pakita yet — it returns with
-> Pakita's release tooling. Pakita has also removed the template's email, SMS
+> and CI and image publishing live in the root
+> [`.github/workflows/`](../../.github/workflows). Pakita has also removed the template's email, SMS
 > and Turnstile integrations: it uses no outside service, accounts are created
 > by an administrator, and invitations are one-time codes (see `AGENTS.md`).
 
@@ -74,11 +74,11 @@ TypeScript  →  ESLint  →  config validation  →  boot-time checks  →  e2e
 | **Config validation** | Unsafe configuration, before a request is served | In production: a wildcard `CORS_ORIGIN`, a `TRUST_PROXY` that names no proxy hop, the `stub` storage provider. Everywhere: a blank, short or template `JWT_SECRET`, and `REDIS_TLS_ENABLED` disagreeing with the `redis://` / `rediss://` scheme — [`env.validation.ts`](src/config/env.validation.ts) |
 | **Boot checks** | An application whose wiring is inconsistent | A route handler with no authorization decision; a permission catalog that differs from the database; a role assigned outside its scope; a job with no handler, or a queue with no processor |
 | **e2e tests** | Behaviour that breaks under real conditions | Run against real PostgreSQL, Redis and S3-compatible storage — no mocks. Concurrent refresh-token replay revokes the whole family; concurrent demotion never leaves a workspace with zero owners; an invitation redeemed twice at once yields one membership; tenant isolation holds under a forged path parameter |
-| **CI** | Regressions and known-vulnerable artifacts | Lint, build, unit tests and four sharded e2e jobs; the RBAC catalog projected onto a fresh database and checked; the container image built and scanned with Trivy; a dependency audit gate and Trivy filesystem scan; a weekly authenticated OWASP ZAP API scan — [`.github/workflows/`](.github/workflows) |
+| **CI** | Regressions and known-vulnerable artifacts | Lint, build, unit tests and four sharded e2e jobs; the RBAC catalog projected onto a fresh database and checked; the container image built and scanned with Trivy; a dependency audit gate and Trivy filesystem scan; a weekly authenticated OWASP ZAP API scan — [`.github/workflows/`](../../.github/workflows) |
 
 Two details matter more than the list. The dependency audit fails on any high
 or critical advisory **except** one with a documented, dated exception in
-[`audit-gate.mjs`](.github/scripts/audit-gate.mjs), and it flags exceptions
+[`audit-gate.mjs`](../../.github/scripts/audit-gate.mjs), and it flags exceptions
 that go stale. So an unfixable finding cannot force a choice between a
 permanently red build and deleting the gate. And the authorization boot checks
 fail closed on purpose: **an authorization hole should be a failed deploy, not
@@ -473,6 +473,6 @@ worker with `QUEUE_WORKER_ENABLED=true`.
 
 **Production decisions included.**
 
-MIT licensed. See [LICENSE](LICENSE).
+Pakita is licensed under the AGPL-3.0-or-later: see the root [LICENSE](../../LICENSE). The template's MIT notice is kept in [NOTICE](../../NOTICE).
 
 </div>
