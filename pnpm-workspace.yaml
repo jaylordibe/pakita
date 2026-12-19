@@ -35,7 +35,7 @@ catalog:
   pg: ^8.20.0
   prettier: ^3.4.2
   typescript: ~6.0.3
-  typescript-eslint: ^8.20.0
+  typescript-eslint: ^8.74.0
   zod: ^4.2.0
 
 # `pnpm deploy` (the API image's production dependencies) needs this
@@ -76,6 +76,13 @@ overrides:
   # Prisma's config loader pins effect 3.20.0 (GHSA-7589-6fvf-x4pw, ReDoS);
   # no 7.x Prisma ships the fix. Drop once Prisma depends on >=3.22.1.
   '@prisma/config>effect': ^3.22.2
+  # app-builder-lib (electron-builder 26.18, the latest) pins semver ~7.7.3;
+  # GHSA-rfgr-cjwv-66j6 (ReDoS) is fixed only in 7.8.6. Same major, same API.
+  # Drop once app-builder-lib allows >=7.8.6.
+  'app-builder-lib>semver': ^7.8.6
+  # bullmq 5.81.3 pins semver exactly 7.8.5 (same advisory); 7.8.6 is its
+  # patch release. Drop when upgrading bullmq past a release that allows it.
+  'bullmq>semver': 7.8.6
   fast-uri: ^3.1.9
   fast-xml-builder: ^1.1.7
   'gaxios@7.1.3': 7.1.4
