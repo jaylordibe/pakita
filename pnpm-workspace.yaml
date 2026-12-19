@@ -83,6 +83,10 @@ overrides:
   # bullmq 5.81.3 pins semver exactly 7.8.5 (same advisory); 7.8.6 is its
   # patch release. Drop when upgrading bullmq past a release that allows it.
   'bullmq>semver': 7.8.6
+  # @nestjs/cli 12.0.15 (the latest) pins minimatch exactly 11.0.9
+  # (GHSA-3924-r96c-gp9w); 11.0.10 is its patch release, as nestjs-api-starter
+  # already resolves. Drop once @nestjs/cli depends on >=11.0.10.
+  '@nestjs/cli>minimatch': ^11.0.10
   fast-uri: ^3.1.9
   fast-xml-builder: ^1.1.7
   'gaxios@7.1.3': 7.1.4
