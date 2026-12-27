@@ -33,6 +33,7 @@ import StylesPanel from '../components/StylesPanel.vue';
 import BackgroundsPanel from '../components/BackgroundsPanel.vue';
 import { lyricsWithStanzaBreaks } from '../clipboard-lyrics';
 import { messageOf } from '../errors';
+import { useSignOut } from '../sign-out';
 import { vTooltip } from '../tooltip';
 
 const props = defineProps<{
@@ -546,14 +547,11 @@ async function onSaved(song: Song): Promise<void> {
   await showPlaylist.value?.reload();
 }
 
-async function signOut(): Promise<void> {
-  if ((await window.pakita.live.getState()).isLive) {
-    errorMessage.value = 'Stop presenting before signing out.';
-    return;
-  }
-  await window.pakita.account.signOut();
-  emit('signedOut');
-}
+// Shown over every tab, unlike `errorMessage`, which belongs to Show: the
+// account menu is reachable from all of them.
+const signOutError = ref<string | null>(null);
+const signOut = useSignOut(signOutError, () => emit('signedOut'));
+watch([tab, () => props.live.isLive], () => (signOutError.value = null));
 
 watch(search, () => void refreshLibrary());
 watch(tab, (mode) => emit('mode', mode), { immediate: true });
@@ -594,6 +592,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
     :tabs="TABS"
     :active-tab="tab"
     :display-name="props.account.displayName"
+    :error="signOutError"
     @select="chooseTab($event)"
   >
     <template #status>

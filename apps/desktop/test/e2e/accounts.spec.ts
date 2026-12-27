@@ -150,6 +150,13 @@ test('the new person must choose their own password before anything else', async
   expect(refused.status).toBe(401);
 });
 
+test('someone with no church yet can sign out from the church list', async () => {
+  await operator.getByTestId('sign-out').click();
+  await expect(operator.getByTestId('sign-in-identifier')).toBeVisible();
+  await signIn(NEW_EMAIL, OWN_PASSWORD);
+  await expect(operator.getByTestId('invitation-code')).toBeVisible();
+});
+
 test('joins the church with the invitation code', async () => {
   await operator.getByTestId('invitation-code').fill(invitationCode);
   await operator.getByTestId('invitation-join').click();

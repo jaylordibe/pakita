@@ -208,6 +208,21 @@ test('keeps the presentation in the operator’s hands', async () => {
   await expect(operator.getByTestId('library-search')).toBeVisible();
 });
 
+test('says why signing out is refused while presenting, on any tab', async () => {
+  for (const tab of ['bible', 'playlists', 'show']) {
+    await operator.getByTestId(`tab-${tab}`).click();
+    await expect(operator.getByRole('alert')).toHaveCount(0);
+    await operator.getByTestId('account-menu').click();
+    await operator.getByTestId('sign-out').click();
+    await expect(operator.getByRole('alert')).toHaveText(
+      'Stop presenting before signing out.',
+    );
+  }
+  // Still signed in, still presenting.
+  const state = await operator.evaluate(() => window.pakita.live.getState());
+  expect(state.isLive).toBe(true);
+});
+
 test('a synchronisation never replaces what is on the projector', async () => {
   const projector = await findProjector(application);
   const [song] = (

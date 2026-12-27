@@ -5,6 +5,7 @@ import type { WorkspaceSummary } from '../../../shared/ipc-contract';
 import pakitaMark from '../assets/pakita-mark.png';
 import AppIcon from '../components/AppIcon.vue';
 import { messageOf } from '../errors';
+import { useSignOut } from '../sign-out';
 
 const props = defineProps<{
   canGoBack: boolean;
@@ -14,7 +15,11 @@ const props = defineProps<{
    */
   opensOnlyChurch: boolean;
 }>();
-const emit = defineEmits<{ selected: [workspaceId: string]; back: [] }>();
+const emit = defineEmits<{
+  selected: [workspaceId: string];
+  back: [];
+  signedOut: [];
+}>();
 
 const workspaces = ref<WorkspaceSummary[] | null>(null);
 const errorMessage = ref<string | null>(null);
@@ -22,6 +27,8 @@ const isBusy = ref(false);
 const invitationCode = ref('');
 /** The church being opened without asking, while it opens. */
 const openingName = ref<string | null>(null);
+
+const signOut = useSignOut(errorMessage, () => emit('signedOut'));
 
 /** Joins the church an administrator gave this person a code for. */
 async function join(): Promise<void> {
@@ -130,6 +137,16 @@ async function select(workspaceId: string): Promise<void> {
       >
         <AppIcon name="arrow-left" />
         Back to the library
+      </button>
+      <button
+        type="button"
+        class="ghost back"
+        data-testid="sign-out"
+        :disabled="isBusy"
+        @click="signOut"
+      >
+        <AppIcon name="log-out" />
+        Sign out
       </button>
     </div>
   </div>

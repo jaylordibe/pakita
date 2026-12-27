@@ -604,7 +604,7 @@ export class AppController {
     const account = this.session?.getAccount() ?? null;
     this.cancelDatabaseReopen();
     this.stopBackgroundSync();
-    await this.session?.signOut();
+    this.session?.signOut();
     await this.database?.close();
     this.database = null;
     this.syncEngine = null;

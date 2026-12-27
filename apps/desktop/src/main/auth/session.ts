@@ -158,10 +158,11 @@ export class Session {
   }
 
   /**
-   * Ends the session on the server (best effort: offline, the token simply
-   * expires) and forgets the account on this laptop.
+   * Forgets the account on this laptop, and ends the session on the server
+   * without waiting for its answer (best effort: offline, the token simply
+   * expires), so a server that does not respond never holds up a sign-out.
    */
-  async signOut(): Promise<void> {
+  signOut(): void {
     this.generation += 1;
     const { refreshToken } = this;
     this.accessToken = null;
@@ -172,7 +173,7 @@ export class Session {
     // has already rotated it, that refresh ends its own new token when it
     // returns (see `refresh`), so either way no session outlives this call.
     if (refreshToken) {
-      await this.endServerSession(refreshToken);
+      void this.endServerSession(refreshToken);
     }
   }
 

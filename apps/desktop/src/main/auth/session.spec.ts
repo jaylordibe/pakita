@@ -152,7 +152,7 @@ describe('Session', () => {
 
   it('sends the device token an earlier sign-in was given, even after sign-out', async () => {
     await session.signIn('operator', 'secret');
-    await session.signOut();
+    session.signOut();
     await session.signIn('operator', 'secret');
 
     expect(server.state.presentedDeviceTokens).toEqual([[], ['device-1']]);
@@ -204,12 +204,36 @@ describe('Session', () => {
 
   it('forgets everything on sign-out', async () => {
     await session.signIn('operator', 'secret');
-    await session.signOut();
+    session.signOut();
     expect(store.loadAccount()).toBeNull();
     await expect(store.loadRefreshToken()).resolves.toBeNull();
     await expect(session.request(protectedRequest)).rejects.toBeInstanceOf(
       SignInRequiredError,
     );
+  });
+
+  it('ends the session on the server without waiting for its answer', async () => {
+    const loggedOutTokens: unknown[] = [];
+    const silent = await Session.restore(
+      new ApiClient('https://pakita.example.org', (url, init) => {
+        if (new URL(url).pathname !== '/api/auth/logout') {
+          return server.fetchFunction(url, init);
+        }
+        loggedOutTokens.push(JSON.parse(String(init?.body)));
+        return new Promise<Response>(() => {}); // never answers
+      }),
+      store,
+      null,
+    );
+    await silent.signIn('operator', 'secret');
+
+    // Nothing for the app to wait on: not a promise of the server's answer.
+    const result: unknown = silent.signOut();
+
+    expect(result).toBeUndefined();
+    expect(loggedOutTokens).toEqual([{ refreshToken: 'refresh-1' }]);
+    expect(store.loadAccount()).toBeNull();
+    await expect(store.loadRefreshToken()).resolves.toBeNull();
   });
 
   describe('on a password an administrator chose', () => {
@@ -258,7 +282,7 @@ describe('Session', () => {
     it('cannot undo a sign-out: its new token is ended, not stored', async () => {
       const { request, release } = await pendingRefresh();
 
-      await session.signOut();
+      session.signOut();
       release();
 
       await expect(request).rejects.toBeInstanceOf(SignInRequiredError);

@@ -15,6 +15,8 @@ defineProps<{
   tabs: ReadonlyArray<{ id: TabId; label: string; icon: IconName }>;
   activeTab: TabId;
   displayName: string;
+  /** Why an account-menu action failed: shown under the bar, on every tab. */
+  error: string | null;
 }>();
 const emit = defineEmits<{ select: [tab: TabId] }>();
 </script>
@@ -63,6 +65,11 @@ const emit = defineEmits<{ select: [tab: TabId] }>();
       </AccountMenu>
     </header>
 
+    <p v-if="error" class="error" role="alert">
+      <AppIcon name="alert" />
+      <span>{{ error }}</span>
+    </p>
+
     <div class="content">
       <slot />
     </div>
@@ -72,7 +79,7 @@ const emit = defineEmits<{ select: [tab: TabId] }>();
 <style scoped>
 .layout {
   display: grid;
-  grid-template-rows: var(--bar-height) minmax(0, 1fr);
+  grid-template-rows: var(--bar-height) auto minmax(0, 1fr);
   height: 100%;
 }
 
@@ -174,7 +181,13 @@ const emit = defineEmits<{ select: [tab: TabId] }>();
   margin-left: 0.25rem;
 }
 
+.error {
+  margin: 0.75rem;
+}
+
 .content {
+  /* The last row, whether or not an error takes the one above. */
+  grid-row: 3;
   min-width: 0;
   min-height: 0;
 }

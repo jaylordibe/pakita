@@ -109,6 +109,13 @@ async function onChurchSelected(): Promise<void> {
   await refresh();
 }
 
+// The next person signing in goes straight into their only church, even if
+// this one had asked for the list.
+async function onSignedOut(): Promise<void> {
+  isChurchListRequested.value = false;
+  await refresh();
+}
+
 async function refresh(): Promise<void> {
   state.value = await window.pakita.app.getState();
   const account = state.value.account;
@@ -200,6 +207,7 @@ onUnmounted(() => {
           :opens-only-church="!isChurchListRequested"
           @selected="onChurchSelected"
           @back="backToLibrary"
+          @signed-out="onSignedOut"
         />
         <ServerView
           v-else-if="screen === 'server' && state?.account && capabilities"

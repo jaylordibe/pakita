@@ -10,7 +10,7 @@ import AppIcon, { type IconName } from '../components/AppIcon.vue';
 import AppShell from '../components/AppShell.vue';
 import ChurchesPanel from '../components/ChurchesPanel.vue';
 import ServerBiblePanel from '../components/ServerBiblePanel.vue';
-import { messageOf } from '../errors';
+import { useSignOut } from '../sign-out';
 
 // The Server screen: where the server's staff (a platform role) land instead
 // of a church. They run the server and never belong to a church, so it shows
@@ -39,18 +39,7 @@ const TABS = computed(() => {
 const tab = ref<Tab>('churches');
 const errorMessage = ref<string | null>(null);
 
-async function signOut(): Promise<void> {
-  if ((await window.pakita.live.getState()).isLive) {
-    errorMessage.value = 'Stop presenting before signing out.';
-    return;
-  }
-  try {
-    await window.pakita.account.signOut();
-    emit('signedOut');
-  } catch (error) {
-    errorMessage.value = messageOf(error);
-  }
-}
+const signOut = useSignOut(errorMessage, () => emit('signedOut'));
 
 onMounted(() => {
   tab.value = TABS.value[0]?.id ?? 'churches';
@@ -63,6 +52,7 @@ onMounted(() => {
     :tabs="TABS"
     :active-tab="tab"
     :display-name="props.account.displayName"
+    :error="errorMessage"
     @select="tab = $event"
   >
     <template #account-menu>
@@ -77,10 +67,6 @@ onMounted(() => {
       </button>
     </template>
 
-    <p v-if="errorMessage" class="error" role="alert">
-      <AppIcon name="alert" />
-      <span>{{ errorMessage }}</span>
-    </p>
     <template v-if="TABS.length > 0">
       <ChurchesPanel v-if="tab === 'churches'" />
       <AccountsPanel v-else-if="tab === 'people'" />

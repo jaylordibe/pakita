@@ -6,6 +6,7 @@ import type { AccountSummary } from '../../../shared/ipc-contract';
 import pakitaMark from '../assets/pakita-mark.png';
 import AppIcon from '../components/AppIcon.vue';
 import { messageOf } from '../errors';
+import { useSignOut } from '../sign-out';
 
 // Shown right after signing in with a password an administrator chose (a new
 // account, or a reset): the server answers nothing else until the person
@@ -60,10 +61,7 @@ async function change(): Promise<void> {
   }
 }
 
-async function signOut(): Promise<void> {
-  await window.pakita.account.signOut();
-  emit('signedOut');
-}
+const signOut = useSignOut(errorMessage, () => emit('signedOut'));
 </script>
 
 <template>
