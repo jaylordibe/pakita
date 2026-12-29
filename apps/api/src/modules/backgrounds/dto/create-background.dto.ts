@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import {
   IsEnum,
   IsIn,
+  IsOptional,
   IsString,
   IsUUID,
   Matches,
@@ -20,6 +21,15 @@ export const BACKGROUND_GRADIENTS = Object.values(ThemeBackground).filter(
 );
 
 export class CreateBackgroundDto {
+  /**
+   * The new background's id, when the client makes it (a laptop that saves while
+   * offline). Repeating a create with the same id returns the background it made
+   * instead of a second one; an id used for anything else is refused (409).
+   */
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )

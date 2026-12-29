@@ -9400,6 +9400,11 @@
       "CreateSongDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "description": "The new song's id, when the client makes it (a laptop that saves while\noffline). Repeating a create with the same id returns the song it made\ninstead of a second one; an id used for anything else is refused (409).",
+            "format": "uuid"
+          },
           "title": {
             "type": "string",
             "minLength": 1,
@@ -9547,6 +9552,11 @@
             "type": "string",
             "nullable": true,
             "description": "Required for an `image` or `video` background: media of that kind,\nuploaded for it. The background owns it: giving the background other\nmedia, or deleting the background, deletes this media too, unless\nanother background still shows it.",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "description": "The new background's id, when the client makes it (a laptop that saves while\noffline). Repeating a create with the same id returns the background it made\ninstead of a second one; an id used for anything else is refused (409).",
             "format": "uuid"
           },
           "name": {
@@ -9789,6 +9799,11 @@
       "CreatePlaylistDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "description": "The new playlist's id, when the client makes it (a laptop that saves while\noffline). Repeating a create with the same id returns the playlist it made\ninstead of a second one; an id used for anything else is refused (409).",
+            "format": "uuid"
+          },
           "name": {
             "type": "string",
             "minLength": 1,

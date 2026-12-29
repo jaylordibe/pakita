@@ -266,10 +266,16 @@ Gently rounded and consistent: 6px for small controls and thumbnails, 9px for bu
 - A `grip` icon in `text-faint` marks what can be dragged (the row's grip; the whole chip). The dragged item dims to 45%; a 2px `accent` line in the gap shows where it will land, and only where the drop would change something.
 - **The step buttons stay** (↑ ↓ on rows, ‹ › on chips) for keyboard and for anyone who cannot drag, shown only on the hovered or focused item. Focus follows the item it moved, and every move is announced.
 
+### Unsent changes
+
+- **Saving looks the same online and offline.** What is not uploaded yet carries a small mark at the end of its row: grey while it waits, `warning` when it needs a choice. No banner, and nothing to press: it uploads by itself.
+- **The choice is asked in plain words, in a dialog**, a row for each change: what happened, then "Keep mine" and "Use theirs" (or restore it, or let it go). Neither copy is touched until one is pressed.
+- **A dialog that loses work names what is lost**, and its safe choice ("Stay signed in") is the primary button.
+
 ### Navigation
 
 - **Mode buttons** in the top bar: an icon over a short name, Hymnal Grey at rest; the current mode is a filled violet → indigo pill with white text.
-- **The top bar's right end holds two things only.** The **sync pill** (999px, Hairline border): a status light and a word or two ("Synced 2:00 PM", "Syncing…", "Offline", "Sync failed"), and it is the button — a click syncs now, or, when signed out ("Signed out · Sign in"), opens sign-in; the full message and exact time are in its tooltip. The **account menu** opens from the avatar (the WAI-ARIA menu button pattern: arrows, Home/End, Escape back to the avatar): the name and church, then the rare and lasting actions — Change church, Re-download all, and, after a rule, Sign out. Menu items are `.menu-item` rows in `style.css`.
+- **The top bar's right end holds two things**, and a third only when a saved change needs the operator ("1 change needs your choice", in `warning`, which opens the dialog that asks). The **sync pill** (999px, Hairline border): a status light and a word or two ("Synced 2:00 PM", "Syncing…", "Offline", "Sync failed", each with "· 2 changes to upload" while some wait), and it is the button — a click syncs now, or, when signed out ("Signed out · Sign in"), opens sign-in; the full message and exact time are in its tooltip. The **account menu** opens from the avatar (the WAI-ARIA menu button pattern: arrows, Home/End, Escape back to the avatar): the name and church, then the rare and lasting actions — Change church, Re-download all, and, after a rule, Sign out. Menu items are `.menu-item` rows in `style.css`.
 
 ### Show workspace (signature)
 

@@ -13,12 +13,12 @@ import {
 import type {
   PlaylistSummary,
   PlaylistView,
-  SyncStatus,
 } from '../../../shared/ipc-contract';
 import { focusFirstEnabled, moveItem, useDragReorder } from '../drag-reorder';
 import { messageOf } from '../errors';
 import { matchesName } from '../name-search';
 import AppIcon from './AppIcon.vue';
+import UnsentMark from './UnsentMark.vue';
 import { vTooltip } from '../tooltip';
 
 const playlists = ref<PlaylistSummary[]>([]);
@@ -35,13 +35,12 @@ const isCreating = ref(false);
 const newPlaylist = reactive({ name: '', serviceDate: '' });
 const isSaving = ref(false);
 const errorMessage = ref<string | null>(null);
-// Said beside Save once the details are saved (or saved but not received
-// yet); gone at the next change to them, so it never claims more.
+// Said beside Save once the details are saved; gone at the next change to them, so it never claims more.
 const savedNote = ref<string | null>(null);
 let isConfirmRequested = false;
 watch(details, () => (savedNote.value = null), { deep: true });
 
-// Every change is saved on the server at once (and synchronised back), one
+// Every change is saved on this laptop at once (and uploaded after), one
 // save at a time: a change made while a save is in flight (a second quick
 // move) stays on screen and goes in the next save, made from the version the
 // first one returned, so the operator's own changes never conflict.
@@ -51,20 +50,11 @@ async function loadLists(): Promise<void> {
   playlists.value = await window.pakita.playlists.list();
 }
 
-// A write succeeded but the laptop has not received it yet (offline right
-// after saving): keep what is shown and say so.
-const NOT_YET_RECEIVED =
-  'Saved on the server. It appears here after the next sync.';
-
 /**
  * Shows `view`. With `keepsEdits` (a refresh after a sync), a name or date
  * the operator has changed and not saved yet stays as they typed it.
  */
-function show(view: PlaylistView | null, keepsEdits = false): void {
-  if (!view) {
-    savedNote.value = NOT_YET_RECEIVED;
-    return;
-  }
+function show(view: PlaylistView, keepsEdits = false): void {
   const before =
     keepsEdits && playlist.value?.id === view.id ? playlist.value : null;
   playlist.value = view;
@@ -82,7 +72,9 @@ async function open(playlistId: string, keepsEdits = false): Promise<void> {
   // Another playlist: what was unsaved on the previous one is not saved here.
   if (playlist.value?.id !== playlistId) hasUnsavedChange = false;
   const view = await window.pakita.playlists.get(playlistId);
-  // Null: deleted on the server since (or not received yet).
+  // A save begun meanwhile shows its own result; this copy is older.
+  if (keepsEdits && isSaving.value) return;
+  // Null: deleted elsewhere since.
   if (view) show(view, keepsEdits);
   else playlist.value = null;
 }
@@ -105,21 +97,18 @@ async function save(): Promise<void> {
         expectedSyncVersion: shown.syncVersion,
       });
       if (playlist.value?.id !== playlistId) break;
-      if (view && hasUnsavedChange) {
+      if (hasUnsavedChange) {
         // Newer changes are on screen: keep them, take the new version.
         playlist.value = { ...playlist.value, syncVersion: view.syncVersion };
       } else {
-        // Not received yet (null): nothing newer to save against.
         show(view);
-        hasUnsavedChange = false;
       }
     }
   } catch (error) {
     hasUnsavedChange = false;
     errorMessage.value = messageOf(error);
-    // Changed elsewhere: bring the newer copy down, keeping the message.
+    // Changed elsewhere: show the newer copy, keeping the message.
     const message = errorMessage.value;
-    await window.pakita.sync.now();
     await open(playlistId);
     errorMessage.value = message;
   } finally {
@@ -195,7 +184,7 @@ async function remove(): Promise<void> {
 const moveAnnouncement = ref('');
 
 // The new order shows at once; the save follows (and a failed save brings
-// the server's order back).
+// the saved order back).
 async function moveEntry(from: number, to: number): Promise<void> {
   if (!playlist.value || from === to) return;
   const entries = moveItem(playlist.value.entries, from, to);
@@ -262,8 +251,7 @@ function firstReadyIndex(): number {
 
 let unsubscribe: (() => void) | null = null;
 onMounted(async () => {
-  unsubscribe = window.pakita.sync.onStatus((status: SyncStatus) => {
-    if (status.state !== 'idle') return;
+  unsubscribe = window.pakita.sync.onContentChanged(() => {
     void loadLists();
     // Readiness changes as content arrives. Not during a save: it shows
     // the result itself, and a refresh would replace changes still unsaved.
@@ -321,6 +309,7 @@ const shownPlaylists = computed(() =>
             <span v-if="summary.serviceDate" class="item-sub">
               {{ summary.serviceDate }}
             </span>
+            <UnsentMark :state="summary.unsent" />
           </button>
         </li>
         <li v-if="playlists.length === 0" class="list-empty">

@@ -12,7 +12,6 @@ import {
 import type {
   PlaylistSummary,
   PlaylistView,
-  SyncStatus,
 } from '../../../shared/ipc-contract';
 import { matchesName } from '../name-search';
 import AppIcon from './AppIcon.vue';
@@ -134,9 +133,7 @@ function cancel(event: KeyboardEvent): void {
 let unsubscribe: (() => void) | null = null;
 onMounted(async () => {
   // Entries and their readiness change as content arrives.
-  unsubscribe = window.pakita.sync.onStatus((status: SyncStatus) => {
-    if (status.state === 'idle') void load();
-  });
+  unsubscribe = window.pakita.sync.onContentChanged(() => void load());
   await load();
 });
 onUnmounted(() => unsubscribe?.());

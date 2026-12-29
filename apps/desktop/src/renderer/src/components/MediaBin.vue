@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
 
-import type {
-  BackgroundItem,
-  LiveState,
-  SyncStatus,
-} from '../../../shared/ipc-contract';
+import type { BackgroundItem, LiveState } from '../../../shared/ipc-contract';
 import { swatchStyle } from '../../../shared/theme-look';
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
@@ -37,9 +33,7 @@ async function choose(backgroundId: string | null): Promise<void> {
 let unsubscribe: (() => void) | null = null;
 onMounted(async () => {
   // A background's file arrives with a synchronisation.
-  unsubscribe = window.pakita.sync.onStatus((status: SyncStatus) => {
-    if (status.state === 'idle') void load();
-  });
+  unsubscribe = window.pakita.sync.onContentChanged(() => void load());
   await load();
 });
 onUnmounted(() => unsubscribe?.());

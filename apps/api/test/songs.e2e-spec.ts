@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { SeededRoleName } from '../src/common/enums/seeded-role-name.enum';
@@ -223,6 +224,62 @@ describe('Songs (e2e)', () => {
         .send({ ...AMAZING_GRACE, ...change })
         .expect(400);
       expect((response.body as ErrorBody).errorCode).toBe('VALIDATION_FAILED');
+    });
+  });
+
+  describe('create with an id the laptop made', () => {
+    it('answers a repeated create with the song it made, not a second one', async () => {
+      const id = randomUUID();
+      const first = await createSong({ ...AMAZING_GRACE, id });
+      expect(first.id).toBe(id);
+
+      const again = await createSong({ ...AMAZING_GRACE, id });
+      expect(again).toEqual(first);
+      const list = await request(app.getHttpServer())
+        .get(songsUrl())
+        .set('Authorization', `Bearer ${owner.token}`)
+        .expect(200);
+      expect((list.body as PageBody<SongBody>).meta.total).toBe(1);
+    });
+
+    it('refuses an id in use elsewhere without saying whose it is', async () => {
+      const id = randomUUID();
+      await createSong({ ...AMAZING_GRACE, id });
+      const response = await request(app.getHttpServer())
+        .post(songsUrl(otherWorkspace.id))
+        .set('Authorization', `Bearer ${stranger.token}`)
+        .send({ ...AMAZING_GRACE, id })
+        .expect(409);
+      expect((response.body as ErrorBody).errorCode).toBe('RESOURCE_CONFLICT');
+      expect(JSON.stringify(response.body)).not.toContain(workspace.id);
+    });
+
+    it('does not bring back a deleted song', async () => {
+      const id = randomUUID();
+      await createSong({ ...AMAZING_GRACE, id });
+      await request(app.getHttpServer())
+        .delete(`${songsUrl()}/${id}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .expect(204);
+      await request(app.getHttpServer())
+        .post(songsUrl())
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ ...AMAZING_GRACE, id })
+        .expect(409);
+    });
+
+    it('refuses an id that is not a UUID, and one on an update', async () => {
+      await request(app.getHttpServer())
+        .post(songsUrl())
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ ...AMAZING_GRACE, id: 'song-1' })
+        .expect(400);
+      const song = await createSong();
+      await request(app.getHttpServer())
+        .patch(`${songsUrl()}/${song.id}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ id: randomUUID() })
+        .expect(400);
     });
   });
 

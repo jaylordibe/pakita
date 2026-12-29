@@ -11,7 +11,8 @@ image or looping video chosen live behind the words, presented from a laptop to 
 
 Content is managed on the church's own server and synchronised to each
 laptop, background videos and images included, so a service can be
-presented with no internet connection.
+presented with no internet connection. Songs, playlists, backgrounds and styles
+can be edited with none too: they save on the laptop and upload by themselves.
 
 ## Repository
 

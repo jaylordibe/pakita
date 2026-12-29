@@ -55,6 +55,8 @@ export const IpcChannel = {
   syncNow: 'sync:now',
   syncGetStatus: 'sync:get-status',
   syncRebuild: 'sync:rebuild',
+  syncListUnsent: 'sync:list-unsent',
+  syncResolveUnsent: 'sync:resolve-unsent',
   libraryListSongs: 'library:list-songs',
   libraryGetSong: 'library:get-song',
   songsCreate: 'songs:create',
@@ -112,6 +114,7 @@ export type IpcChannelName = (typeof IpcChannel)[keyof typeof IpcChannel];
 /** Notifications pushed by the main process (main → renderers). */
 export const IpcEvent = {
   syncStatus: 'sync:status',
+  contentChanged: 'sync:content-changed',
   liveState: 'live:state',
   displaysChanged: 'displays:changed',
   bibleImportProgress: 'bible:import-progress',
@@ -305,6 +308,41 @@ export interface SyncStatus {
   readonly state: 'idle' | 'syncing' | 'offline' | 'sign-in-required' | 'error';
   readonly lastSyncedAt: string | null;
   readonly message: string | null;
+  /** The open church's changes saved on this laptop and not uploaded yet. */
+  readonly unsentCount: number;
+  /** Those of them that wait for the operator (see `UnsentState`). */
+  readonly problemCount: number;
+}
+
+export type UnsentKind = 'song' | 'playlist' | 'background' | 'defaultStyle';
+
+/**
+ * Where a change saved on this laptop stands: `waiting` to be uploaded, or
+ * needing the operator: `conflict` (the item was changed on another laptop
+ * too), `deleted` (it was deleted there), `refused` (the server said no).
+ */
+export type UnsentState = 'waiting' | 'conflict' | 'deleted' | 'refused';
+
+/** A change saved on this laptop that the server does not have yet. */
+export interface UnsentChange {
+  readonly kind: UnsentKind;
+  readonly id: string;
+  /** The item's name; a default style's kind of slide. */
+  readonly name: string;
+  readonly isDeletion: boolean;
+  readonly state: UnsentState;
+  /** Why the server refused it; null otherwise. */
+  readonly message: string | null;
+}
+
+/**
+ * What signing out, or signing in as someone else, would lose: changes saved
+ * on this laptop that could not be uploaded. Nothing was done; asking again
+ * with `isLosingChanges` does it and lets them go.
+ */
+export interface UnsentWarning {
+  /** null: the laptop's database cannot be read, so there may be some. */
+  readonly unsentCount: number | null;
 }
 
 export interface SongSummary {
@@ -312,6 +350,8 @@ export interface SongSummary {
   readonly title: string;
   readonly artist: string | null;
   readonly isArchived: boolean;
+  /** Set while this laptop holds a change to it the server does not have. */
+  readonly unsent: UnsentState | null;
 }
 
 type SongSectionKind = components['schemas']['SongSectionInputDto']['kind'];
@@ -448,6 +488,8 @@ export type BackgroundInput = components['schemas']['CreateBackgroundDto'];
 export interface BackgroundItem extends Background {
   /** Its image or video once this laptop holds the file, else its colour. */
   readonly look: BackgroundLook;
+  /** Set while this laptop holds a change to it the server does not have. */
+  readonly unsent: UnsentState | null;
 }
 
 /** Where one of the workspace's videos stands on this laptop. */
@@ -536,6 +578,8 @@ export interface PlaylistSummary {
   readonly id: string;
   readonly name: string;
   readonly serviceDate: string | null;
+  /** Set while this laptop holds a change to it the server does not have. */
+  readonly unsent: UnsentState | null;
 }
 
 /** One playlist entry as this laptop can present it. */
@@ -592,7 +636,8 @@ export type LiveSource =
   | {
       readonly kind: 'song';
       readonly songId: string;
-      readonly arrangementId: string;
+      /** By name, as playlists do: an upload gives arrangements new ids. */
+      readonly arrangementName: string;
     }
   | {
       readonly kind: 'playlist';
@@ -668,8 +713,14 @@ export interface PakitaApi {
     connect(address: string): Promise<ServerConnection>;
   };
   readonly account: {
-    signIn(identifier: string, password: string): Promise<AccountSummary>;
-    signOut(): Promise<void>;
+    /** `UnsentWarning`: this would remove another person's unsent changes. */
+    signIn(
+      identifier: string,
+      password: string,
+      isLosingChanges?: boolean,
+    ): Promise<AccountSummary | UnsentWarning>;
+    /** Uploads what is unsent first; null once signed out. */
+    signOut(isLosingChanges?: boolean): Promise<UnsentWarning | null>;
     /** Replaces the signed-in person's password; this laptop stays signed in. */
     changePassword(
       currentPassword: string,
@@ -737,6 +788,19 @@ export interface PakitaApi {
     /** Downloads everything again, keeping the current copy until done. */
     rebuild(): Promise<SyncStatus>;
     onStatus(listener: (status: SyncStatus) => void): () => void;
+    /** Content on this laptop may have changed: saved here, or synchronised. */
+    onContentChanged(listener: () => void): () => void;
+    /** The open church's changes not uploaded yet, oldest first. */
+    listUnsent(): Promise<UnsentChange[]>;
+    /**
+     * Uploads a change as the operator wants it kept (over the newer copy; as
+     * a new item when it was deleted elsewhere), or lets it go.
+     */
+    resolveUnsent(
+      kind: UnsentKind,
+      id: string,
+      choice: 'keep' | 'discard',
+    ): Promise<void>;
   };
   readonly library: {
     listSongs(search: string, isArchived: boolean): Promise<SongSummary[]>;
@@ -830,11 +894,8 @@ export interface PakitaApi {
     list(): Promise<PlaylistSummary[]>;
     /** With each entry's readiness on this laptop. */
     get(playlistId: string): Promise<PlaylistView | null>;
-    create(input: PlaylistInput): Promise<PlaylistView | null>;
-    update(
-      playlistId: string,
-      input: PlaylistInput,
-    ): Promise<PlaylistView | null>;
+    create(input: PlaylistInput): Promise<PlaylistView>;
+    update(playlistId: string, input: PlaylistInput): Promise<PlaylistView>;
     delete(playlistId: string): Promise<void>;
   };
   readonly displays: {

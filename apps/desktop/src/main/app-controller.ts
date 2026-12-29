@@ -7,7 +7,7 @@ import {
   safeStorage,
   screen,
 } from 'electron';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -64,6 +64,10 @@ import {
   type SongUpdateResult,
   type SongSummary,
   type SyncStatus,
+  type UnsentChange,
+  type UnsentKind,
+  type UnsentState,
+  type UnsentWarning,
   type WorkspaceSummary,
 } from '../shared/ipc-contract';
 import type { LinesPerSlide } from '../shared/lyrics-import';
@@ -159,6 +163,13 @@ import {
   findUpdate,
   isReleasePage,
 } from './updates/update-check';
+import { uploadUnsent } from './sync/change-uploader';
+import {
+  composeBackground,
+  composeDefaultStyle,
+  composePlaylist,
+  composeSong,
+} from './sync/local-content';
 import { SyncEngine } from './sync/sync-engine';
 
 /** How often a signed-in laptop checks for changes in the background. */
@@ -172,6 +183,15 @@ const BIBLE_DOWNLOAD_TIMEOUT_MILLISECONDS = 5 * 60_000;
 const MAX_BIBLE_DOWNLOAD_BYTES = 64 * 1024 * 1024;
 /** Publishing hashes the whole translation on the server. */
 const PUBLISH_TIMEOUT_MILLISECONDS = 2 * 60_000;
+/** What the server answers to an upload of each kind. */
+const UPLOADED_SCHEMAS = {
+  song: songSchema,
+  playlist: playlistSchema,
+  background: backgroundSchema,
+  defaultStyle: defaultStyleSchema,
+} satisfies Record<UnsentKind, z.ZodType<{ syncVersion: number }>>;
+/** How long signing out waits for unsent changes to upload, before asking. */
+const SIGN_OUT_UPLOAD_MILLISECONDS = 10_000;
 /** A chapter refused for rate limiting is retried this often, this late. */
 /** How many rows a page of a server-searched list holds. */
 const SERVER_LIST_PAGE_SIZE = 50;
@@ -364,10 +384,8 @@ export class AppController {
     };
   }
 
-  async signIn(identifier: string, password: string): Promise<AccountSummary> {
-    await this.sessionReady;
-    const { api, session } = this.requireServer();
-    const info = await api.request({
+  private async assertCompatibleServer(): Promise<void> {
+    const info = await this.requireServer().api.request({
       method: 'GET',
       path: '/api/public/server-info',
       schema: serverInfoSchema,
@@ -376,8 +394,30 @@ export class AppController {
     if (compatibility.status !== 'compatible') {
       throw new Error(compatibility.message ?? 'Incompatible server.');
     }
+  }
+
+  /**
+   * Someone else signing in replaces the previous person's content on this
+   * laptop. While that includes changes not uploaded yet, nothing is done
+   * until the operator accepts losing them (`isLosingChanges`).
+   */
+  async signIn(
+    identifier: string,
+    password: string,
+    isLosingChanges: boolean,
+  ): Promise<AccountSummary | UnsentWarning> {
+    await this.sessionReady;
+    const { session } = this.requireServer();
+    await this.assertCompatibleServer();
     const previous = session.getAccount();
-    const account = await session.signIn(identifier, password);
+    const unsentCount = isLosingChanges ? 0 : await this.countAllUnsent();
+    const account = await session.signIn(
+      identifier,
+      password,
+      async (userId) =>
+        !previous || previous.userId === userId || unsentCount === 0,
+    );
+    if (!account) return { unsentCount };
     if (previous && previous.userId !== account.userId) {
       // Someone else signed in on this laptop: the previous account's content
       // and church choice go, exactly as on sign-out.
@@ -599,9 +639,27 @@ export class AppController {
     return accepted.workspaceId;
   }
 
-  /** Signs out and removes this account's content from the laptop. */
-  async signOut(): Promise<void> {
+  /**
+   * Signs out and removes this account's content from the laptop. Changes not
+   * uploaded yet are uploaded first, for a short while; if some remain,
+   * nothing is done until the operator accepts losing them
+   * (`isLosingChanges`).
+   */
+  async signOut(isLosingChanges: boolean): Promise<UnsentWarning | null> {
     await this.sessionReady;
+    if (!isLosingChanges) {
+      let unsentCount = await this.countAllUnsent();
+      if (unsentCount) {
+        await Promise.race([
+          this.uploadAllUnsent(),
+          new Promise((resolve) =>
+            setTimeout(resolve, SIGN_OUT_UPLOAD_MILLISECONDS),
+          ),
+        ]);
+        unsentCount = await this.countAllUnsent();
+      }
+      if (unsentCount !== 0) return { unsentCount };
+    }
     const account = this.session?.getAccount() ?? null;
     this.cancelDatabaseReopen();
     this.stopBackgroundSync();
@@ -614,6 +672,24 @@ export class AppController {
       rmSync(this.accountDirectory(account), { recursive: true, force: true });
     }
     this.settings.update({ workspaceId: null, biblePlace: null });
+    return null;
+  }
+
+  /**
+   * How many changes the laptop holds, in every church, that the server does
+   * not have; null when its database cannot be read, so nobody can say.
+   */
+  private async countAllUnsent(): Promise<number | null> {
+    if (!this.session?.getAccount()) return 0;
+    const counts = await this.database?.countUnsent().catch(() => null);
+    if (!counts) return null;
+    return counts.reduce((sum, count) => sum + count.unsentCount, 0);
+  }
+
+  private async uploadAllUnsent(): Promise<void> {
+    const [first] = (await this.database?.countUnsent()) ?? [];
+    const workspaceId = this.settings.get().workspaceId ?? first?.workspaceId;
+    if (workspaceId) await this.syncEngine?.syncWorkspace(workspaceId);
   }
 
   /** Every church on the server, for its staff: searched and paged there. */
@@ -783,14 +859,59 @@ export class AppController {
 
   // ── Synchronisation ───────────────────────────────────────────────────
 
-  getSyncStatus(): SyncStatus {
-    return (
-      this.syncEngine?.getStatus() ?? {
+  async getSyncStatus(): Promise<SyncStatus> {
+    const { workspaceId } = this.settings.get();
+    const counts = await this.database?.countUnsent().catch(() => []);
+    const own = counts?.find((count) => count.workspaceId === workspaceId);
+    return {
+      ...(this.syncEngine?.getStatus() ?? {
         state: 'idle',
         lastSyncedAt: null,
         message: null,
-      }
+      }),
+      unsentCount: own?.unsentCount ?? 0,
+      problemCount: own?.problemCount ?? 0,
+    };
+  }
+
+  /** Tells the operator window where synchronising and uploading stand. */
+  private async publishSyncStatus(): Promise<void> {
+    const status = await this.getSyncStatus();
+    this.send(IpcEvent.syncStatus, status);
+    // A run that stopped halfway still brought down what it got.
+    if (status.state !== 'syncing') this.send(IpcEvent.contentChanged, null);
+  }
+
+  /** The open church's changes the server does not have yet. */
+  async listUnsent(): Promise<UnsentChange[]> {
+    const { workspaceId } = this.settings.get();
+    if (!this.database || !workspaceId) return [];
+    return this.database.listUnsent(workspaceId);
+  }
+
+  async resolveUnsent(
+    kind: UnsentKind,
+    id: string,
+    choice: 'keep' | 'discard',
+  ): Promise<void> {
+    await this.requireDatabase().resolveUnsent(
+      this.requireWorkspace(),
+      kind,
+      id,
+      choice,
+      randomUUID(),
     );
+    this.onSavedHere();
+  }
+
+  /**
+   * After a change saved on this laptop: every view shows it at once, and it
+   * uploads in the background. Never waited for.
+   */
+  private onSavedHere(): void {
+    this.send(IpcEvent.contentChanged, null);
+    void this.publishSyncStatus();
+    void this.syncNow().catch(() => undefined);
   }
 
   async syncNow(): Promise<SyncStatus> {
@@ -803,7 +924,7 @@ export class AppController {
     // Videos download after the rows that name them, in the background:
     // a large one never holds up the next synchronisation.
     if (status.state === 'idle') void this.mediaSync?.run();
-    return status;
+    return this.getSyncStatus();
   }
 
   /**
@@ -818,10 +939,11 @@ export class AppController {
     if (!this.syncEngine) return this.getSyncStatus();
     this.rejectedBibleContent.clear();
     this.mediaSync?.forgetRejections();
-    return this.syncEngine.rebuildWorkspace(workspaceId);
+    await this.syncEngine.rebuildWorkspace(workspaceId);
+    return this.getSyncStatus();
   }
 
-  // ── Library (offline) and editing (online) ────────────────────────────
+  // ── Library and editing (offline; uploaded by the synchronisation) ────
 
   async listSongs(search: string, isArchived: boolean): Promise<SongSummary[]> {
     const { workspaceId } = this.settings.get();
@@ -852,11 +974,37 @@ export class AppController {
   }
 
   async createSong(input: SongInput): Promise<Song> {
-    return this.writeOnline('POST', 'songs', songSchema, input);
+    const id = randomUUID();
+    const workspaceId = this.requireWorkspace();
+    const saved = await this.requireDatabase().saveUnsent({
+      workspaceId,
+      kind: 'song',
+      id,
+      isNew: true,
+      input,
+      payload: {
+        ...composeSong(input, { id, workspaceId, held: null, now: new Date() }),
+      },
+    });
+    this.onSavedHere();
+    return songSchema.parse(saved);
   }
 
   /** Copies a song to another of the person's workspaces (online). */
   async copySong(songId: string, targetWorkspaceId: string): Promise<void> {
+    // The server copies the song as it holds it.
+    const isUnsent = async () =>
+      (await this.listUnsent()).some(
+        (change) => change.kind === 'song' && change.id === songId,
+      );
+    if (await isUnsent()) {
+      await this.syncNow();
+      if (await isUnsent()) {
+        throw new Error(
+          'This song has changes that are not uploaded yet. Copy it once they are.',
+        );
+      }
+    }
     await this.writeOnline('POST', `songs/${songId}/copy`, songSchema, {
       targetWorkspaceId,
     });
@@ -866,26 +1014,28 @@ export class AppController {
     songId: string,
     input: SongInput,
   ): Promise<SongUpdateResult> {
-    try {
-      return {
-        song: await this.writeOnline(
-          'PATCH',
-          `songs/${songId}`,
-          songSchema,
-          input,
-        ),
-      };
-    } catch (error) {
-      if (
-        !(error instanceof ApiError) ||
-        error.errorCode !== 'RESOURCE_CONFLICT'
-      ) {
-        throw error;
-      }
-      // Bring the newer copy down, for the operator to compare or keep.
-      await this.syncNow();
-      return { isChangedElsewhere: true };
-    }
+    const { expectedSyncVersion, ...content } = input;
+    const workspaceId = this.requireWorkspace();
+    const saved = await this.requireDatabase().saveUnsent({
+      workspaceId,
+      kind: 'song',
+      id: songId,
+      isNew: false,
+      expectedVersion: expectedSyncVersion,
+      input: content,
+      payload: {
+        ...composeSong(content, {
+          id: songId,
+          workspaceId,
+          held: await this.getSong(songId),
+          now: new Date(),
+        }),
+      },
+    });
+    // The newer copy is on this laptop already, to compare or keep.
+    if (!saved) return { isChangedElsewhere: true };
+    this.onSavedHere();
+    return { song: songSchema.parse(saved) };
   }
 
   // ── Bible (offline) and importing (online) ────────────────────────────
@@ -1038,7 +1188,7 @@ export class AppController {
     await this.syncNow();
   }
 
-  // ── Default styles (offline) and editing them (online) ───────────────
+  // ── Default styles ───────────────────────────────────────────────────
 
   /** Both default styles: as last synchronised, else the built-in look. */
   async getDefaultStyles(): Promise<DefaultStyles> {
@@ -1053,21 +1203,27 @@ export class AppController {
     kind: DefaultStyleKind,
     input: DefaultStyleInput,
   ): Promise<DefaultStyle> {
-    return this.writeOnline(
-      'PUT',
-      `default-styles/${kind}`,
-      defaultStyleSchema,
+    const workspaceId = this.requireWorkspace();
+    const saved = await this.requireDatabase().saveUnsent({
+      workspaceId,
+      kind: 'defaultStyle',
+      id: kind,
+      isNew: false,
       input,
-    );
+      payload: { ...composeDefaultStyle(input, kind, workspaceId) },
+    });
+    this.onSavedHere();
+    return defaultStyleSchema.parse(saved);
   }
 
-  // ── Saved backgrounds (offline) and editing them (online) ────────────
+  // ── Saved backgrounds ────────────────────────────────────────────────
 
   /** The saved backgrounds, each as this laptop can draw it now. */
   async listBackgrounds(): Promise<BackgroundItem[]> {
     return Promise.all(
-      (await this.loadBackgrounds()).map(async (background) => ({
+      (await this.loadBackgrounds()).map(async ({ background, unsent }) => ({
         ...background,
+        unsent,
         look: backgroundLookOf(
           background,
           await this.localMediaOf(background.mediaId),
@@ -1077,23 +1233,55 @@ export class AppController {
   }
 
   async createBackground(input: BackgroundInput): Promise<Background> {
-    return this.writeOnline('POST', 'backgrounds', backgroundSchema, input);
+    return this.saveBackground(randomUUID(), input, true);
   }
 
   async updateBackground(
     backgroundId: string,
     input: BackgroundInput,
   ): Promise<Background> {
-    return this.writeOnline(
-      'PATCH',
-      `backgrounds/${backgroundId}`,
-      backgroundSchema,
-      input,
+    return this.saveBackground(backgroundId, input, false);
+  }
+
+  private async saveBackground(
+    id: string,
+    input: BackgroundInput,
+    isNew: boolean,
+  ): Promise<Background> {
+    const workspaceId = this.requireWorkspace();
+    const held = (await this.loadBackgrounds()).find(
+      ({ background }) => background.id === id,
     );
+    const saved = await this.requireDatabase().saveUnsent({
+      workspaceId,
+      kind: 'background',
+      id,
+      isNew,
+      input,
+      payload: {
+        ...composeBackground(input, {
+          id,
+          workspaceId,
+          held: held?.background ?? null,
+          now: new Date(),
+        }),
+      },
+    });
+    this.onSavedHere();
+    return backgroundSchema.parse(saved);
   }
 
   async deleteBackground(backgroundId: string): Promise<void> {
-    await this.writeOnline('DELETE', `backgrounds/${backgroundId}`);
+    await this.deleteHere('background', backgroundId);
+  }
+
+  private async deleteHere(kind: UnsentKind, id: string): Promise<void> {
+    await this.requireDatabase().deleteUnsent(
+      this.requireWorkspace(),
+      kind,
+      id,
+    );
+    this.onSavedHere();
   }
 
   // ── Background videos ─────────────────────────────────────────────────
@@ -1439,31 +1627,53 @@ export class AppController {
     };
   }
 
-  async createPlaylist(input: PlaylistInput): Promise<PlaylistView | null> {
-    const playlist = await this.writeOnline(
-      'POST',
-      'playlists',
-      playlistSchema,
-      input,
-    );
-    return this.getPlaylist(playlist.id);
+  async createPlaylist(input: PlaylistInput): Promise<PlaylistView> {
+    return this.savePlaylist(randomUUID(), input, true);
   }
 
   async updatePlaylist(
     playlistId: string,
     input: PlaylistInput,
-  ): Promise<PlaylistView | null> {
-    await this.writeOnline(
-      'PATCH',
-      `playlists/${playlistId}`,
-      playlistSchema,
-      input,
-    );
-    return this.getPlaylist(playlistId);
+  ): Promise<PlaylistView> {
+    return this.savePlaylist(playlistId, input, false);
+  }
+
+  private async savePlaylist(
+    id: string,
+    input: PlaylistInput,
+    isNew: boolean,
+  ): Promise<PlaylistView> {
+    const { expectedSyncVersion, ...content } = input;
+    const workspaceId = this.requireWorkspace();
+    const saved = await this.requireDatabase().saveUnsent({
+      workspaceId,
+      kind: 'playlist',
+      id,
+      isNew,
+      expectedVersion: expectedSyncVersion,
+      input: content,
+      payload: {
+        ...composePlaylist(content, {
+          id,
+          workspaceId,
+          held: isNew ? null : await this.loadPlaylist(id),
+          now: new Date(),
+        }),
+      },
+    });
+    if (!saved) {
+      throw new Error(
+        'This playlist was changed elsewhere, so your last change was not saved. It now shows the newer copy.',
+      );
+    }
+    const view = await this.getPlaylist(id);
+    this.onSavedHere();
+    if (!view) throw new Error('This laptop’s copy cannot be read.');
+    return view;
   }
 
   async deletePlaylist(playlistId: string): Promise<void> {
-    await this.writeOnline('DELETE', `playlists/${playlistId}`);
+    await this.deleteHere('playlist', playlistId);
   }
 
   // ── Displays and presentation (offline) ───────────────────────────────
@@ -1521,7 +1731,7 @@ export class AppController {
     }
     const styles = await this.resolveStyles();
     this.live.start(
-      { kind: 'song', songId: song.id, arrangementId: arrangement.id },
+      { kind: 'song', songId: song.id, arrangementName: arrangement.name },
       song.title,
       this.withSlideLooks(slides, styles),
       styles.song,
@@ -1754,6 +1964,27 @@ export class AppController {
             schema: syncChangesSchema,
           }),
         database,
+        uploadUnsent: (workspaceId, refused) =>
+          uploadUnsent(
+            workspaceId,
+            {
+              database,
+              checkServer: () => this.assertCompatibleServer(),
+              send: async ({ method, path, kind, body }) => {
+                const saved = await session.request<{
+                  syncVersion: number;
+                } | void>({
+                  method,
+                  path: `/api/workspaces/${workspaceId}/${path}`,
+                  body,
+                  schema:
+                    method === 'DELETE' ? undefined : UPLOADED_SCHEMAS[kind],
+                });
+                return saved?.syncVersion ?? null;
+              },
+            },
+            refused,
+          ),
         // Parsing and checking a whole translation takes the main process a
         // moment; never during a presentation (checked before each one, and
         // again before it is stored). The next run catches up.
@@ -1783,8 +2014,8 @@ export class AppController {
       // An engine replaced since (sign-out, another account, a reopened
       // database) finishes its run quietly: its status is no longer this
       // laptop's.
-      (status) => {
-        if (this.syncEngine === engine) this.send(IpcEvent.syncStatus, status);
+      () => {
+        if (this.syncEngine === engine) void this.publishSyncStatus();
       },
     );
     this.syncEngine = engine;
@@ -1796,8 +2027,8 @@ export class AppController {
   }
 
   /**
-   * Writes to the workspace on the server, then synchronises, so the laptop
-   * shows the change as every other laptop will receive it.
+   * Writes to the workspace on the server, then synchronises: for what only
+   * the server can do (copying to another church, background files).
    */
   private async writeOnline<Result>(
     method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -1876,8 +2107,8 @@ export class AppController {
   ): Promise<ChosenBackground> {
     const background = backgroundId
       ? (await this.loadBackgrounds()).find(
-          (candidate) => candidate.id === backgroundId,
-        )
+          (candidate) => candidate.background.id === backgroundId,
+        )?.background
       : undefined;
     if (!background) return { look: BLACK_BACKGROUND, backgroundId: null };
     return {
@@ -1890,13 +2121,15 @@ export class AppController {
   }
 
   /** The current workspace's saved backgrounds, as stored (each validated). */
-  private async loadBackgrounds(): Promise<Background[]> {
+  private async loadBackgrounds(): Promise<
+    Array<{ background: Background; unsent: UnsentState | null }>
+  > {
     const { workspaceId } = this.settings.get();
     if (!this.database || !workspaceId) return [];
     return (await this.database.listBackgrounds(workspaceId)).flatMap(
-      (stored) => {
-        const parsed = backgroundSchema.safeParse(stored);
-        return parsed.success ? [parsed.data] : [];
+      ({ background, unsent }) => {
+        const parsed = backgroundSchema.safeParse(background);
+        return parsed.success ? [{ background: parsed.data, unsent }] : [];
       },
     );
   }
@@ -2155,6 +2388,11 @@ export class AppController {
       throw new SignInRequiredError();
     }
     return session;
+  }
+
+  private requireDatabase(): DatabaseClient {
+    if (!this.database) throw new SignInRequiredError();
+    return this.database;
   }
 
   private requireWorkspace(): string {

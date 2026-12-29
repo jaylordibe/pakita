@@ -36,7 +36,8 @@ src/
     bible/     USFM parsing and the translation import
     database/  better-sqlite3 in a worker thread, migrations
     presentation/  live session, projector window, playlist decks
-    sync/      workspace content and Bible synchronisation
+    sync/      workspace content and Bible synchronisation, and the upload
+               of what was saved here
   preload/     the ONLY bridge to the renderer (window.pakita)
   renderer/    Vue app; a browser page with no Node or Electron access
   shared/      the IPC contract, slides, and the generated API types —
@@ -160,6 +161,23 @@ test/fixtures/ shared test data (a tiny USFM translation)
   the keychain** (`AppController.initialize`): the database opens from files;
   the session (whose refresh token lives in the keychain) follows in the
   background.
+- **Saving never waits on the network.** Songs, playlists, backgrounds and
+  default styles save on the laptop first, online or not, by one path
+  (`src/main/sync/local-content.ts`): the change goes into `unsent_changes`,
+  laid over the synchronised copy whenever content is read
+  (`unsent-store.ts`), and the next synchronisation uploads it
+  (`change-uploader.ts`). A synchronisation writes only the server's copy, so
+  it can never erase an unsent change.
+- **A song or playlist changed in two places is never overwritten silently.**
+  An upload names the version it was made from; where the server holds a newer
+  one, or deleted it, the change stays on the laptop until the operator
+  chooses. Styles and backgrounds have no such question: the last upload wins.
+  A change the server refuses is kept, with its reason.
+- **A create carries the id the laptop chose**, so one whose answer was lost
+  is sent again without making a second copy.
+- **Unsent changes are lost only on the operator's word**: signing out
+  uploads them first and asks when it cannot, or when it cannot tell; someone
+  else signing in is asked before they are removed.
 - **A Bible translation is stored whole or not at all.** Bible sync
   (`src/main/sync/bible-sync.ts`) downloads a published translation only when
   the laptop lacks its content hash, verifies the hash before writing, and

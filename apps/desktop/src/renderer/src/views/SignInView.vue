@@ -5,6 +5,7 @@ import type { AccountSummary } from '../../../shared/ipc-contract';
 import pakitaMark from '../assets/pakita-mark.png';
 import AppIcon from '../components/AppIcon.vue';
 import { messageOf } from '../errors';
+import { askToLose, changesText } from '../unsent';
 
 defineProps<{ serverOrigin: string; canGoBack: boolean }>();
 const emit = defineEmits<{
@@ -18,14 +19,28 @@ const password = ref('');
 const errorMessage = ref<string | null>(null);
 const isBusy = ref(false);
 
-async function signIn(): Promise<void> {
+async function signIn(isLosingChanges = false): Promise<void> {
   isBusy.value = true;
   errorMessage.value = null;
   try {
     const account = await window.pakita.account.signIn(
       identifier.value,
       password.value,
+      isLosingChanges,
     );
+    if ('unsentCount' in account) {
+      const isLosing = await askToLose({
+        title:
+          account.unsentCount === null
+            ? 'This laptop may hold changes not uploaded yet'
+            : `This laptop holds ${changesText(account.unsentCount)} not uploaded yet`,
+        text: 'They were saved by the person signed in here before you. Signing in as someone else removes them for good. To keep them, that person signs in first, with the laptop online.',
+        keepLabel: 'Keep them',
+        loseLabel: 'Sign in and lose them',
+      });
+      if (isLosing) await signIn(true);
+      return;
+    }
     password.value = '';
     emit('signedIn', account);
   } catch (error) {
@@ -38,7 +53,7 @@ async function signIn(): Promise<void> {
 
 <template>
   <div class="auth">
-    <form class="card" @submit.prevent="signIn">
+    <form class="card" @submit.prevent="signIn()">
       <img class="card-mark" :src="pakitaMark" alt="" width="48" height="48" />
       <div class="card-head">
         <h1>Sign in</h1>

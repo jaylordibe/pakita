@@ -1,12 +1,20 @@
-import type { SyncStatus } from '../../shared/ipc-contract';
+import type { SyncStatus as SyncStatusWithCounts } from '../../shared/ipc-contract';
 import { ApiError, ServerUnreachableError } from '../api/api-client';
 import type { SyncChanges } from '../api/api-schemas';
 import { SignInRequiredError } from '../auth/session';
 import type { DatabaseClient } from '../database/database-client';
 
+/** Where synchronising stands; what is unsent is counted by the caller. */
+export type SyncStatus = Omit<
+  SyncStatusWithCounts,
+  'unsentCount' | 'problemCount'
+>;
+
 /** Pages of 50 songs; a sanity bound well above any church library. */
 const PAGE_SIZE = 50;
 const MAX_PAGES = 5_000;
+/** Upload, pull, and once more for what the pull settled. */
+const MAX_UPLOAD_ROUNDS = 3;
 
 export interface SyncDependencies {
   /** One page of the workspace's changes after `cursor` (validated). */
@@ -17,8 +25,18 @@ export interface SyncDependencies {
   ): Promise<SyncChanges>;
   readonly database: Pick<
     DatabaseClient,
-    'getSyncState' | 'applySyncPage' | 'beginResync' | 'finishResync'
+    | 'getSyncState'
+    | 'applySyncPage'
+    | 'beginResync'
+    | 'finishResync'
+    | 'reconcileUnsent'
+    | 'countUnsent'
   >;
+  /**
+   * Uploads the workspace's unsent changes; whether to pull again (see
+   * change-uploader).
+   */
+  uploadUnsent(workspaceId: string, refused: Set<string>): Promise<boolean>;
   /** Brings the laptop's Bible translations up to date (see bible-sync). */
   syncBibleTranslations(): Promise<void>;
   now(): Date;
@@ -33,6 +51,9 @@ export interface SyncDependencies {
  * laptop — a backup was restored), the workspace is resynchronised from the
  * beginning: the old copy stays presentable until the new history has fully
  * arrived, and an interrupted resynchronisation resumes as one.
+ *
+ * Changes saved on this laptop are uploaded after the pull, when what changed
+ * elsewhere is known, and pulled back as the server holds them.
  *
  * It only ever writes the database; what is on screen during a presentation
  * is held in memory and is never touched by a synchronisation.
@@ -117,10 +138,11 @@ export class SyncEngine {
   private async run(workspaceId: string): Promise<SyncStatus> {
     this.setStatus({ ...this.status, state: 'syncing', message: null });
     try {
-      await this.pullAll(workspaceId);
+      await this.syncContent(workspaceId);
     } catch (error) {
       return this.setStatus({ ...this.status, ...describeFailure(error) });
     }
+    await this.uploadOtherWorkspaces(workspaceId);
     // The songs are current whatever happens next: a Bible translation that
     // could not be updated is reported, but is not a failed synchronisation.
     const bibleMessage = await this.dependencies
@@ -132,6 +154,32 @@ export class SyncEngine {
       lastSyncedAt: this.dependencies.now().toISOString(),
       message: bibleMessage,
     });
+  }
+
+  /** Pulls, uploads what is unsent, and pulls that back. */
+  private async syncContent(workspaceId: string): Promise<void> {
+    const { database, uploadUnsent } = this.dependencies;
+    const refused = new Set<string>();
+    for (let round = 0; ; round += 1) {
+      await this.pullAll(workspaceId);
+      await database.reconcileUnsent(workspaceId);
+      if (round === MAX_UPLOAD_ROUNDS) return;
+      if (!(await uploadUnsent(workspaceId, refused))) return;
+    }
+  }
+
+  /**
+   * Changes left in a church the operator has since moved away from. What
+   * cannot be uploaded stays, and is counted when that church is open.
+   */
+  private async uploadOtherWorkspaces(openWorkspaceId: string): Promise<void> {
+    const counts = await this.dependencies.database
+      .countUnsent()
+      .catch(() => []);
+    for (const { workspaceId } of counts) {
+      if (workspaceId === openWorkspaceId) continue;
+      await this.syncContent(workspaceId).catch(() => undefined);
+    }
   }
 
   private async pullAll(workspaceId: string): Promise<void> {

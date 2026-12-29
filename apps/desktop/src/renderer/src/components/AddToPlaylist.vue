@@ -8,7 +8,7 @@ import type {
 import { messageOf } from '../errors';
 import AppIcon from './AppIcon.vue';
 
-// Appends one entry to a playlist chosen from the list (saved on the server).
+// Appends one entry to a playlist chosen from the list (saved on this laptop, uploaded after).
 const props = defineProps<{ entry: PlaylistItemInput | null }>();
 const emit = defineEmits<{ added: [] }>();
 

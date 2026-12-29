@@ -10,7 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { launchApp } from './support/launch';
+import { launchApp, waitForUpload } from './support/launch';
 import { startTestApi, type TestApi } from './support/test-api';
 
 // A new song from pasted lyrics, the way an operator makes one: Paste song
@@ -172,6 +172,7 @@ test('opens the editor with what was read, and saves to this church', async () =
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('library-song-Pasted Song')).toBeVisible();
 
+  await waitForUpload(operator);
   const songs = await api.request<{
     data: Array<{
       title: string;
@@ -326,6 +327,7 @@ test('edits a saved song’s lyrics as text, a blank line starting each slide', 
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('song-slide-0')).toBeVisible();
 
+  await waitForUpload(operator);
   const songs = await api.request<{
     data: Array<{
       title: string;

@@ -1,6 +1,7 @@
 import {
   _electron as electron,
   type ElectronApplication,
+  expect,
   type Page,
 } from '@playwright/test';
 import { resolve } from 'node:path';
@@ -29,6 +30,17 @@ export async function launchApp(
   const operator = await application.firstWindow();
   await operator.waitForLoadState('domcontentloaded');
   return { application, operator };
+}
+
+/** Waits until everything saved on this laptop has reached the server. */
+export async function waitForUpload(operator: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      operator.evaluate(
+        async () => (await window.pakita.sync.getStatus()).unsentCount,
+      ),
+    )
+    .toBe(0);
 }
 
 /** The projector window, once the app has opened it. */

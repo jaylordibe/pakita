@@ -6,6 +6,10 @@ import { PaginationMeta } from '../../common/dto/paginated-response.dto';
 import { PlaylistItemKind } from '../../common/enums/playlist-item-kind.enum';
 import { Errors } from '../../common/errors/errors';
 import { rejectNullFields } from '../../common/util/reject-null-fields.util';
+import {
+  isRetriedCreate,
+  RETRIED_CREATE_SELECT,
+} from '../../common/util/retried-create.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AbilityScopedQueryService } from '../authorization/ability-scoped-query.service';
 import { PermissionCheckService } from '../authorization/permission-check.service';
@@ -51,6 +55,15 @@ export class PlaylistsService {
     dto: CreatePlaylistDto,
     actorId: string,
   ): Promise<PlaylistWithItems> {
+    if (dto.id) {
+      const held = await this.prisma.playlist.findUnique({
+        where: { id: dto.id },
+        select: RETRIED_CREATE_SELECT,
+      });
+      if (isRetriedCreate(held, workspaceId, actorId)) {
+        return this.loadById(workspaceId, dto.id);
+      }
+    }
     await this.assertReferencesValid(workspaceId, dto.items);
     const playlistId = await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
@@ -59,6 +72,7 @@ export class PlaylistsService {
       );
       const playlist = await transaction.playlist.create({
         data: {
+          ...(dto.id && { id: dto.id }),
           workspaceId,
           name: dto.name,
           serviceDate: toDateOnly(dto.serviceDate),

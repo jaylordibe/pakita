@@ -29,12 +29,15 @@ import LyricsPaste from '../components/LyricsPaste.vue';
 import ShowPlaylist from '../components/ShowPlaylist.vue';
 import SlideGrid from '../components/SlideGrid.vue';
 import SongEditor from '../components/SongEditor.vue';
+import UnsentDialog from '../components/UnsentDialog.vue';
+import UnsentMark from '../components/UnsentMark.vue';
 import StylesPanel from '../components/StylesPanel.vue';
 import BackgroundsPanel from '../components/BackgroundsPanel.vue';
 import { lyricsWithStanzaBreaks } from '../clipboard-lyrics';
 import { messageOf } from '../errors';
 import { useSignOut } from '../sign-out';
 import { vTooltip } from '../tooltip';
+import { changesText } from '../unsent';
 
 const props = defineProps<{
   account: AccountSummary;
@@ -169,7 +172,11 @@ const syncStatus = ref<SyncStatus>({
   state: 'idle',
   lastSyncedAt: null,
   message: null,
+  unsentCount: 0,
+  problemCount: 0,
 });
+/** The changes that need the operator's choice, listed. */
+const isUnsentOpen = ref(false);
 const errorMessage = ref<string | null>(null);
 
 const previewSlides = computed(() =>
@@ -212,13 +219,23 @@ const needsSignIn = computed(
   () =>
     !props.account.isSignedIn || syncStatus.value.state === 'sign-in-required',
 );
+// Those needing a choice are counted beside the pill, not in it.
+const waitingCount = computed(
+  () => syncStatus.value.unsentCount - syncStatus.value.problemCount,
+);
 const syncLabel = computed(() => {
   const status = syncStatus.value;
-  if (needsSignIn.value) return 'Signed out';
   if (status.state === 'syncing') return 'Syncing…';
-  if (status.state === 'offline') return 'Offline';
-  if (status.state === 'sign-in-required') return 'Signed out';
-  if (status.state === 'error') return 'Sync failed';
+  const waiting =
+    waitingCount.value > 0
+      ? `${changesText(waitingCount.value)} to upload`
+      : '';
+  const withWaiting = (state: string) =>
+    waiting ? `${state} · ${waiting}` : state;
+  if (needsSignIn.value) return withWaiting('Signed out');
+  if (status.state === 'offline') return withWaiting('Offline');
+  if (status.state === 'error') return withWaiting('Sync failed');
+  if (waiting) return waiting;
   return syncTime.value ? `Synced ${syncTime.value}` : 'Not synced yet';
 });
 const syncDetail = computed(() => {
@@ -226,7 +243,11 @@ const syncDetail = computed(() => {
   const last = status.lastSyncedAt
     ? `Last synced ${new Date(status.lastSyncedAt).toLocaleString()}.`
     : 'Not synced yet.';
-  return status.message ? `${status.message} ${last}` : last;
+  const waiting =
+    waitingCount.value > 0
+      ? `${changesText(waitingCount.value)} saved on this laptop, uploaded once it can reach the server.`
+      : null;
+  return [status.message, waiting, last].filter(Boolean).join(' ');
 });
 // What the pill's tooltip says: the whole story, then what a click does.
 const syncHint = computed(() => {
@@ -251,6 +272,10 @@ const syncTone = computed(() => {
   }
   if (status.state === 'idle' && !status.message) return 'idle';
   return 'attention';
+});
+const problemLabel = computed(() => {
+  const count = syncStatus.value.problemCount;
+  return `${changesText(count)} ${count === 1 ? 'needs' : 'need'} your choice`;
 });
 
 async function refreshLibrary(): Promise<void> {
@@ -293,7 +318,7 @@ async function loadSong(songId: string): Promise<void> {
     null;
 }
 
-// After a synchronisation, the selected song as it now is, wherever the
+// After a synchronisation or a save, the selected song as it now is, wherever the
 // grid is: a refresh never moves the operator off what they are showing.
 async function refreshSelectedSong(): Promise<void> {
   if (selectedSong.value && editing.value === null) {
@@ -409,7 +434,9 @@ const liveOffset = computed<number | null>(() => {
     shown.value === 'song' &&
     source.kind === 'song' &&
     selectedSong.value?.id === source.songId &&
-    arrangementId.value === source.arrangementId
+    selectedSong.value.arrangements.find(
+      (arrangement) => arrangement.id === arrangementId.value,
+    )?.name === source.arrangementName
   ) {
     offset = 0;
   } else if (
@@ -539,6 +566,12 @@ async function rebuild(): Promise<void> {
   }
 }
 
+/** Back to the song as it is now: it may have been uploaded meanwhile. */
+function cancelEditing(): void {
+  editing.value = null;
+  void refreshSelectedSong();
+}
+
 async function onSaved(song: Song): Promise<void> {
   editing.value = null;
   await refreshLibrary();
@@ -570,12 +603,14 @@ onMounted(async () => {
   unsubscribes.push(
     window.pakita.sync.onStatus((status) => {
       syncStatus.value = status;
-      if (status.state === 'idle') {
-        void refreshLibrary();
-        void refreshSelectedSong();
-        // A synchronisation succeeded: the session is live again.
+      // A synchronisation succeeded: the session is live again.
+      if (status.state === 'idle' && status.lastSyncedAt) {
         if (!props.account.isSignedIn) emit('stateChanged');
       }
+    }),
+    window.pakita.sync.onContentChanged(() => {
+      void refreshLibrary();
+      void refreshSelectedSong();
     }),
   );
   syncStatus.value = await window.pakita.sync.getStatus();
@@ -596,6 +631,17 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
     @select="chooseTab($event)"
   >
     <template #status>
+      <button
+        v-if="syncStatus.problemCount > 0"
+        v-tooltip="`Changes made here that could not be uploaded as they are`"
+        class="sync-pill needs-choice size-sm"
+        data-testid="unsent-problems"
+        @click="isUnsentOpen = true"
+      >
+        <AppIcon name="alert" />
+        <span class="label">{{ problemLabel }}</span>
+      </button>
+      <UnsentDialog v-if="isUnsentOpen" @close="isUnsentOpen = false" />
       <button
         v-tooltip="syncHint"
         class="sync-pill size-sm"
@@ -699,6 +745,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                   @click="leaveEditor(() => void showSong(song.id))"
                 >
                   <span class="item-title">{{ song.title }}</span>
+                  <UnsentMark :state="song.unsent" />
                 </button>
               </li>
               <li v-if="songs.length === 0" class="list-empty">
@@ -743,7 +790,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
               :draft="editing === 'new' ? draft : null"
               @saved="onSaved"
               @replaced="onSaved"
-              @cancel="editing = null"
+              @cancel="cancelEditing"
               @review="editing = 'paste'"
             />
           </div>
@@ -876,6 +923,11 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
 
 .sync-pill:active:not(:disabled) {
   transform: none;
+}
+
+.needs-choice {
+  color: var(--warning);
+  border-color: rgb(255 190 92 / 0.35);
 }
 
 .pill-action {

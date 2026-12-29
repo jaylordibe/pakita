@@ -41,9 +41,14 @@ const pakita: PakitaApi = {
     connect: (address) => invoke(IpcChannel.serverConnect, address),
   },
   account: {
-    signIn: (identifier, password) =>
-      invoke(IpcChannel.accountSignIn, { identifier, password }),
-    signOut: () => invoke(IpcChannel.accountSignOut),
+    signIn: (identifier, password, isLosingChanges = false) =>
+      invoke(IpcChannel.accountSignIn, {
+        identifier,
+        password,
+        isLosingChanges,
+      }),
+    signOut: (isLosingChanges = false) =>
+      invoke(IpcChannel.accountSignOut, { isLosingChanges }),
     changePassword: (currentPassword, newPassword) =>
       invoke(IpcChannel.accountChangePassword, {
         currentPassword,
@@ -93,6 +98,11 @@ const pakita: PakitaApi = {
     getStatus: () => invoke(IpcChannel.syncGetStatus),
     rebuild: () => invoke(IpcChannel.syncRebuild),
     onStatus: (listener) => subscribe(IpcEvent.syncStatus, listener),
+    onContentChanged: (listener) =>
+      subscribe(IpcEvent.contentChanged, listener),
+    listUnsent: () => invoke(IpcChannel.syncListUnsent),
+    resolveUnsent: (kind, id, choice) =>
+      invoke(IpcChannel.syncResolveUnsent, { kind, id, choice }),
   },
   library: {
     listSongs: (search, isArchived) =>

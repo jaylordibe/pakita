@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { SeededRoleName } from '../src/common/enums/seeded-role-name.enum';
@@ -497,6 +498,23 @@ describe('Default styles and playlists (e2e)', () => {
   });
 
   describe('edits', () => {
+    it('answers a repeated create with the playlist it made', async () => {
+      const id = randomUUID();
+      const song = await createSong();
+      const body = {
+        id,
+        name: 'Sunday',
+        items: [{ kind: 'song', songId: song.id }],
+      };
+      const first = await as(owner).post(url('playlists'), body).expect(201);
+      const again = await as(owner).post(url('playlists'), body).expect(201);
+      expect((first.body as PlaylistBody).id).toBe(id);
+      expect(again.body).toEqual(first.body);
+      await as(owner)
+        .patch(`${url('playlists')}/${id}`, { id: randomUUID() })
+        .expect(400);
+    });
+
     it('refuses a playlist edit made from an older copy (409)', async () => {
       const playlist = (
         await as(owner).post(url('playlists'), { name: 'x', items: [] })

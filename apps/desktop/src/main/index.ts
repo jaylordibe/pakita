@@ -325,11 +325,17 @@ async function start(): Promise<void> {
       .object({
         identifier: z.string().min(1).max(320),
         password: z.string().min(1).max(200),
+        isLosingChanges: z.boolean(),
       })
       .strict(),
-    ({ identifier, password }) => controller.signIn(identifier, password),
+    ({ identifier, password, isLosingChanges }) =>
+      controller.signIn(identifier, password, isLosingChanges),
   );
-  handle(IpcChannel.accountSignOut, noPayload, () => controller.signOut());
+  handle(
+    IpcChannel.accountSignOut,
+    z.object({ isLosingChanges: z.boolean() }).strict(),
+    ({ isLosingChanges }) => controller.signOut(isLosingChanges),
+  );
   handle(
     IpcChannel.accountChangePassword,
     z
@@ -442,6 +448,18 @@ async function start(): Promise<void> {
   handle(IpcChannel.syncGetStatus, noPayload, () => controller.getSyncStatus());
   handle(IpcChannel.syncRebuild, noPayload, () =>
     controller.rebuildLocalCopy(),
+  );
+  handle(IpcChannel.syncListUnsent, noPayload, () => controller.listUnsent());
+  handle(
+    IpcChannel.syncResolveUnsent,
+    z
+      .object({
+        kind: z.enum(['song', 'playlist', 'background', 'defaultStyle']),
+        id: z.union([uuid, z.enum(defaultStyleKindValues)]),
+        choice: z.enum(['keep', 'discard']),
+      })
+      .strict(),
+    ({ kind, id, choice }) => controller.resolveUnsent(kind, id, choice),
   );
   handle(
     IpcChannel.songsCopy,

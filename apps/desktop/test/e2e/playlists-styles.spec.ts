@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { findProjector, launchApp } from './support/launch';
+import { findProjector, launchApp, waitForUpload } from './support/launch';
 import { startTestApi, type TestApi } from './support/test-api';
 
 // Phase 4's acceptance flow against a real API: the song style and a
@@ -160,6 +160,7 @@ test('plans a playlist from the library and shows what is ready', async () => {
   await expect(operator.getByTestId('playlist-saved')).toHaveText(
     'Playlist saved',
   );
+  await waitForUpload(operator);
   const saved = await api.request<{
     data: Array<{ name: string; serviceDate: string | null }>;
   }>('GET', `/api/workspaces/${api.workspace.id}/playlists`);
@@ -481,6 +482,7 @@ test('places the text in the song style’s text box, set by dragging and from t
   await operator.getByTestId('style-save').click();
   await expect(operator.getByTestId('style-saved')).toBeVisible();
 
+  await waitForUpload(operator);
   const songStyle = await api.request<{ textBox: Record<string, unknown> }>(
     'GET',
     `/api/workspaces/${api.workspace.id}/default-styles/song`,
@@ -677,6 +679,7 @@ test('gives one slide its own style, drawn live', async () => {
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('song-slide-0')).toBeVisible();
 
+  await waitForUpload(operator);
   const songs = await api.request<{
     data: Array<{
       title: string;
@@ -821,6 +824,7 @@ test('gives slides shortcut keys, and one press shows that slide', async () => {
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('song-slide-0')).toBeVisible();
 
+  await waitForUpload(operator);
   const songs = await api.request<{
     data: Array<{
       title: string;
@@ -878,6 +882,7 @@ test('keeps a key on its own slide when its words come back', async () => {
   await operator.getByTestId('song-save').click();
   await expect(operator.getByTestId('song-slide-0')).toBeVisible();
 
+  await waitForUpload(operator);
   const songs = await api.request<{
     data: Array<{
       title: string;
@@ -907,30 +912,41 @@ test('says when a song was saved elsewhere meanwhile, and lets the operator choo
     );
   const title = operator.getByTestId('song-title');
 
-  // Theirs kept: this laptop's changes are let go.
+  // Changed elsewhere before this laptop heard of it: the save is kept, not
+  // uploaded over the other, and the operator is asked. Theirs kept.
   await operator.getByTestId('library-song-Recurring').click();
   await operator.getByRole('button', { name: 'Edit', exact: true }).click();
   await saveElsewhere('Recurring (theirs)');
   await title.fill('Recurring (mine)');
   await operator.getByTestId('song-save').click();
-  await expect(operator.getByTestId('song-changed-elsewhere')).toBeVisible();
-  // The changes stay on screen until the operator chooses.
-  await expect(title).toHaveValue('Recurring (mine)');
-  await operator.getByTestId('song-show-theirs').click();
-  await expect(title).toHaveCount(0);
+  await expect(
+    operator.getByTestId('library-song-Recurring (mine)'),
+  ).toBeVisible();
+  await operator.getByTestId('unsent-problems').click();
+  await operator.getByTestId('unsent-discard').click();
+  await expect(operator.getByTestId('unsent-dialog')).toHaveCount(0);
   await expect(
     operator.getByTestId('library-song-Recurring (theirs)'),
   ).toBeVisible();
+  await expect(operator.getByTestId('unsent-problems')).toHaveCount(0);
 
-  // Mine kept: saved over the newer copy, on request.
+  // The newer copy arrives while the song is open here: the editor asks at
+  // once, the changes still on screen. Mine kept.
   await operator.getByRole('button', { name: 'Edit', exact: true }).click();
-  await saveElsewhere('Recurring (newer)');
   await title.fill('Recurring (mine)');
+  await saveElsewhere('Recurring (newer)');
+  await operator.getByTestId('sync-now').click();
+  await expect(
+    operator.getByTestId('library-song-Recurring (newer)'),
+  ).toBeVisible();
   await operator.getByTestId('song-save').click();
+  await expect(operator.getByTestId('song-changed-elsewhere')).toBeVisible();
+  await expect(title).toHaveValue('Recurring (mine)');
   await operator.getByTestId('song-save-mine').click();
   await expect(
     operator.getByTestId('library-song-Recurring (mine)'),
   ).toBeVisible();
+  await waitForUpload(operator);
   const stored = await api.request<{ title: string }>(
     'GET',
     `/api/workspaces/${api.workspace.id}/songs/${songId}`,

@@ -7,7 +7,6 @@ import type {
   BackgroundInput,
   BackgroundItem,
   MediaItem,
-  SyncStatus,
 } from '../../../shared/ipc-contract';
 import {
   BACKGROUND_KIND_LABELS,
@@ -21,6 +20,7 @@ import {
 import { messageOf } from '../errors';
 import { matchesName } from '../name-search';
 import AppIcon from './AppIcon.vue';
+import UnsentMark from './UnsentMark.vue';
 import MediaPicker from './MediaPicker.vue';
 import ThemePreview from './ThemePreview.vue';
 import { vTooltip } from '../tooltip';
@@ -232,9 +232,7 @@ async function remove(): Promise<void> {
 
 let unsubscribe: (() => void) | null = null;
 onMounted(async () => {
-  unsubscribe = window.pakita.sync.onStatus((status: SyncStatus) => {
-    if (status.state === 'idle') void load();
-  });
+  unsubscribe = window.pakita.sync.onContentChanged(() => void load());
   await load();
 });
 onUnmounted(() => {
@@ -290,6 +288,7 @@ const shownBackgrounds = computed(() =>
             ></span>
             <span class="item-title">{{ item.name }}</span>
             <span class="badge">{{ BACKGROUND_KIND_LABELS[item.kind] }}</span>
+            <UnsentMark :state="item.unsent" />
           </button>
         </li>
         <li v-if="backgrounds.length === 0" class="list-empty">

@@ -7,6 +7,10 @@ import { BackgroundKind } from '../../common/enums/background-kind.enum';
 import { MediaKind } from '../../common/enums/media-kind.enum';
 import { Errors } from '../../common/errors/errors';
 import { rejectNullFields } from '../../common/util/reject-null-fields.util';
+import {
+  isRetriedCreate,
+  RETRIED_CREATE_SELECT,
+} from '../../common/util/retried-create.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AbilityScopedQueryService } from '../authorization/ability-scoped-query.service';
 import { PermissionCheckService } from '../authorization/permission-check.service';
@@ -59,6 +63,17 @@ export class BackgroundsService {
     dto: CreateBackgroundDto,
     actorId: string,
   ): Promise<Background> {
+    if (dto.id) {
+      const held = await this.prisma.background.findUnique({
+        where: { id: dto.id },
+        select: RETRIED_CREATE_SELECT,
+      });
+      if (isRetriedCreate(held, workspaceId, actorId)) {
+        return this.prisma.scoped.background.findFirstOrThrow({
+          where: { id: dto.id, workspaceId },
+        });
+      }
+    }
     const shape = shapeOf(dto.kind, dto.gradient, dto.mediaId);
     return this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
@@ -68,6 +83,7 @@ export class BackgroundsService {
       await this.assertMediaUsable(transaction, workspaceId, shape);
       return transaction.background.create({
         data: {
+          ...(dto.id && { id: dto.id }),
           name: dto.name,
           color: dto.color,
           ...shape,

@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { SeededRoleName } from '../src/common/enums/seeded-role-name.enum';
@@ -97,6 +98,18 @@ describe('Backgrounds and slide styles (e2e)', () => {
   }
 
   describe('backgrounds', () => {
+    it('answers a repeated create with the background it made', async () => {
+      const id = randomUUID();
+      const first = await createBackground({ ...NAVY, id });
+      expect(first.id).toBe(id);
+      expect(await createBackground({ ...NAVY, id })).toEqual(first);
+      const list = await as(owner).get(url('backgrounds')).expect(200);
+      expect((list.body as { data: unknown[] }).data).toHaveLength(1);
+      await as(owner)
+        .patch(`${url('backgrounds')}/${id}`, { id: randomUUID() })
+        .expect(400);
+    });
+
     it('saves a colour and a gradient, keeping only what each kind needs', async () => {
       const navy = await createBackground({ ...NAVY, gradient: 'dusk' });
       expect(navy).toMatchObject({

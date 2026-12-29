@@ -202,6 +202,16 @@ describe('Session', () => {
     expect(session.isSignedIn).toBe(false);
   });
 
+  it('changes nothing when whoever signed in is not accepted', async () => {
+    await session.signIn('operator', 'secret');
+    const before = session.getAccount();
+    await expect(
+      session.signIn('operator', 'secret', async () => false),
+    ).resolves.toBeNull();
+    expect(session.getAccount()).toEqual(before);
+    expect(session.isSignedIn).toBe(true);
+  });
+
   it('forgets everything on sign-out', async () => {
     await session.signIn('operator', 'secret');
     session.signOut();
@@ -246,7 +256,7 @@ describe('Session', () => {
 
     it('remembers that the password must be replaced', async () => {
       const account = await session.signIn('operator', 'temporary-1');
-      expect(account.isPasswordChangeRequired).toBe(true);
+      expect(account?.isPasswordChangeRequired).toBe(true);
       expect(store.loadAccount()?.isPasswordChangeRequired).toBe(true);
     });
 

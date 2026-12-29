@@ -1,4 +1,4 @@
-import { PartialType } from '@nestjs/swagger';
+import { OmitType, PartialType } from '@nestjs/swagger';
 import { CreateBackgroundDto } from './create-background.dto';
 
 /**
@@ -6,4 +6,6 @@ import { CreateBackgroundDto } from './create-background.dto';
  * result must still be a whole background (a gradient names its gradient, an
  * image or video its media).
  */
-export class UpdateBackgroundDto extends PartialType(CreateBackgroundDto) {}
+export class UpdateBackgroundDto extends PartialType(
+  OmitType(CreateBackgroundDto, ['id']),
+) {}

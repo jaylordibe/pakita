@@ -6,7 +6,6 @@ import type {
   DefaultStyleInput,
   DefaultStyleKind,
   DefaultStyles,
-  SyncStatus,
 } from '../../../shared/ipc-contract';
 import type { SlideStyle } from '../../../shared/slides';
 import { BLACK_BACKGROUND, lookOf } from '../../../shared/theme-look';
@@ -76,10 +75,26 @@ function fill(style: DefaultStyle): void {
   isDirty.value = false;
 }
 
+function isShown({ textBox: box, ...style }: DefaultStyle): boolean {
+  return (
+    form.textColor === style.textColor &&
+    form.font === style.font &&
+    form.textScale === style.textScale &&
+    form.textAlign === style.textAlign &&
+    form.textBox.left === box.left &&
+    form.textBox.top === box.top &&
+    form.textBox.width === box.width &&
+    form.textBox.height === box.height &&
+    form.textBox.verticalAlign === box.verticalAlign
+  );
+}
+
 async function load(): Promise<void> {
   styles.value = await window.pakita.defaultStyles.get();
-  // A change synchronised from elsewhere never replaces unsaved edits.
-  if (!isDirty.value) fill(styles.value[kind.value]);
+  // A change synchronised from elsewhere never replaces unsaved edits, and
+  // the same style coming back leaves "Saved" standing.
+  const style = styles.value[kind.value];
+  if (!isDirty.value && !isShown(style)) fill(style);
 }
 
 // Unsaved changes to a style, kept while the operator looks at the other
@@ -162,9 +177,7 @@ function revert(): void {
 
 let unsubscribe: (() => void) | null = null;
 onMounted(async () => {
-  unsubscribe = window.pakita.sync.onStatus((status: SyncStatus) => {
-    if (status.state === 'idle') void load();
-  });
+  unsubscribe = window.pakita.sync.onContentChanged(() => void load());
   await load();
 });
 onUnmounted(() => unsubscribe?.());

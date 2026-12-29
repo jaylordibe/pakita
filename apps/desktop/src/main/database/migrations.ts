@@ -170,6 +170,41 @@ export const MIGRATIONS: readonly string[] = [
   DELETE FROM resync_seen;
   UPDATE workspace_sync_states SET cursor = 0, is_resyncing = 1;
   `,
+  // 9 — changes saved on this laptop and not uploaded yet (see UnsentStore),
+  // and which server version each uploaded save became. Revisions start at
+  // 2^40, above any server version (a 32-bit integer).
+  `
+  CREATE TABLE unsent_changes (
+    workspace_id TEXT NOT NULL,
+    kind TEXT NOT NULL
+      CHECK (kind IN ('song', 'playlist', 'background', 'defaultStyle')),
+    id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    base_version INTEGER,
+    base_epoch TEXT,
+    input TEXT,
+    payload TEXT,
+    sent_payload TEXT,
+    is_sent INTEGER NOT NULL DEFAULT 0 CHECK (is_sent IN (0, 1)),
+    problem TEXT CHECK (problem IN ('conflict', 'deleted', 'refused')),
+    problem_message TEXT,
+    PRIMARY KEY (workspace_id, kind, id),
+    CHECK ((input IS NULL) = (payload IS NULL))
+  ) STRICT;
+  CREATE TABLE sent_revisions (
+    workspace_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    sync_version INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, kind, id)
+  ) STRICT;
+  CREATE TABLE local_revision (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    last INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO local_revision (id, last) VALUES (1, 1099511627776);
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

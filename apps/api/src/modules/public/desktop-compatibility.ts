@@ -51,7 +51,10 @@ import { resolve } from 'node:path';
 //    raise MINIMUM_DESKTOP_VERSION to the release that carries this.
 // 17: `expectedSyncVersion` on a song update (refused with 409 when the
 //    song changed since). Backward compatible.
-export const API_LEVEL = 17;
+// 18: `id` on creating a song, playlist or background: made by a laptop
+//    that saves offline, so repeating the create never makes a second one.
+//    Backward compatible.
+export const API_LEVEL = 18;
 // 0.4.1: API level 16 removed themes; an older desktop cannot read the feed.
 export const MINIMUM_DESKTOP_VERSION = '0.4.1';
 

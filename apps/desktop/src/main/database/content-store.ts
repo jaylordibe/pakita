@@ -1,6 +1,9 @@
 import type Database from 'better-sqlite3';
 import type { z } from 'zod';
 
+import type { UnsentState } from '../../shared/ipc-contract';
+import { UnsentStore } from './unsent-store';
+
 import type {
   syncedBackgroundChangeSchema,
   syncedMediaChangeSchema,
@@ -37,12 +40,14 @@ export interface SongSummary {
   readonly title: string;
   readonly artist: string | null;
   readonly isArchived: boolean;
+  readonly unsent: UnsentState | null;
 }
 
 export interface PlaylistSummary {
   readonly id: string;
   readonly name: string;
   readonly serviceDate: string | null;
+  readonly unsent: UnsentState | null;
 }
 
 type ContentKind = 'song' | 'background' | 'media' | 'playlist';
@@ -51,6 +56,14 @@ type ContentTable = 'songs' | 'backgrounds' | 'media' | 'playlists';
 /** Lower-cased title and artist, for a simple case-insensitive search. */
 const searchTextOf = (title: string, artist: string | null) =>
   `${title} ${artist ?? ''}`.toLowerCase();
+
+/** As SQLite's NOCASE orders: ASCII letters without case. */
+function compareNoCase(first: string, second: string): number {
+  const fold = (text: string) =>
+    text.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+  const [left, right] = [fold(first), fold(second)];
+  return left < right ? -1 : left > right ? 1 : 0;
+}
 
 const escapeLike = (term: string) => term.replace(/[\\%_]/g, '\\$&');
 
@@ -64,9 +77,16 @@ const escapeLike = (term: string) => term.replace(/[\\%_]/g, '\\$&');
  * A full resynchronisation (the server's history was replaced) never empties
  * the library: the old copy stays presentable while the new history arrives,
  * and only `finishResync` removes what the new history no longer contains.
+ *
+ * Changes saved on this laptop and not uploaded yet are kept apart
+ * (`unsent`); the reads below show them over the synchronised copy.
  */
 export class ContentStore {
-  constructor(private readonly database: Database.Database) {}
+  readonly unsent: UnsentStore;
+
+  constructor(private readonly database: Database.Database) {
+    this.unsent = new UnsentStore(database);
+  }
 
   getSyncState(workspaceId: string): SyncState | null {
     const row = this.database
@@ -314,7 +334,7 @@ export class ContentStore {
   ): SongSummary[] {
     const rows = this.database
       .prepare(
-        `SELECT id, title, artist, is_archived AS isArchived FROM songs
+        `SELECT id, title, artist FROM songs
          WHERE workspace_id = ? AND is_archived = ?
            AND search_text LIKE ? ESCAPE '\\'
          ORDER BY title COLLATE NOCASE
@@ -324,20 +344,39 @@ export class ContentStore {
         workspaceId,
         isArchived ? 1 : 0,
         `%${escapeLike(search.trim().toLowerCase())}%`,
-      ) as Array<Omit<SongSummary, 'isArchived'> & { isArchived: number }>;
-    return rows.map((row) => ({ ...row, isArchived: row.isArchived === 1 }));
+      ) as Array<Pick<SongSummary, 'id' | 'title' | 'artist'>>;
+    const overlay = this.unsent.overlay(workspaceId, 'song');
+    const synced = rows
+      .filter((row) => !overlay.has(row.id))
+      .map((row) => ({ ...row, isArchived, unsent: null }));
+    if (overlay.size === 0) return synced;
+    const term = search.trim().toLowerCase();
+    const changed = [...overlay].flatMap(([id, { payload, unsent }]) => {
+      if (!payload) return [];
+      const song = payload as unknown as Omit<SongSummary, 'unsent'>;
+      const { title, artist } = song;
+      const isListed =
+        song.isArchived === isArchived &&
+        searchTextOf(title, artist).includes(term);
+      return isListed ? [{ id, title, artist, isArchived, unsent }] : [];
+    });
+    return [...synced, ...changed].sort((first, second) =>
+      compareNoCase(first.title, second.title),
+    );
   }
 
-  /** The song as the server sent it, or null if this laptop does not have it. */
+  /** The song as this laptop has it, or null if it does not. */
   getSong(workspaceId: string, songId: string): unknown {
-    return this.payloadOf('songs', workspaceId, songId);
+    return this.payloadOf('song', workspaceId, songId);
   }
 
   /**
-   * The workspace's default style of a kind as the server sent it, or null
+   * The workspace's default style of a kind as this laptop has it, or null
    * when it never set one (the built-in look).
    */
   getDefaultStyle(workspaceId: string, kind: string): unknown {
+    const changed = this.unsent.overlay(workspaceId, 'defaultStyle').get(kind);
+    if (changed) return changed.payload;
     const row = this.database
       .prepare(
         'SELECT payload FROM default_styles WHERE workspace_id = ? AND kind = ?',
@@ -346,15 +385,35 @@ export class ContentStore {
     return row ? (JSON.parse(row.payload) as unknown) : null;
   }
 
-  /** The saved backgrounds as the server sent them (validate before use). */
-  listBackgrounds(workspaceId: string): unknown[] {
+  /**
+   * The saved backgrounds as this laptop has them (validate before use), each
+   * with its `unsent` state.
+   */
+  listBackgrounds(
+    workspaceId: string,
+  ): Array<{ background: unknown; unsent: UnsentState | null }> {
     const rows = this.database
       .prepare(
-        `SELECT payload FROM backgrounds WHERE workspace_id = ?
+        `SELECT id, name, payload FROM backgrounds WHERE workspace_id = ?
          ORDER BY name COLLATE NOCASE LIMIT 1000`,
       )
-      .all(workspaceId) as Array<{ payload: string }>;
-    return rows.map((row) => JSON.parse(row.payload) as unknown);
+      .all(workspaceId) as Array<{ id: string; name: string; payload: string }>;
+    const overlay = this.unsent.overlay(workspaceId, 'background');
+    const synced = rows
+      .filter((row) => !overlay.has(row.id))
+      .map((row) => ({
+        name: row.name,
+        background: JSON.parse(row.payload) as unknown,
+        unsent: null,
+      }));
+    const changed = [...overlay.values()].flatMap(({ payload, unsent }) =>
+      payload
+        ? [{ name: String(payload.name), background: payload, unsent }]
+        : [],
+    );
+    return [...synced, ...changed]
+      .sort((first, second) => compareNoCase(first.name, second.name))
+      .map(({ background, unsent }) => ({ background, unsent }));
   }
 
   /** The workspace's videos as the server sent them (validate before use). */
@@ -384,28 +443,48 @@ export class ContentStore {
 
   /** Newest service first; undated playlists last. */
   listPlaylists(workspaceId: string): PlaylistSummary[] {
-    return this.database
+    const rows = this.database
       .prepare(
         `SELECT id, name, service_date AS serviceDate FROM playlists
          WHERE workspace_id = ?
          ORDER BY service_date IS NULL, service_date DESC, name COLLATE NOCASE
          LIMIT 1000`,
       )
-      .all(workspaceId) as PlaylistSummary[];
+      .all(workspaceId) as Array<Omit<PlaylistSummary, 'unsent'>>;
+    const overlay = this.unsent.overlay(workspaceId, 'playlist');
+    const synced = rows
+      .filter((row) => !overlay.has(row.id))
+      .map((row) => ({ ...row, unsent: null }));
+    if (overlay.size === 0) return synced;
+    const changed = [...overlay].flatMap(([id, { payload, unsent }]) => {
+      if (!payload) return [];
+      const { name, serviceDate } = payload as unknown as PlaylistSummary;
+      return [{ id, name, serviceDate, unsent }];
+    });
+    // As the query orders them; an ISO date sorts as text.
+    return [...synced, ...changed].sort(
+      (first, second) =>
+        Number(first.serviceDate === null) -
+          Number(second.serviceDate === null) ||
+        -compareNoCase(first.serviceDate ?? '', second.serviceDate ?? '') ||
+        compareNoCase(first.name, second.name),
+    );
   }
 
-  /** The playlist as the server sent it, or null. */
+  /** The playlist as this laptop has it, or null. */
   getPlaylist(workspaceId: string, playlistId: string): unknown {
-    return this.payloadOf('playlists', workspaceId, playlistId);
+    return this.payloadOf('playlist', workspaceId, playlistId);
   }
 
   private payloadOf(
-    table: ContentTable,
+    kind: 'song' | 'playlist',
     workspaceId: string,
     id: string,
   ): unknown {
+    const changed = this.unsent.overlay(workspaceId, kind).get(id);
+    if (changed) return changed.payload;
     const row = this.database
-      .prepare(`SELECT payload FROM ${table} WHERE id = ? AND workspace_id = ?`)
+      .prepare(`SELECT payload FROM ${kind}s WHERE id = ? AND workspace_id = ?`)
       .get(id, workspaceId) as { payload: string } | undefined;
     return row ? (JSON.parse(row.payload) as unknown) : null;
   }

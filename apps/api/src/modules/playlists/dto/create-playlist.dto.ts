@@ -5,6 +5,7 @@ import {
   IsDateString,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
   ValidateIf,
@@ -15,6 +16,15 @@ import { PlaylistItemInputDto } from './playlist-item-input.dto';
 export const MAX_PLAYLIST_ITEMS = 100;
 
 export class CreatePlaylistDto {
+  /**
+   * The new playlist's id, when the client makes it (a laptop that saves while
+   * offline). Repeating a create with the same id returns the playlist it made
+   * instead of a second one; an id used for anything else is refused (409).
+   */
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )

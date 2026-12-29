@@ -11,6 +11,7 @@ import { BLACK_BACKGROUND, DEFAULT_THEME_LOOK } from '../../shared/theme-look';
 import pakitaMark from './assets/pakita-mark.png';
 import AppIcon from './components/AppIcon.vue';
 import LivePanel from './components/LivePanel.vue';
+import LossDialog from './components/LossDialog.vue';
 import ChangePasswordView from './views/ChangePasswordView.vue';
 import ConnectView from './views/ConnectView.vue';
 import MainView from './views/MainView.vue';
@@ -160,6 +161,7 @@ onUnmounted(() => {
 
 <template>
   <div class="app">
+    <LossDialog />
     <p v-if="update" class="update" role="status" data-testid="update-banner">
       <AppIcon name="sparkle" class="update-icon" />
       <span class="grow">Pakita {{ update.version }} is available.</span>

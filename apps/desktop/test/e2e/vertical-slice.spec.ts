@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { findProjector, launchApp } from './support/launch';
+import { findProjector, launchApp, waitForUpload } from './support/launch';
 import { startTestApi, type TestApi } from './support/test-api';
 
 // Phase 2's acceptance flow, end to end against a real API:
@@ -77,6 +77,7 @@ test('creates a song, saved to the API and synchronised back', async () => {
   await expect(
     operator.getByTestId('library-song-Amazing Grace'),
   ).toBeVisible();
+  await waitForUpload(operator);
   const songs = await api.request<{ data: Array<{ title: string }> }>(
     'GET',
     `/api/workspaces/${api.workspace.id}/songs`,

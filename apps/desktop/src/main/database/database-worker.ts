@@ -74,6 +74,55 @@ function handle(request: DatabaseWorkerRequest): unknown {
       return content.listPlaylists(request.workspaceId);
     case 'getPlaylist':
       return content.getPlaylist(request.workspaceId, request.playlistId);
+    case 'saveUnsent':
+      return content.unsent.save(request);
+    case 'deleteUnsent':
+      content.unsent.delete(request.workspaceId, request.kind, request.id);
+      return undefined;
+    case 'listUploads':
+      return content.unsent.listUploads(request.workspaceId);
+    case 'markSending':
+      return content.unsent.markSending(
+        request.workspaceId,
+        request.kind,
+        request.id,
+        request.revision,
+      );
+    case 'markSent':
+      content.unsent.markSent(
+        request.workspaceId,
+        request.kind,
+        request.id,
+        request.revision,
+        request.syncVersion,
+      );
+      return undefined;
+    case 'setUnsentProblem':
+      content.unsent.setProblem(
+        request.workspaceId,
+        request.kind,
+        request.id,
+        request.revision,
+        request.problem,
+        request.message,
+      );
+      return undefined;
+    case 'reconcileUnsent':
+      content.unsent.reconcile(request.workspaceId);
+      return undefined;
+    case 'resolveUnsent':
+      content.unsent.resolve(
+        request.workspaceId,
+        request.kind,
+        request.id,
+        request.choice,
+        request.newId,
+      );
+      return undefined;
+    case 'countUnsent':
+      return content.unsent.counts();
+    case 'listUnsent':
+      return content.unsent.summaries(request.workspaceId);
     case 'listBibleTranslations':
       return bible.listTranslations();
     case 'replaceBibleTranslation':

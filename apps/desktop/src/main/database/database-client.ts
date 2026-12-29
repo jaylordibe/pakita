@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { Worker } from 'node:worker_threads';
 
-import type { DatabaseHealth } from '../../shared/ipc-contract';
+import type {
+  DatabaseHealth,
+  UnsentChange,
+  UnsentKind,
+  UnsentState,
+} from '../../shared/ipc-contract';
 import type { BibleContent } from '../api/api-schemas';
 import type {
   BibleSearchResult as BibleSearchHit,
@@ -15,7 +20,14 @@ import type {
   SyncPage,
   SyncState,
 } from './content-store';
+import type {
+  SendingState,
+  UnsentCount,
+  UnsentSave,
+  UnsentUpload,
+} from './unsent-store';
 import {
+  BackgroundsResult,
   BibleBooksResult,
   BiblePassageResult,
   BibleSearchResult,
@@ -23,6 +35,11 @@ import {
   DatabaseHealthResult,
   MediaHashesResult,
   PlaylistSummaryResult,
+  SavedPayloadResult,
+  UnsentChangesResult,
+  UnsentCountsResult,
+  SendingStateResult,
+  UploadsResult,
   type DatabaseWorkerRequestInput,
   DatabaseWorkerResponse,
   SongSummaryResult,
@@ -121,21 +138,23 @@ export class DatabaseClient {
     );
   }
 
-  /** The song as the server sent it (validate before use), or null. */
+  /** The song as this laptop has it (validate before use), or null. */
   async getSong(workspaceId: string, songId: string): Promise<unknown> {
     return this.request({ type: 'getSong', workspaceId, songId });
   }
 
-  /** A default style as the server sent it (validate before use), or null. */
+  /** A default style as this laptop has it (validate before use), or null. */
   async getDefaultStyle(workspaceId: string, kind: string): Promise<unknown> {
     return this.request({ type: 'getDefaultStyle', workspaceId, kind });
   }
 
-  /** The saved backgrounds as the server sent them (validate before use). */
-  async listBackgrounds(workspaceId: string): Promise<unknown[]> {
-    return z
-      .array(z.unknown())
-      .parse(await this.request({ type: 'listBackgrounds', workspaceId }));
+  /** The saved backgrounds as this laptop has them (validate before use). */
+  async listBackgrounds(
+    workspaceId: string,
+  ): Promise<Array<{ background: unknown; unsent: UnsentState | null }>> {
+    return BackgroundsResult.parse(
+      await this.request({ type: 'listBackgrounds', workspaceId }),
+    ).map(({ background, unsent }) => ({ background, unsent }));
   }
 
   /** The workspace's videos as the server sent them (validate before use). */
@@ -158,9 +177,120 @@ export class DatabaseClient {
     );
   }
 
-  /** The playlist as the server sent it (validate before use), or null. */
+  /** The playlist as this laptop has it (validate before use), or null. */
   async getPlaylist(workspaceId: string, playlistId: string): Promise<unknown> {
     return this.request({ type: 'getPlaylist', workspaceId, playlistId });
+  }
+
+  // Changes saved here and not uploaded yet: see UnsentStore.
+
+  /** Keeps a save; null when the item changed since the edit began. */
+  async saveUnsent(
+    change: UnsentSave,
+  ): Promise<Record<string, unknown> | null> {
+    return SavedPayloadResult.parse(
+      await this.request({ type: 'saveUnsent', ...change }),
+    );
+  }
+
+  async deleteUnsent(
+    workspaceId: string,
+    kind: UnsentKind,
+    id: string,
+  ): Promise<void> {
+    await this.request({ type: 'deleteUnsent', workspaceId, kind, id });
+  }
+
+  async listUploads(workspaceId: string): Promise<UnsentUpload[]> {
+    return UploadsResult.parse(
+      await this.request({ type: 'listUploads', workspaceId }),
+    ).map((upload) => ({ ...upload, input: upload.input }));
+  }
+
+  async markSending(
+    workspaceId: string,
+    kind: UnsentKind,
+    id: string,
+    revision: number,
+  ): Promise<SendingState> {
+    return SendingStateResult.parse(
+      await this.request({
+        type: 'markSending',
+        workspaceId,
+        kind,
+        id,
+        revision,
+      }),
+    );
+  }
+
+  async markSent(
+    workspaceId: string,
+    kind: UnsentKind,
+    id: string,
+    revision: number,
+    syncVersion: number | null,
+  ): Promise<void> {
+    await this.request({
+      type: 'markSent',
+      workspaceId,
+      kind,
+      id,
+      revision,
+      syncVersion,
+    });
+  }
+
+  async setUnsentProblem(
+    workspaceId: string,
+    kind: UnsentKind,
+    id: string,
+    revision: number,
+    problem: Exclude<UnsentState, 'waiting'>,
+    message: string | null,
+  ): Promise<void> {
+    await this.request({
+      type: 'setUnsentProblem',
+      workspaceId,
+      kind,
+      id,
+      revision,
+      problem,
+      message,
+    });
+  }
+
+  async reconcileUnsent(workspaceId: string): Promise<void> {
+    await this.request({ type: 'reconcileUnsent', workspaceId });
+  }
+
+  async resolveUnsent(
+    workspaceId: string,
+    kind: UnsentKind,
+    id: string,
+    choice: 'keep' | 'discard',
+    newId: string,
+  ): Promise<void> {
+    await this.request({
+      type: 'resolveUnsent',
+      workspaceId,
+      kind,
+      id,
+      choice,
+      newId,
+    });
+  }
+
+  async countUnsent(): Promise<UnsentCount[]> {
+    return UnsentCountsResult.parse(
+      await this.request({ type: 'countUnsent' }),
+    );
+  }
+
+  async listUnsent(workspaceId: string): Promise<UnsentChange[]> {
+    return UnsentChangesResult.parse(
+      await this.request({ type: 'listUnsent', workspaceId }),
+    );
   }
 
   async listBibleTranslations(): Promise<StoredBibleTranslation[]> {

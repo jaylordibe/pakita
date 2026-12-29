@@ -60,6 +60,12 @@ export const syncedPlaylistChangeSchema = z.object({
     .nullable(),
 });
 
+const unsentKind = z.enum(['song', 'playlist', 'background', 'defaultStyle']);
+const unsentProblem = z.enum(['conflict', 'deleted', 'refused']);
+const unsentState = z.enum(['waiting', ...unsentProblem.options]);
+const unsentItem = { workspaceId, kind: unsentKind, id: z.string().min(1) };
+const revision = z.number().int().positive();
+
 export const DatabaseWorkerRequest = z.discriminatedUnion('type', [
   z.object({ requestId, type: z.literal('health') }),
   z.object({ requestId, type: z.literal('close') }),
@@ -112,6 +118,48 @@ export const DatabaseWorkerRequest = z.discriminatedUnion('type', [
     workspaceId,
     playlistId: z.string().min(1),
   }),
+  z.object({
+    requestId,
+    type: z.literal('saveUnsent'),
+    ...unsentItem,
+    isNew: z.boolean(),
+    expectedVersion: revision.optional(),
+    input: z.unknown(),
+    payload: z.record(z.string(), z.unknown()),
+  }),
+  z.object({ requestId, type: z.literal('deleteUnsent'), ...unsentItem }),
+  z.object({ requestId, type: z.literal('listUploads'), workspaceId }),
+  z.object({
+    requestId,
+    type: z.literal('markSending'),
+    ...unsentItem,
+    revision,
+  }),
+  z.object({
+    requestId,
+    type: z.literal('markSent'),
+    ...unsentItem,
+    revision,
+    syncVersion: z.number().int().nonnegative().nullable(),
+  }),
+  z.object({
+    requestId,
+    type: z.literal('setUnsentProblem'),
+    ...unsentItem,
+    revision,
+    problem: unsentProblem,
+    message: z.string().nullable(),
+  }),
+  z.object({ requestId, type: z.literal('reconcileUnsent'), workspaceId }),
+  z.object({
+    requestId,
+    type: z.literal('resolveUnsent'),
+    ...unsentItem,
+    choice: z.enum(['keep', 'discard']),
+    newId: z.string().min(1),
+  }),
+  z.object({ requestId, type: z.literal('countUnsent') }),
+  z.object({ requestId, type: z.literal('listUnsent'), workspaceId }),
   z.object({ requestId, type: z.literal('listBibleTranslations') }),
   z.object({
     requestId,
@@ -172,6 +220,49 @@ export const SongSummaryResult = z.array(
     title: z.string(),
     artist: z.string().nullable(),
     isArchived: z.boolean(),
+    unsent: unsentState.nullable(),
+  }),
+);
+
+export const BackgroundsResult = z.array(
+  z.object({ background: z.unknown(), unsent: unsentState.nullable() }),
+);
+
+export const SavedPayloadResult = z.record(z.string(), z.unknown()).nullable();
+
+export const UploadsResult = z.array(
+  z.object({
+    kind: unsentKind,
+    id: z.string(),
+    revision,
+    baseVersion: z.number().int().nullable(),
+    input: z.unknown(),
+    problem: unsentProblem.nullable(),
+  }),
+);
+
+export const SendingStateResult = z.enum([
+  'sending',
+  'unconfirmed',
+  'superseded',
+]);
+
+export const UnsentCountsResult = z.array(
+  z.object({
+    workspaceId: z.string(),
+    unsentCount: z.number().int().positive(),
+    problemCount: z.number().int().nonnegative(),
+  }),
+);
+
+export const UnsentChangesResult = z.array(
+  z.object({
+    kind: unsentKind,
+    id: z.string(),
+    name: z.string(),
+    isDeletion: z.boolean(),
+    state: unsentState,
+    message: z.string().nullable(),
   }),
 );
 
@@ -219,5 +310,6 @@ export const PlaylistSummaryResult = z.array(
     id: z.string(),
     name: z.string(),
     serviceDate: z.string().nullable(),
+    unsent: unsentState.nullable(),
   }),
 );

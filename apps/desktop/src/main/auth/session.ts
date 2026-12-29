@@ -20,7 +20,7 @@ const SESSION_ENDED_CODES = new Set([
 
 export class SignInRequiredError extends Error {
   constructor() {
-    super('Sign in again to sync or edit.');
+    super('Sign in again to reach your church’s server.');
     this.name = 'SignInRequiredError';
   }
 }
@@ -79,7 +79,16 @@ export class Session {
     return this.account !== null && this.refreshToken !== null;
   }
 
-  async signIn(identifier: string, password: string): Promise<StoredAccount> {
+  /**
+   * `mayContinueAs` is asked once the server says who this is, before
+   * anything on the laptop changes; false ends the new session again and
+   * returns null.
+   */
+  async signIn(
+    identifier: string,
+    password: string,
+    mayContinueAs: (userId: string) => Promise<boolean> = async () => true,
+  ): Promise<StoredAccount | null> {
     // Read, not bumped: a sign-in that fails (a wrong password) leaves the
     // current session, and any refresh of it in flight, as they were. One
     // that succeeds starts a new generation when it is adopted.
@@ -94,6 +103,10 @@ export class Session {
         deviceTokens: this.store.loadDeviceTokens(this.api.origin),
       },
     });
+    if (!(await mayContinueAs(response.user.id))) {
+      void this.endServerSession(response.refreshToken);
+      return null;
+    }
     // Kept even if this sign-in is then discarded below: the device did sign
     // in to that account.
     this.store.saveDeviceToken(

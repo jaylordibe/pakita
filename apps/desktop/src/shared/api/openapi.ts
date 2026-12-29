@@ -2326,6 +2326,13 @@ export interface components {
       sectionKeys: string[];
     };
     CreateSongDto: {
+      /**
+       * Format: uuid
+       * @description The new song's id, when the client makes it (a laptop that saves while
+       *     offline). Repeating a create with the same id returns the song it made
+       *     instead of a second one; an id used for anything else is refused (409).
+       */
+      id?: string;
       title: string;
       artist?: string;
       sections: components['schemas']['SongSectionInputDto'][];
@@ -2373,6 +2380,13 @@ export interface components {
        *     another background still shows it.
        */
       mediaId?: string | null;
+      /**
+       * Format: uuid
+       * @description The new background's id, when the client makes it (a laptop that saves while
+       *     offline). Repeating a create with the same id returns the background it made
+       *     instead of a second one; an id used for anything else is refused (409).
+       */
+      id?: string;
       name: string;
       /**
        * @description `#rrggbb`: a solid background's colour, and what a laptop shows for an
@@ -2461,6 +2475,13 @@ export interface components {
       endVerse?: number;
     };
     CreatePlaylistDto: {
+      /**
+       * Format: uuid
+       * @description The new playlist's id, when the client makes it (a laptop that saves while
+       *     offline). Repeating a create with the same id returns the playlist it made
+       *     instead of a second one; an id used for anything else is refused (409).
+       */
+      id?: string;
       name: string;
       /** @description The service's date, `YYYY-MM-DD`; `null` for none. */
       serviceDate?: string | null;

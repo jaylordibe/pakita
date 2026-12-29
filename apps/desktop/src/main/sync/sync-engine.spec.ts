@@ -1,12 +1,11 @@
 import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { SyncStatus } from '../../shared/ipc-contract';
 import { ServerUnreachableError } from '../api/api-client';
 import type { SyncChanges } from '../api/api-schemas';
 import { migrateDatabase } from '../database/migrations';
 import { ContentStore, type SyncPage } from '../database/content-store';
-import { SyncEngine } from './sync-engine';
+import { SyncEngine, type SyncStatus } from './sync-engine';
 
 const song = (id: string, syncVersion: number, title: string) => ({
   id,
@@ -74,6 +73,9 @@ describe('SyncEngine', () => {
       store.beginResync(workspaceId, epoch),
     finishResync: async (workspaceId: string) =>
       store.finishResync(workspaceId),
+    reconcileUnsent: async (workspaceId: string) =>
+      store.unsent.reconcile(workspaceId),
+    countUnsent: async () => store.unsent.counts(),
   });
 
   const engineFor = (
@@ -84,6 +86,7 @@ describe('SyncEngine', () => {
       {
         fetchChanges,
         database: database() as never,
+        uploadUnsent: async () => false,
         syncBibleTranslations,
         now: () => new Date('2026-11-13T10:00:00.000Z'),
       },
@@ -298,6 +301,7 @@ describe('SyncEngine', () => {
             return recording.beginResync(workspaceId, epoch);
           },
         } as never,
+        uploadUnsent: async () => false,
         syncBibleTranslations: async () => undefined,
         now: () => new Date('2026-11-13T10:00:00.000Z'),
       },
