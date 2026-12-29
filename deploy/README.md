@@ -34,7 +34,7 @@ Follow [`shared-server.md`](shared-server.md) instead.
    release's images.
 
    ```sh
-   git clone --depth 1 --branch v0.6.0 https://github.com/jaylordibe/pakita.git
+   git clone --depth 1 --branch v0.6.1 https://github.com/jaylordibe/pakita.git
    cd pakita/deploy
    ```
 
@@ -161,7 +161,7 @@ not part of the backups.
 ## Update
 
 ```sh
-./update.sh 0.6.0
+./update.sh 0.6.1
 ```
 
 A release is its images and the files in this folder (`compose.yaml`, the
@@ -171,8 +171,8 @@ downloads the release, migrates the database and starts the new version. If
 the release cannot be downloaded, the files go back to where they were and
 nothing else changes. Going back is the same: `./update.sh <old version>`.
 Read the release notes first: a release may require newer desktop apps, and
-says so. 0.6.0 keeps 0.4.1 desktops working, but a 0.6.0 desktop needs a
-0.6.0 server: update the server first, then the laptops.
+says so. 0.6.1 keeps 0.4.1 desktops working, but a 0.6.1 desktop needs a
+0.6.1 server: update the server first, then the laptops.
 
 ### Updating to 0.4.1: default styles replace themes
 
@@ -198,9 +198,9 @@ A server whose `update.sh` is from 0.3.1 or earlier checks out the tag itself,
 once, then updates as above from then on:
 
 ```sh
-git -C .. fetch --depth 1 origin tag v0.6.0
-git -C .. checkout v0.6.0
-./update.sh 0.6.0
+git -C .. fetch --depth 1 origin tag v0.6.1
+git -C .. checkout v0.6.1
+./update.sh 0.6.1
 ```
 
 ### Updating to 0.5.2: a background owns its image or video
@@ -221,9 +221,9 @@ one, give it a background before updating. Going back to an earlier version
 afterwards does not bring the deleted files back: restore the backup
 `update.sh` took instead.
 
-### Updating to 0.6.0: named styles
+### Updating to 0.6.1: named styles
 
-0.6.0 turns each church's two default styles into styles called "Songs" and
+0.6.1 turns each church's two default styles into styles called "Songs" and
 "Bible", kept as the defaults, so nothing looks different. Going back to an
 earlier version afterwards is not possible with `update.sh`, because the
 table it reads is gone: restore the backup `update.sh` took instead.
