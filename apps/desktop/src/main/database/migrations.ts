@@ -205,6 +205,64 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   INSERT INTO local_revision (id, last) VALUES (1, 1099511627776);
   `,
+  // 10 — named styles, stored like backgrounds, replace the two default
+  // styles; songs name one. Until the first synchronisation the laptop keeps
+  // the looks it has, each as a style of its own under an id made here. As in
+  // 6, read the whole history again in resync mode: it brings every style and
+  // song as the server now holds them, and its end removes these stand-ins.
+  // The unsent changes' kinds change with it (SQLite cannot alter a CHECK).
+  `
+  CREATE TABLE styles (
+    id TEXT PRIMARY KEY NOT NULL,
+    workspace_id TEXT NOT NULL,
+    sync_version INTEGER NOT NULL CHECK (sync_version > 0),
+    name TEXT NOT NULL,
+    payload TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX styles_workspace_name ON styles (workspace_id, name COLLATE NOCASE);
+  INSERT INTO styles (id, workspace_id, sync_version, name, payload)
+    SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+             substr(hex(randomblob(2)), 2) || '-8' ||
+             substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))),
+           workspace_id, sync_version,
+           CASE kind WHEN 'song' THEN 'Songs' ELSE 'Bible' END,
+           json_set(json_remove(payload, '$.kind'),
+             '$.isSongDefault', json(iif(kind = 'song', 'true', 'false')),
+             '$.isBibleDefault', json(iif(kind = 'bible', 'true', 'false')),
+             '$.createdAt', '1970-01-01T00:00:00.000Z',
+             '$.updatedAt', '1970-01-01T00:00:00.000Z')
+    FROM default_styles;
+  UPDATE styles SET payload = json_set(payload, '$.id', id, '$.name', name);
+  DROP TABLE default_styles;
+
+  CREATE TABLE unsent_changes_new (
+    workspace_id TEXT NOT NULL,
+    kind TEXT NOT NULL
+      CHECK (kind IN ('song', 'playlist', 'background', 'style')),
+    id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    base_version INTEGER,
+    base_epoch TEXT,
+    input TEXT,
+    payload TEXT,
+    sent_payload TEXT,
+    is_sent INTEGER NOT NULL DEFAULT 0 CHECK (is_sent IN (0, 1)),
+    problem TEXT CHECK (problem IN ('conflict', 'deleted', 'refused')),
+    problem_message TEXT,
+    PRIMARY KEY (workspace_id, kind, id),
+    CHECK ((input IS NULL) = (payload IS NULL))
+  ) STRICT;
+  INSERT INTO unsent_changes_new
+    SELECT workspace_id, kind, id, revision, base_version, base_epoch, input,
+           payload, sent_payload, is_sent, problem, problem_message
+    FROM unsent_changes WHERE kind <> 'defaultStyle';
+  DROP TABLE unsent_changes;
+  ALTER TABLE unsent_changes_new RENAME TO unsent_changes;
+  DELETE FROM sent_revisions WHERE kind = 'defaultStyle';
+
+  DELETE FROM resync_seen;
+  UPDATE workspace_sync_states SET cursor = 0, is_resyncing = 1;
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

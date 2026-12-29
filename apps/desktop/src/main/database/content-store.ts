@@ -9,11 +9,11 @@ import type {
   syncedMediaChangeSchema,
   syncedPlaylistChangeSchema,
   syncedSongChangeSchema,
-  syncedDefaultStyleChangeSchema,
+  syncedStyleChangeSchema,
 } from './worker-protocol';
 
 type SyncedSongChange = z.infer<typeof syncedSongChangeSchema>;
-type SyncedDefaultStyleChange = z.infer<typeof syncedDefaultStyleChangeSchema>;
+type SyncedStyleChange = z.infer<typeof syncedStyleChangeSchema>;
 type SyncedBackgroundChange = z.infer<typeof syncedBackgroundChangeSchema>;
 type SyncedMediaChange = z.infer<typeof syncedMediaChangeSchema>;
 type SyncedPlaylistChange = z.infer<typeof syncedPlaylistChangeSchema>;
@@ -22,7 +22,7 @@ export interface SyncPage {
   readonly epoch: string;
   readonly nextCursor: number;
   readonly songs: readonly SyncedSongChange[];
-  readonly defaultStyles: readonly SyncedDefaultStyleChange[];
+  readonly styles: readonly SyncedStyleChange[];
   readonly backgrounds: readonly SyncedBackgroundChange[];
   readonly media: readonly SyncedMediaChange[];
   readonly playlists: readonly SyncedPlaylistChange[];
@@ -50,8 +50,26 @@ export interface PlaylistSummary {
   readonly unsent: UnsentState | null;
 }
 
-type ContentKind = 'song' | 'background' | 'media' | 'playlist';
-type ContentTable = 'songs' | 'backgrounds' | 'media' | 'playlists';
+export interface DefaultFlags {
+  readonly isSongDefault: boolean;
+  readonly isBibleDefault: boolean;
+}
+
+export interface StoredStyle {
+  /** The style, its default flags as they now stand on this laptop. */
+  readonly style: unknown;
+  readonly unsent: UnsentState | null;
+  /** How many of the church's songs name it. */
+  readonly songCount: number;
+  /** The defaults it holds by a change not uploaded yet. */
+  readonly claims: DefaultFlags;
+}
+
+type ContentKind = 'song' | 'style' | 'background' | 'media' | 'playlist';
+type ContentTable = 'songs' | 'styles' | 'backgrounds' | 'media' | 'playlists';
+
+/** The creation date migration 10 gave the styles it made on this laptop. */
+const STAND_IN_CREATED_AT = '1970-01-01T00:00:00.000Z';
 
 /** Lower-cased title and artist, for a simple case-insensitive search. */
 const searchTextOf = (title: string, artist: string | null) =>
@@ -68,7 +86,7 @@ function compareNoCase(first: string, second: string): number {
 const escapeLike = (term: string) => term.replace(/[\\%_]/g, '\\$&');
 
 /**
- * The laptop's copy of a workspace's content — songs, default styles,
+ * The laptop's copy of a workspace's content — songs, styles,
  * backgrounds, background videos and playlists.
  * Runs in the database worker thread; every write is one transaction, so an
  * interrupted synchronisation leaves the last complete page — and its cursor
@@ -138,13 +156,15 @@ export class ContentStore {
       WHERE songs.workspace_id = excluded.workspace_id
         AND (@isResyncing = 1 OR excluded.sync_version > songs.sync_version)
     `);
-    const upsertDefaultStyle = this.database.prepare(`
-      INSERT INTO default_styles (workspace_id, kind, sync_version, payload)
-      VALUES (@workspaceId, @kind, @syncVersion, @payload)
-      ON CONFLICT (workspace_id, kind) DO UPDATE SET
+    const upsertStyle = this.database.prepare(`
+      INSERT INTO styles (id, workspace_id, sync_version, name, payload)
+      VALUES (@id, @workspaceId, @syncVersion, @name, @payload)
+      ON CONFLICT (id) DO UPDATE SET
         sync_version = excluded.sync_version,
+        name = excluded.name,
         payload = excluded.payload
-      WHERE @isResyncing = 1 OR excluded.sync_version > default_styles.sync_version
+      WHERE styles.workspace_id = excluded.workspace_id
+        AND (@isResyncing = 1 OR excluded.sync_version > styles.sync_version)
     `);
     const upsertBackground = this.database.prepare(`
       INSERT INTO backgrounds (id, workspace_id, sync_version, name, payload)
@@ -185,6 +205,7 @@ export class ContentStore {
       );
     const remove = {
       song: removeFrom('songs'),
+      style: removeFrom('styles'),
       background: removeFrom('backgrounds'),
       media: removeFrom('media'),
       playlist: removeFrom('playlists'),
@@ -240,17 +261,14 @@ export class ContentStore {
           }),
         );
       }
-      // Never deleted: a style changes in place, one per kind.
-      for (const change of page.defaultStyles) {
-        const { kind } = change.defaultStyle;
-        upsertDefaultStyle.run({
-          workspaceId,
-          kind,
-          isResyncing,
-          syncVersion: change.syncVersion,
-          payload: JSON.stringify(change.defaultStyle),
-        });
-        if (isResyncing) markSeen.run(workspaceId, 'defaultStyle', kind);
+      for (const change of page.styles) {
+        apply('style', change, change.style, () =>
+          upsertStyle.run({
+            ...common(change),
+            name: change.style!.name,
+            payload: JSON.stringify(change.style),
+          }),
+        );
       }
       for (const change of page.backgrounds) {
         apply('background', change, change.background, () =>
@@ -296,8 +314,10 @@ export class ContentStore {
    */
   finishResync(workspaceId: string): void {
     this.database.transaction(() => {
+      this.replaceStandInStyles(workspaceId);
       for (const [table, kind] of [
         ['songs', 'song'],
+        ['styles', 'style'],
         ['backgrounds', 'background'],
         ['media', 'media'],
         ['playlists', 'playlist'],
@@ -309,13 +329,6 @@ export class ContentStore {
           )
           .run(workspaceId, workspaceId, kind);
       }
-      // A kind the new history never set is the built-in look again.
-      this.database
-        .prepare(
-          `DELETE FROM default_styles WHERE workspace_id = ? AND kind NOT IN
-             (SELECT id FROM resync_seen WHERE workspace_id = ? AND kind = 'defaultStyle')`,
-        )
-        .run(workspaceId, workspaceId);
       this.database
         .prepare('DELETE FROM resync_seen WHERE workspace_id = ?')
         .run(workspaceId);
@@ -325,6 +338,49 @@ export class ContentStore {
         )
         .run(workspaceId);
     })();
+  }
+
+  /**
+   * Migration 10 kept each default look as a style under an id made on this
+   * laptop. What was done with one before the server's own arrived belongs to
+   * the server's default of that kind.
+   */
+  private replaceStandInStyles(workspaceId: string): void {
+    for (const flag of ['isSongDefault', 'isBibleDefault']) {
+      const find = (where: string) =>
+        this.database
+          .prepare(
+            `SELECT id, sync_version AS syncVersion FROM styles
+             WHERE workspace_id = @workspaceId AND payload ->> '$.${flag}' = 1
+               AND ${where} ORDER BY sync_version DESC LIMIT 1`,
+          )
+          .get({ workspaceId, standIn: STAND_IN_CREATED_AT }) as
+          | { id: string; syncVersion: number }
+          | undefined;
+      const standIn = find(`payload ->> '$.createdAt' = @standIn`);
+      const actual = find(`payload ->> '$.createdAt' <> @standIn`);
+      if (!standIn || !actual) continue;
+      const ids = { workspaceId, from: standIn.id, to: actual.id };
+      this.database
+        .prepare(
+          `UPDATE OR IGNORE unsent_changes SET id = @to,
+             payload = json_set(payload, '$.id', @to),
+             base_version = @syncVersion,
+             base_epoch = (SELECT epoch FROM workspace_sync_states
+               WHERE workspace_id = @workspaceId)
+           WHERE workspace_id = @workspaceId AND kind = 'style' AND id = @from`,
+        )
+        .run({ ...ids, syncVersion: actual.syncVersion });
+      this.database
+        .prepare(
+          `UPDATE unsent_changes SET
+             input = json_set(input, '$.styleId', @to),
+             payload = json_set(payload, '$.styleId', @to)
+           WHERE workspace_id = @workspaceId AND kind = 'song'
+             AND payload ->> '$.styleId' = @from`,
+        )
+        .run(ids);
+    }
   }
 
   listSongs(
@@ -371,18 +427,91 @@ export class ContentStore {
   }
 
   /**
-   * The workspace's default style of a kind as this laptop has it, or null
-   * when it never set one (the built-in look).
+   * The church's styles as this laptop has them (validate before use), by
+   * name. Exactly one is each kind's default, if any is: the last one chosen
+   * here and not uploaded yet, else the server's (the newest, while a page
+   * holding the other half of a change is still to come).
    */
-  getDefaultStyle(workspaceId: string, kind: string): unknown {
-    const changed = this.unsent.overlay(workspaceId, 'defaultStyle').get(kind);
-    if (changed) return changed.payload;
-    const row = this.database
+  listStyles(workspaceId: string): StoredStyle[] {
+    const rows = this.database
       .prepare(
-        'SELECT payload FROM default_styles WHERE workspace_id = ? AND kind = ?',
+        `SELECT id, sync_version AS syncVersion, payload FROM styles
+         WHERE workspace_id = ?`,
       )
-      .get(workspaceId, kind) as { payload: string } | undefined;
-    return row ? (JSON.parse(row.payload) as unknown) : null;
+      .all(workspaceId) as Array<{
+      id: string;
+      syncVersion: number;
+      payload: string;
+    }>;
+    type Style = Record<string, unknown> & Partial<DefaultFlags>;
+    const synced = rows.map((row) => ({
+      id: row.id,
+      order: row.syncVersion,
+      style: JSON.parse(row.payload) as Style,
+    }));
+    const overlay = this.unsent.overlay(workspaceId, 'style');
+    // A change's own flags are set only when it chose the style as a default;
+    // `overlay` is in the order the changes were made.
+    const chosen = [...overlay].flatMap(([id, { payload }], order) =>
+      payload ? [{ id, order, style: payload as Style }] : [],
+    );
+    const holderOf = (flag: keyof DefaultFlags) => {
+      const lastOf = (from: typeof synced) =>
+        from
+          .filter(({ style }) => style[flag] === true)
+          .sort((first, second) => second.order - first.order)[0]?.id;
+      const claimed = lastOf(chosen);
+      return {
+        claimed,
+        // One deleted here is no default, whatever the server still says.
+        id:
+          claimed ??
+          lastOf(synced.filter(({ id }) => overlay.get(id)?.payload !== null)),
+      };
+    };
+    const song = holderOf('isSongDefault');
+    const bible = holderOf('isBibleDefault');
+    const songCounts = this.countSongsByStyle(workspaceId);
+    return [...synced.filter(({ id }) => !overlay.has(id)), ...chosen]
+      .map(({ id, style }) => ({
+        style: {
+          ...style,
+          isSongDefault: song.id === id,
+          isBibleDefault: bible.id === id,
+        } as Style,
+        unsent: overlay.get(id)?.unsent ?? null,
+        songCount: songCounts.get(id) ?? 0,
+        claims: {
+          isSongDefault: song.claimed === id,
+          isBibleDefault: bible.claimed === id,
+        },
+      }))
+      .sort((first, second) =>
+        compareNoCase(String(first.style.name), String(second.style.name)),
+      );
+  }
+
+  /** How many songs name each style, archived ones included. */
+  private countSongsByStyle(workspaceId: string): Map<string, number> {
+    const rows = this.database
+      .prepare(
+        `SELECT styleId, COUNT(*) AS songCount FROM (
+           SELECT COALESCE(changed.payload, songs.payload) ->> '$.styleId' AS styleId
+           FROM songs LEFT JOIN unsent_changes AS changed
+             ON changed.workspace_id = songs.workspace_id
+             AND changed.kind = 'song' AND changed.id = songs.id
+           WHERE songs.workspace_id = @workspaceId
+             AND (changed.id IS NULL OR changed.payload IS NOT NULL)
+           UNION ALL
+           SELECT payload ->> '$.styleId' FROM unsent_changes AS made
+           WHERE workspace_id = @workspaceId AND kind = 'song'
+             AND payload IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM songs WHERE songs.id = made.id
+               AND songs.workspace_id = made.workspace_id)
+         ) WHERE styleId IS NOT NULL GROUP BY styleId`,
+      )
+      .all({ workspaceId }) as Array<{ styleId: string; songCount: number }>;
+    return new Map(rows.map((row) => [row.styleId, row.songCount]));
   }
 
   /**

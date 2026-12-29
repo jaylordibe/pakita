@@ -24,9 +24,6 @@ async function load(): Promise<void> {
 }
 
 function titleOf(change: UnsentChange): string {
-  if (change.kind === 'defaultStyle') {
-    return change.id === 'bible' ? 'Bible style' : 'Song style';
-  }
   return change.name || kindNameOf(change.kind);
 }
 
@@ -94,9 +91,7 @@ onUnmounted(() => unsubscribe?.());
       >
         <div class="what">
           <strong>{{ titleOf(change) }}</strong>
-          <span v-if="change.kind !== 'defaultStyle'" class="kind">
-            {{ kindNameOf(change.kind) }}
-          </span>
+          <span class="kind">{{ kindNameOf(change.kind) }}</span>
           <p>{{ reasonOf(change) }}</p>
         </div>
         <div class="choices">

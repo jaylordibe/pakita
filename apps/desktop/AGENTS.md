@@ -143,7 +143,8 @@ test/fixtures/ shared test data (a tiny USFM translation)
   (`LiveSession`), and held in main-process memory; synchronisation writes
   only the database, so it can never change what is on screen. The operator
   sees new content by starting the song again. Each slide's look (its
-  kind's default style, Songs or Bible, with its own style over it) is
+  song's style or the default for songs, or the default for the Bible, with
+  its own style over it: `styleOfSong` in `src/shared/theme-look.ts`) is
   resolved at the same moment and held with the slides. The background is a
   layer of its own, chosen only by the operator in the live tiles (read from
   the laptop's copy, black until chosen, kept through Stop until changed or
@@ -162,11 +163,12 @@ test/fixtures/ shared test data (a tiny USFM translation)
   the session (whose refresh token lives in the keychain) follows in the
   background.
 - **Saving never waits on the network.** Songs, playlists, backgrounds and
-  default styles save on the laptop first, online or not, by one path
+  styles save on the laptop first, online or not, by one path
   (`src/main/sync/local-content.ts`): the change goes into `unsent_changes`,
   laid over the synchronised copy whenever content is read
   (`unsent-store.ts`), and the next synchronisation uploads it
-  (`change-uploader.ts`). A synchronisation writes only the server's copy, so
+  (`change-uploader.ts`), a style before the songs that name it. A
+  synchronisation writes only the server's copy, so
   it can never erase an unsent change.
 - **A song or playlist changed in two places is never overwritten silently.**
   An upload names the version it was made from; where the server holds a newer

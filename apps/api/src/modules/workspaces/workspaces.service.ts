@@ -12,6 +12,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AbilityScopedQueryService } from '../authorization/ability-scoped-query.service';
 import { PermissionCheckService } from '../authorization/permission-check.service';
 import { PermissionLoaderService } from '../authorization/permission-loader.service';
+import { StylesService } from '../styles/styles.service';
 import { WorkspaceOwnershipPolicy } from './workspace-ownership.policy';
 import { CreateWorkspaceDto } from './dto/create-workspace.dto';
 import { UpdateWorkspaceDto } from './dto/update-workspace.dto';
@@ -25,6 +26,7 @@ export class WorkspacesService {
     private readonly permissionCheckService: PermissionCheckService,
     private readonly permissionLoaderService: PermissionLoaderService,
     private readonly workspaceOwnershipPolicy: WorkspaceOwnershipPolicy,
+    private readonly stylesService: StylesService,
   ) {}
 
   /**
@@ -96,6 +98,11 @@ export class WorkspacesService {
           },
           select: { id: true },
         });
+        await this.stylesService.createDefaults(
+          transaction,
+          created.id,
+          actorId,
+        );
 
         return { workspace: created, membershipId: membership.id };
       },

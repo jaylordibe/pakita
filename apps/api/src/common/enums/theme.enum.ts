@@ -1,4 +1,4 @@
-// How slide text looks (in default styles and slide styles) and the
+// How slide text looks (in styles and slide styles) and the
 // gradients a background can be. The names keep the `Theme` prefix they were
 // published with. The desktop app bundles every font and draws every
 // gradient itself, so presenting needs no network; a new value here needs

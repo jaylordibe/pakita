@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 
-import type {
-  DefaultStyle,
-  Song,
-  SongInput,
-} from '../../../shared/ipc-contract';
+import type { Song, SongInput, StyleItem } from '../../../shared/ipc-contract';
 import type { LyricsImport } from '../../../shared/lyrics-import';
 import {
   SHORTCUT_KEY,
@@ -15,8 +11,8 @@ import {
 } from '../../../shared/slides';
 import {
   BLACK_BACKGROUND,
-  DEFAULT_THEME_LOOK,
   lookOf,
+  styleOfSong,
   textStyle,
   type ThemeLook,
   type ThemeTextBox,
@@ -81,6 +77,8 @@ const emit = defineEmits<{
 
 const title = ref(props.song?.title ?? props.draft?.title ?? '');
 const artist = ref(props.song?.artist ?? '');
+/** The style the song names; null: the church's song default. */
+const styleId = ref(props.song?.styleId ?? null);
 
 const parts = props.song
   ? props.song.sections.map((section) => ({ ...section, key: section.id }))
@@ -118,6 +116,7 @@ const snapshot = () =>
   JSON.stringify([
     title.value,
     artist.value,
+    styleId.value,
     songContentOf(versions, defaultIndex.value),
   ]);
 const asOpened = snapshot();
@@ -192,13 +191,29 @@ function applyLyrics(): void {
 }
 const isSaving = ref(false);
 
-// The church's song style, to draw each slide's words as they will look: the
-// song style, with the slide's own style over it. Slides are drawn on black,
-// as every presentation starts: the background is chosen live.
-const songStyle = ref<DefaultStyle | null>(null);
+// The church's styles, to choose the song's from and to draw each slide's
+// words as they will look: the song's style, with the slide's own over it.
+// Slides are drawn on black, as every presentation starts: the background is
+// chosen live.
+const styles = ref<StyleItem[] | null>(null);
 void (async () => {
-  songStyle.value = (await window.pakita.defaultStyles.get()).song;
+  styles.value = await window.pakita.styles.list();
 })();
+/** The style shown as chosen: null for the default, also once it is deleted. */
+const chosenStyleId = computed(() =>
+  styles.value?.every((style) => style.id !== styleId.value)
+    ? null
+    : styleId.value,
+);
+const songStyle = computed(() =>
+  styleOfSong(styles.value ?? [], styleId.value),
+);
+const defaultStyleName = computed(
+  () => styles.value?.find((style) => style.isSongDefault)?.name,
+);
+function chooseStyle(event: Event): void {
+  styleId.value = (event.target as HTMLSelectElement).value || null;
+}
 
 // ---------- The slides down the side; the open one beside them ----------
 
@@ -345,11 +360,9 @@ function changeKind(event: Event): void {
   }
 }
 
-/** The song style: what a slide sets nothing of looks like. */
-const songLook = computed(() =>
-  songStyle.value ? lookOf(songStyle.value) : DEFAULT_THEME_LOOK,
-);
-/** How a slide is drawn: the song style, with its own style over it. */
+/** The song's style: what a slide sets nothing of looks like. */
+const songLook = computed(() => lookOf(songStyle.value));
+/** How a slide is drawn: the song's style, with its own style over it. */
 function lookOfEditorSlide(slide: EditorSlide | null): ThemeLook {
   return withStyle(songLook.value, slide?.style);
 }
@@ -368,7 +381,7 @@ const styleBase = computed(() => ({ look: songLook.value }));
 
 /**
  * Sets (or, with undefined, clears) some of the open slide's own style; what
- * it leaves unset follows the song style. A slide with repeats is offered
+ * it leaves unset follows the song's style. A slide with repeats is offered
  * the change for them too.
  */
 function setStyle(change: Partial<Record<keyof SlideStyle, unknown>>): void {
@@ -388,7 +401,7 @@ function resetStyle(): void {
   slide.style = null;
   offerStyleToCopies(slide);
 }
-/** The text box being dragged: the slide's own, else the song style's. */
+/** The text box being dragged: the slide's own, else the song's style's. */
 const slideTextBox = computed<ThemeTextBox>({
   get: () => previewLook.value.textBox,
   set: (textBox) => setStyle({ textBox }),
@@ -634,6 +647,9 @@ async function save(isOverwriting = false): Promise<void> {
   const input: SongInput = {
     title: title.value.trim(),
     artist: artist.value.trim() || null,
+    // Also one this laptop lacks: it may be on its way, and the server knows
+    // when it was deleted.
+    styleId: styleId.value,
     sections,
     arrangements,
     ...(props.song &&
@@ -667,14 +683,37 @@ async function save(isOverwriting = false): Promise<void> {
           data-testid="song-title"
           maxlength="200"
         />
-        <input
-          v-model="artist"
-          class="editable subtitle song-artist"
-          placeholder="Artist"
-          aria-label="Artist"
-          data-testid="song-artist"
-          maxlength="200"
-        />
+        <div class="song-credits">
+          <input
+            v-model="artist"
+            class="editable subtitle song-artist"
+            placeholder="Artist"
+            aria-label="Artist"
+            data-testid="song-artist"
+            maxlength="200"
+          />
+          <label
+            v-tooltip="'How the song looks: a style from the Styles page'"
+            class="song-style"
+          >
+            Style
+            <select
+              class="size-sm"
+              :value="chosenStyleId ?? ''"
+              data-testid="song-style"
+              @change="chooseStyle"
+            >
+              <option value="">
+                {{
+                  defaultStyleName ? `Default · ${defaultStyleName}` : 'Default'
+                }}
+              </option>
+              <option v-for="style in styles" :key="style.id" :value="style.id">
+                {{ style.name }}
+              </option>
+            </select>
+          </label>
+        </div>
       </div>
       <button
         v-if="draft"
@@ -1263,12 +1302,39 @@ async function save(isOverwriting = false): Promise<void> {
   flex: 1 1 14rem;
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
 }
 
-.song-title,
-.song-artist {
+.song-title {
   width: 100%;
+}
+
+/* The artist, with the song's style beside it: the row of buttons stays one. */
+.song-credits {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.song-artist {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.song-style {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.song-style select {
+  width: auto;
+  min-width: 0;
+  max-width: 10rem;
 }
 
 .group {
@@ -1787,14 +1853,6 @@ textarea {
   color: var(--text-faint);
 }
 
-.confirm {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: 0.8rem;
-}
-
 .warning-note {
   color: var(--warning);
 }
@@ -1807,14 +1865,6 @@ textarea {
   width: 0.85rem;
   height: 0.85rem;
   color: var(--accent-hover);
-}
-
-.confirm {
-  padding: 0.55rem 0.6rem 0.55rem 0.8rem;
-  border: 1px solid rgb(255 118 134 / 0.35);
-  border-radius: var(--radius);
-  background: var(--danger-soft);
-  color: var(--text);
 }
 
 /* ---------- Versions ---------- */

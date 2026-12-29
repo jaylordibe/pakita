@@ -19,9 +19,9 @@ import { ThemeFont, ThemeTextAlign } from '../../../common/enums/theme.enum';
 import { TextBoxDto } from '../../../common/dto/text-box.dto';
 
 /**
- * How one slide looks where it differs from the workspace's song style: any
+ * How one slide looks where it differs from its song's style: any
  * of a style's settings, each by the same rules. Anything it leaves out
- * follows the song style.
+ * follows the song's style.
  */
 export class SlideStyleDto {
   @ApiPropertyOptional({ enum: ThemeFont, enumName: 'ThemeFont' })
@@ -100,7 +100,7 @@ export function storedSlideStyle(
 }
 
 // An array whose every entry is a slide style or null: a list by slide
-// position where a gap means "as the song style". Nested objects in a list with
+// position where a gap means "as the song's style". Nested objects in a list with
 // gaps are checked here, as class-validator's nested validation does not
 // allow nulls.
 export function IsSlideStyleOrNullArray(validationOptions?: ValidationOptions) {

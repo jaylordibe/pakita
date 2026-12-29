@@ -54,7 +54,11 @@ import { resolve } from 'node:path';
 // 18: `id` on creating a song, playlist or background: made by a laptop
 //    that saves offline, so repeating the create never makes a second one.
 //    Backward compatible.
-export const API_LEVEL = 18;
+// 19: named styles (`/workspaces/:id/styles`, `styles` in the sync feed), a
+//    song's `styleId`, and each default a flag on a style. Backward
+//    compatible: `/default-styles/:kind` and `defaultStyles` in the feed
+//    still give the two defaults' looks.
+export const API_LEVEL = 19;
 // 0.4.1: API level 16 removed themes; an older desktop cannot read the feed.
 export const MINIMUM_DESKTOP_VERSION = '0.4.1';
 

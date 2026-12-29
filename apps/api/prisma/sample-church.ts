@@ -21,7 +21,7 @@ import type { PutBibleChapterDto } from '../src/modules/bible/dto/put-bible-chap
 import type { CreatePlaylistDto } from '../src/modules/playlists/dto/create-playlist.dto';
 import type { CreateSongDto } from '../src/modules/songs/dto/create-song.dto';
 import type { CreateBackgroundDto } from '../src/modules/backgrounds/dto/create-background.dto';
-import type { UpdateDefaultStyleDto } from '../src/modules/default-styles/dto/update-default-style.dto';
+import type { UpdateDefaultStyleDto } from '../src/modules/styles/dto/update-default-style.dto';
 import { BackgroundKind } from '../src/common/enums/background-kind.enum';
 import type { CreateWorkspaceDto } from '../src/modules/workspaces/dto/create-workspace.dto';
 import { assertAccountPassword, upsertSeedUser } from './account-seeder';

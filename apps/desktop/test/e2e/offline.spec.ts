@@ -126,11 +126,25 @@ test('saves songs, a playlist, a background and a style with no server', async (
   await operator.getByTestId('style-font').selectOption('serif');
   await operator.getByTestId('style-save').click();
   await expect(operator.getByTestId('style-saved')).toHaveText('Saved');
+  // A copy of it, and a song that uses it: nothing waits for the server.
+  await operator.getByTestId('style-duplicate').click();
+  await expect(operator.getByTestId('style-name')).toHaveValue('Songs copy');
+  await operator.getByTestId('style-font').selectOption('condensed');
+  await operator.getByTestId('style-save').click();
+  await expect(operator.getByTestId('style-saved')).toHaveText('Saved');
+  await operator.getByTestId('tab-show').click();
+  await operator.getByTestId('library-song-Made offline').click();
+  await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+  await operator
+    .getByTestId('song-style')
+    .selectOption({ label: 'Songs copy' });
+  await operator.getByTestId('song-save').click();
+  await expect(operator.getByTestId('song-save')).toHaveCount(0);
 
   // Two songs, a playlist (created, then filled: one upload), a background
-  // and a style.
+  // and two styles.
   await expect(operator.getByTestId('sync-status')).toHaveText(
-    'Offline · 5 changes to upload',
+    'Offline · 6 changes to upload',
   );
 });
 
@@ -142,8 +156,12 @@ test('presents what was saved offline, also after a restart', async () => {
   await expect((await findProjector(application)).locator('#slide')).toHaveText(
     'Sung with no internet',
   );
+  await expect((await findProjector(application)).locator('#stage')).toHaveCSS(
+    'font-family',
+    /Oswald/,
+  );
   await expect(operator.getByTestId('sync-status')).toContainText(
-    '5 changes to upload',
+    '6 changes to upload',
   );
 });
 
@@ -160,7 +178,11 @@ test('uploads everything once the server answers, without touching what is live'
   await expect(operator.getByText('On screen', { exact: true })).toBeVisible();
   await operator.getByTestId('live-stop').click();
 
-  const songs = await list<{ id: string; title: string }>('songs');
+  const songs = await list<{
+    id: string;
+    title: string;
+    styleId: string | null;
+  }>('songs');
   expect(songs.map((song) => song.title).sort()).toEqual([
     'Amazing Grace (edited)',
     'Made offline',
@@ -179,6 +201,13 @@ test('uploads everything once the server answers, without touching what is live'
     url('default-styles/song'),
   );
   expect(style.font).toBe('serif');
+  const copy = (await list<{ id: string; name: string }>('styles')).find(
+    (row) => row.name === 'Songs copy',
+  );
+  expect(copy).toBeDefined();
+  expect(songs.find((song) => song.title === 'Made offline')!.styleId).toBe(
+    copy!.id,
+  );
 });
 
 test('asks whose to keep when a song was edited on two laptops', async () => {

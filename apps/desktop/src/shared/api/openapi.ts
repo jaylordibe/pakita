@@ -514,6 +514,71 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/workspaces/{workspaceId}/styles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['StylesController_findPaginated'];
+    put?: never;
+    post: operations['StylesController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/workspaces/{workspaceId}/styles/{styleId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['StylesController_findById'];
+    put?: never;
+    post?: never;
+    delete: operations['StylesController_remove'];
+    options?: never;
+    head?: never;
+    patch: operations['StylesController_update'];
+    trace?: never;
+  };
+  '/api/workspaces/{workspaceId}/default-styles/{kind}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DefaultStylesController_findByKind'];
+    /** Replaces that style's whole look (its name and defaults stay). */
+    put: operations['DefaultStylesController_update'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/workspaces/{workspaceId}/sync/changes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['SyncController_findChanges'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/files': {
     parameters: {
       query?: never;
@@ -991,22 +1056,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/workspaces/{workspaceId}/sync/changes': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['SyncController_findChanges'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/workspaces/{workspaceId}/songs': {
     parameters: {
       query?: never;
@@ -1049,23 +1098,6 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['SongsController_copy'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/workspaces/{workspaceId}/default-styles/{kind}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['DefaultStylesController_findByKind'];
-    /** Replaces the style whole (the first write stores the built-in's). */
-    put: operations['DefaultStylesController_update'];
-    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1781,6 +1813,409 @@ export interface components {
       workspaceId: string;
       membershipId: string;
     };
+    /** @enum {string} */
+    ThemeFont: 'sans' | 'serif' | 'rounded' | 'condensed';
+    /** @enum {string} */
+    ThemeTextAlign: 'center' | 'left';
+    /** @enum {string} */
+    ThemeTextVerticalAlign: 'top' | 'middle' | 'bottom';
+    TextBoxDto: {
+      verticalAlign: components['schemas']['ThemeTextVerticalAlign'];
+      /** @description The box's left edge, from the screen's left. */
+      left: number;
+      /** @description The box's top edge, from the screen's top. */
+      top: number;
+      /** @description At most `100 - left`, so the box stays on the screen. */
+      width: number;
+      /** @description At most `100 - top`, so the box stays on the screen. */
+      height: number;
+    };
+    CreateStyleDto: {
+      font: components['schemas']['ThemeFont'];
+      textAlign: components['schemas']['ThemeTextAlign'];
+      /**
+       * @description `true` makes this the look of every song that names no style, in place
+       *     of the style that was. There is always one, so it is never set to
+       *     `false`: make another style the default instead.
+       * @enum {boolean}
+       */
+      isSongDefault?: true;
+      /**
+       * @description As `isSongDefault`, for Bible passages.
+       * @enum {boolean}
+       */
+      isBibleDefault?: true;
+      /**
+       * Format: uuid
+       * @description The new style's id, when the client makes it (a laptop that saves while
+       *     offline). Repeating a create with the same id returns the style it made
+       *     instead of a second one; an id used for anything else is refused (409).
+       */
+      id?: string;
+      name: string;
+      /** @description `#rrggbb`. */
+      textColor: string;
+      /** @description Text size as a percentage of the standard size. */
+      textScale: number;
+      /** @description Where the text is fitted on the screen, and where it sits in the box. */
+      textBox: components['schemas']['TextBoxDto'];
+    };
+    StyleResponseDto: {
+      font: components['schemas']['ThemeFont'];
+      textAlign: components['schemas']['ThemeTextAlign'];
+      textBox: components['schemas']['TextBoxDto'];
+      id: string;
+      workspaceId: string;
+      name: string;
+      /** @description `#rrggbb`. */
+      textColor: string;
+      textScale: number;
+      /** @description The look of every song that names no style. */
+      isSongDefault: boolean;
+      /** @description The look of every Bible passage. */
+      isBibleDefault: boolean;
+      /** @description The workspace sync version of the style's latest change. */
+      syncVersion: number;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    UpdateStyleDto: {
+      font?: components['schemas']['ThemeFont'];
+      textAlign?: components['schemas']['ThemeTextAlign'];
+      /**
+       * @description `true` makes this the look of every song that names no style, in place
+       *     of the style that was. There is always one, so it is never set to
+       *     `false`: make another style the default instead.
+       * @enum {boolean}
+       */
+      isSongDefault?: true;
+      /**
+       * @description As `isSongDefault`, for Bible passages.
+       * @enum {boolean}
+       */
+      isBibleDefault?: true;
+      name?: string;
+      /** @description `#rrggbb`. */
+      textColor?: string;
+      /** @description Text size as a percentage of the standard size. */
+      textScale?: number;
+      /** @description Where the text is fitted on the screen, and where it sits in the box. */
+      textBox?: components['schemas']['TextBoxDto'];
+    };
+    /** @enum {string} */
+    DefaultStyleKind: 'song' | 'bible';
+    DefaultStyleResponseDto: {
+      kind: components['schemas']['DefaultStyleKind'];
+      font: components['schemas']['ThemeFont'];
+      textAlign: components['schemas']['ThemeTextAlign'];
+      textBox: components['schemas']['TextBoxDto'];
+      workspaceId: string;
+      textColor: string;
+      textScale: number;
+      /**
+       * @description The workspace sync version of the style's latest change; 0 for the
+       *     built-in look, in a workspace that has no default of this kind.
+       */
+      syncVersion: number;
+    };
+    UpdateDefaultStyleDto: {
+      font: components['schemas']['ThemeFont'];
+      textAlign: components['schemas']['ThemeTextAlign'];
+      /** @description `#rrggbb`. */
+      textColor: string;
+      /** @description Text size as a percentage of the standard size. */
+      textScale: number;
+      /** @description Where the text is fitted on the screen, and where it sits in the box. */
+      textBox: components['schemas']['TextBoxDto'];
+    };
+    SlideStyleDto: {
+      font?: components['schemas']['ThemeFont'];
+      textAlign?: components['schemas']['ThemeTextAlign'];
+      /** @description Text size as a percentage of the standard size. */
+      textScale?: number;
+      /** @description `#rrggbb`. */
+      textColor?: string;
+      /** @description Where the text is fitted, and where it sits in that box. */
+      textBox?: components['schemas']['TextBoxDto'];
+    };
+    SongSectionResponseDto: {
+      /**
+       * @description How each slide of `lyrics` looks where it differs from the song's
+       *     style, by slide position (a blank line starts a slide); null, or no
+       *     entry: as the song's style.
+       */
+      slideStyles: (components['schemas']['SlideStyleDto'] | null)[];
+      /**
+       * @description Each slide's shortcut key, by slide position (1–9, 0, or a letter other
+       *     than B and T); null, or no entry: none.
+       */
+      slideShortcutKeys: (string | null)[];
+      id: string;
+      /** @enum {string} */
+      kind: 'verse' | 'chorus' | 'bridge' | 'intro' | 'outro' | 'custom';
+      label: string;
+      lyrics: string;
+      position: number;
+    };
+    SongArrangementResponseDto: {
+      id: string;
+      name: string;
+      isDefault: boolean;
+      position: number;
+      /** @description Section ids in presentation order; an id may repeat. */
+      sectionIds: string[];
+    };
+    SongResponseDto: {
+      /**
+       * Format: uuid
+       * @description The style its slides are drawn with where they set nothing of their
+       *     own. Null, or a style deleted since: the workspace's song default.
+       */
+      styleId: string | null;
+      id: string;
+      workspaceId: string;
+      title: string;
+      artist: string | null;
+      isArchived: boolean;
+      /** @description The workspace sync version of the song's latest change. */
+      syncVersion: number;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+      sections: components['schemas']['SongSectionResponseDto'][];
+      arrangements: components['schemas']['SongArrangementResponseDto'][];
+    };
+    SyncedSongDto: {
+      id: string;
+      syncVersion: number;
+      /** @description A deletion: remove the song locally. `song` is then null. */
+      isDeleted: boolean;
+      song: components['schemas']['SongResponseDto'] | null;
+    };
+    SyncedStyleDto: {
+      id: string;
+      syncVersion: number;
+      /** @description A deletion: remove the style locally. `style` is then null. */
+      isDeleted: boolean;
+      style: components['schemas']['StyleResponseDto'] | null;
+    };
+    SyncedDefaultStyleDto: {
+      syncVersion: number;
+      defaultStyle: components['schemas']['DefaultStyleResponseDto'];
+    };
+    /** @enum {string} */
+    BackgroundKind: 'solid' | 'gradient' | 'image' | 'video';
+    /** @enum {string} */
+    ThemeBackground: 'solid' | 'dusk' | 'dawn' | 'ocean' | 'forest' | 'slate';
+    BackgroundResponseDto: {
+      kind: components['schemas']['BackgroundKind'];
+      gradient: components['schemas']['ThemeBackground'] | null;
+      /** Format: uuid */
+      mediaId: string | null;
+      id: string;
+      workspaceId: string;
+      name: string;
+      /** @description `#rrggbb`. */
+      color: string;
+      /** @description The workspace sync version of the background's latest change. */
+      syncVersion: number;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    SyncedBackgroundDto: {
+      id: string;
+      syncVersion: number;
+      /** @description A deletion: remove the background locally. `background` is then null. */
+      isDeleted: boolean;
+      background: components['schemas']['BackgroundResponseDto'] | null;
+    };
+    /** @enum {string} */
+    MediaKind: 'video' | 'image';
+    MediaResponseDto: {
+      kind: components['schemas']['MediaKind'];
+      id: string;
+      workspaceId: string;
+      name: string;
+      /** @description Lowercase hex SHA-256 of the bytes; verify the download against it. */
+      sha256: string;
+      sizeBytes: number;
+      /** @description `video/mp4`, `video/webm`, `image/jpeg`, `image/png` or `image/webp`. */
+      contentType: string;
+      width: number;
+      height: number;
+      /** @description A video's length; null for an image. */
+      durationMs: number | null;
+      /** @description The workspace sync version of the video's latest change. */
+      syncVersion: number;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    SyncedMediaDto: {
+      id: string;
+      syncVersion: number;
+      /**
+       * @description A deletion: remove the video, and its downloaded file, locally. `media`
+       *     is then null.
+       */
+      isDeleted: boolean;
+      media: components['schemas']['MediaResponseDto'] | null;
+    };
+    /** @enum {string} */
+    PlaylistItemKind: 'song' | 'passage';
+    /** @enum {string} */
+    BibleBookCode:
+      | 'GEN'
+      | 'EXO'
+      | 'LEV'
+      | 'NUM'
+      | 'DEU'
+      | 'JOS'
+      | 'JDG'
+      | 'RUT'
+      | '1SA'
+      | '2SA'
+      | '1KI'
+      | '2KI'
+      | '1CH'
+      | '2CH'
+      | 'EZR'
+      | 'NEH'
+      | 'EST'
+      | 'JOB'
+      | 'PSA'
+      | 'PRO'
+      | 'ECC'
+      | 'SNG'
+      | 'ISA'
+      | 'JER'
+      | 'LAM'
+      | 'EZK'
+      | 'DAN'
+      | 'HOS'
+      | 'JOL'
+      | 'AMO'
+      | 'OBA'
+      | 'JON'
+      | 'MIC'
+      | 'NAM'
+      | 'HAB'
+      | 'ZEP'
+      | 'HAG'
+      | 'ZEC'
+      | 'MAL'
+      | 'MAT'
+      | 'MRK'
+      | 'LUK'
+      | 'JHN'
+      | 'ACT'
+      | 'ROM'
+      | '1CO'
+      | '2CO'
+      | 'GAL'
+      | 'EPH'
+      | 'PHP'
+      | 'COL'
+      | '1TH'
+      | '2TH'
+      | '1TI'
+      | '2TI'
+      | 'TIT'
+      | 'PHM'
+      | 'HEB'
+      | 'JAS'
+      | '1PE'
+      | '2PE'
+      | '1JN'
+      | '2JN'
+      | '3JN'
+      | 'JUD'
+      | 'REV'
+      | 'TOB'
+      | 'JDT'
+      | 'ESG'
+      | 'WIS'
+      | 'SIR'
+      | 'BAR'
+      | 'LJE'
+      | 'S3Y'
+      | 'SUS'
+      | 'BEL'
+      | '1MA'
+      | '2MA'
+      | '3MA'
+      | '4MA'
+      | '1ES'
+      | '2ES'
+      | 'MAN'
+      | 'PS2';
+    PlaylistItemResponseDto: {
+      kind: components['schemas']['PlaylistItemKind'];
+      bookCode: components['schemas']['BibleBookCode'] | null;
+      id: string;
+      position: number;
+      songId: string | null;
+      arrangementName: string | null;
+      bibleTranslationId: string | null;
+      startChapter: number | null;
+      startVerse: number | null;
+      endChapter: number | null;
+      endVerse: number | null;
+    };
+    PlaylistResponseDto: {
+      id: string;
+      workspaceId: string;
+      name: string;
+      /** @description `YYYY-MM-DD`, or null. */
+      serviceDate: string | null;
+      /** @description The workspace sync version of the playlist's latest change. */
+      syncVersion: number;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+      items: components['schemas']['PlaylistItemResponseDto'][];
+    };
+    SyncedPlaylistDto: {
+      id: string;
+      syncVersion: number;
+      /** @description A deletion: remove the playlist locally. `playlist` is then null. */
+      isDeleted: boolean;
+      playlist: components['schemas']['PlaylistResponseDto'] | null;
+    };
+    SyncChangesResponseDto: {
+      epoch: string;
+      latestVersion: number;
+      /** @description Pass as `cursor` to fetch the next page. */
+      nextCursor: number;
+      hasMore: boolean;
+      songs: components['schemas']['SyncedSongDto'][];
+      /**
+       * @description The workspace's styles. While a change of default is split between two
+       *     pages, two styles may be flagged: the one with the higher `syncVersion`
+       *     is the default.
+       */
+      styles: components['schemas']['SyncedStyleDto'][];
+      /**
+       * @description The changed styles that are a default, as desktops older than API level
+       *     19 read them. The same changes as in `styles`, not more.
+       */
+      defaultStyles: components['schemas']['SyncedDefaultStyleDto'][];
+      /** @description Saved backgrounds, which the operator chooses from while live. */
+      backgrounds: components['schemas']['SyncedBackgroundDto'][];
+      /**
+       * @description Background images and videos. A background names one by `mediaId`; the
+       *     bytes are downloaded separately (`GET …/media/:id/download`).
+       */
+      media: components['schemas']['SyncedMediaDto'][];
+      playlists: components['schemas']['SyncedPlaylistDto'][];
+    };
     UploadedFileResponseDto: {
       /** @enum {string} */
       purpose:
@@ -1991,308 +2426,11 @@ export interface components {
       apiLevel: number;
       minimumDesktopVersion: string;
     };
-    /** @enum {string} */
-    ThemeFont: 'sans' | 'serif' | 'rounded' | 'condensed';
-    /** @enum {string} */
-    ThemeTextAlign: 'center' | 'left';
-    /** @enum {string} */
-    ThemeTextVerticalAlign: 'top' | 'middle' | 'bottom';
-    TextBoxDto: {
-      verticalAlign: components['schemas']['ThemeTextVerticalAlign'];
-      /** @description The box's left edge, from the screen's left. */
-      left: number;
-      /** @description The box's top edge, from the screen's top. */
-      top: number;
-      /** @description At most `100 - left`, so the box stays on the screen. */
-      width: number;
-      /** @description At most `100 - top`, so the box stays on the screen. */
-      height: number;
-    };
-    SlideStyleDto: {
-      font?: components['schemas']['ThemeFont'];
-      textAlign?: components['schemas']['ThemeTextAlign'];
-      /** @description Text size as a percentage of the standard size. */
-      textScale?: number;
-      /** @description `#rrggbb`. */
-      textColor?: string;
-      /** @description Where the text is fitted, and where it sits in that box. */
-      textBox?: components['schemas']['TextBoxDto'];
-    };
-    SongSectionResponseDto: {
-      /**
-       * @description How each slide of `lyrics` looks where it differs from the workspace's
-       *     song style, by slide position (a blank line starts a slide); null, or
-       *     no entry: as the song style. A background deleted since may still be
-       *     named: draw that slide on black.
-       */
-      slideStyles: (components['schemas']['SlideStyleDto'] | null)[];
-      /**
-       * @description Each slide's shortcut key, by slide position (1–9, 0, or a letter other
-       *     than B and T); null, or no entry: none.
-       */
-      slideShortcutKeys: (string | null)[];
-      id: string;
-      /** @enum {string} */
-      kind: 'verse' | 'chorus' | 'bridge' | 'intro' | 'outro' | 'custom';
-      label: string;
-      lyrics: string;
-      position: number;
-    };
-    SongArrangementResponseDto: {
-      id: string;
-      name: string;
-      isDefault: boolean;
-      position: number;
-      /** @description Section ids in presentation order; an id may repeat. */
-      sectionIds: string[];
-    };
-    SongResponseDto: {
-      id: string;
-      workspaceId: string;
-      title: string;
-      artist: string | null;
-      isArchived: boolean;
-      /** @description The workspace sync version of the song's latest change. */
-      syncVersion: number;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-      sections: components['schemas']['SongSectionResponseDto'][];
-      arrangements: components['schemas']['SongArrangementResponseDto'][];
-    };
-    SyncedSongDto: {
-      id: string;
-      syncVersion: number;
-      /** @description A deletion: remove the song locally. `song` is then null. */
-      isDeleted: boolean;
-      song: components['schemas']['SongResponseDto'] | null;
-    };
-    /** @enum {string} */
-    DefaultStyleKind: 'song' | 'bible';
-    DefaultStyleResponseDto: {
-      kind: components['schemas']['DefaultStyleKind'];
-      font: components['schemas']['ThemeFont'];
-      textAlign: components['schemas']['ThemeTextAlign'];
-      textBox: components['schemas']['TextBoxDto'];
-      workspaceId: string;
-      textColor: string;
-      textScale: number;
-      /**
-       * @description The workspace sync version of the style's latest change; 0 for the
-       *     built-in look, which the workspace has never changed.
-       */
-      syncVersion: number;
-    };
-    SyncedDefaultStyleDto: {
-      syncVersion: number;
-      defaultStyle: components['schemas']['DefaultStyleResponseDto'];
-    };
-    /** @enum {string} */
-    BackgroundKind: 'solid' | 'gradient' | 'image' | 'video';
-    /** @enum {string} */
-    ThemeBackground: 'solid' | 'dusk' | 'dawn' | 'ocean' | 'forest' | 'slate';
-    BackgroundResponseDto: {
-      kind: components['schemas']['BackgroundKind'];
-      gradient: components['schemas']['ThemeBackground'] | null;
-      /** Format: uuid */
-      mediaId: string | null;
-      id: string;
-      workspaceId: string;
-      name: string;
-      /** @description `#rrggbb`. */
-      color: string;
-      /** @description The workspace sync version of the background's latest change. */
-      syncVersion: number;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    SyncedBackgroundDto: {
-      id: string;
-      syncVersion: number;
-      /** @description A deletion: remove the background locally. `background` is then null. */
-      isDeleted: boolean;
-      background: components['schemas']['BackgroundResponseDto'] | null;
-    };
-    /** @enum {string} */
-    MediaKind: 'video' | 'image';
-    MediaResponseDto: {
-      kind: components['schemas']['MediaKind'];
-      id: string;
-      workspaceId: string;
-      name: string;
-      /** @description Lowercase hex SHA-256 of the bytes; verify the download against it. */
-      sha256: string;
-      sizeBytes: number;
-      /** @description `video/mp4`, `video/webm`, `image/jpeg`, `image/png` or `image/webp`. */
-      contentType: string;
-      width: number;
-      height: number;
-      /** @description A video's length; null for an image. */
-      durationMs: number | null;
-      /** @description The workspace sync version of the video's latest change. */
-      syncVersion: number;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    SyncedMediaDto: {
-      id: string;
-      syncVersion: number;
-      /**
-       * @description A deletion: remove the video, and its downloaded file, locally. `media`
-       *     is then null.
-       */
-      isDeleted: boolean;
-      media: components['schemas']['MediaResponseDto'] | null;
-    };
-    /** @enum {string} */
-    PlaylistItemKind: 'song' | 'passage';
-    /** @enum {string} */
-    BibleBookCode:
-      | 'GEN'
-      | 'EXO'
-      | 'LEV'
-      | 'NUM'
-      | 'DEU'
-      | 'JOS'
-      | 'JDG'
-      | 'RUT'
-      | '1SA'
-      | '2SA'
-      | '1KI'
-      | '2KI'
-      | '1CH'
-      | '2CH'
-      | 'EZR'
-      | 'NEH'
-      | 'EST'
-      | 'JOB'
-      | 'PSA'
-      | 'PRO'
-      | 'ECC'
-      | 'SNG'
-      | 'ISA'
-      | 'JER'
-      | 'LAM'
-      | 'EZK'
-      | 'DAN'
-      | 'HOS'
-      | 'JOL'
-      | 'AMO'
-      | 'OBA'
-      | 'JON'
-      | 'MIC'
-      | 'NAM'
-      | 'HAB'
-      | 'ZEP'
-      | 'HAG'
-      | 'ZEC'
-      | 'MAL'
-      | 'MAT'
-      | 'MRK'
-      | 'LUK'
-      | 'JHN'
-      | 'ACT'
-      | 'ROM'
-      | '1CO'
-      | '2CO'
-      | 'GAL'
-      | 'EPH'
-      | 'PHP'
-      | 'COL'
-      | '1TH'
-      | '2TH'
-      | '1TI'
-      | '2TI'
-      | 'TIT'
-      | 'PHM'
-      | 'HEB'
-      | 'JAS'
-      | '1PE'
-      | '2PE'
-      | '1JN'
-      | '2JN'
-      | '3JN'
-      | 'JUD'
-      | 'REV'
-      | 'TOB'
-      | 'JDT'
-      | 'ESG'
-      | 'WIS'
-      | 'SIR'
-      | 'BAR'
-      | 'LJE'
-      | 'S3Y'
-      | 'SUS'
-      | 'BEL'
-      | '1MA'
-      | '2MA'
-      | '3MA'
-      | '4MA'
-      | '1ES'
-      | '2ES'
-      | 'MAN'
-      | 'PS2';
-    PlaylistItemResponseDto: {
-      kind: components['schemas']['PlaylistItemKind'];
-      bookCode: components['schemas']['BibleBookCode'] | null;
-      id: string;
-      position: number;
-      songId: string | null;
-      arrangementName: string | null;
-      bibleTranslationId: string | null;
-      startChapter: number | null;
-      startVerse: number | null;
-      endChapter: number | null;
-      endVerse: number | null;
-    };
-    PlaylistResponseDto: {
-      id: string;
-      workspaceId: string;
-      name: string;
-      /** @description `YYYY-MM-DD`, or null. */
-      serviceDate: string | null;
-      /** @description The workspace sync version of the playlist's latest change. */
-      syncVersion: number;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-      items: components['schemas']['PlaylistItemResponseDto'][];
-    };
-    SyncedPlaylistDto: {
-      id: string;
-      syncVersion: number;
-      /** @description A deletion: remove the playlist locally. `playlist` is then null. */
-      isDeleted: boolean;
-      playlist: components['schemas']['PlaylistResponseDto'] | null;
-    };
-    SyncChangesResponseDto: {
-      epoch: string;
-      latestVersion: number;
-      /** @description Pass as `cursor` to fetch the next page. */
-      nextCursor: number;
-      hasMore: boolean;
-      songs: components['schemas']['SyncedSongDto'][];
-      defaultStyles: components['schemas']['SyncedDefaultStyleDto'][];
-      /** @description Saved backgrounds, which the operator chooses from while live. */
-      backgrounds: components['schemas']['SyncedBackgroundDto'][];
-      /**
-       * @description Background images and videos. A background names one by `mediaId`; the
-       *     bytes are downloaded separately (`GET …/media/:id/download`).
-       */
-      media: components['schemas']['SyncedMediaDto'][];
-      playlists: components['schemas']['SyncedPlaylistDto'][];
-    };
     SongSectionInputDto: {
       /**
-       * @description How each slide looks where it differs from the workspace's song style,
+       * @description How each slide looks where it differs from the song's style,
        *     by slide position: any of a style's settings, or null to look as the
-       *     song style. Entries past the last slide are ignored. Omitted on an update:
+       *     song. Entries past the last slide are ignored. Omitted on an update:
        *     the section whose id is this section's `key` keeps the styles it has (so
        *     a client that does not know this field never erases them); an empty
        *     array clears them.
@@ -2328,6 +2466,13 @@ export interface components {
     CreateSongDto: {
       /**
        * Format: uuid
+       * @description The style the song's slides are drawn with where they set nothing of
+       *     their own; `null` or omitted: the workspace's song default. A style
+       *     deleted since is taken as none.
+       */
+      styleId?: string | null;
+      /**
+       * Format: uuid
        * @description The new song's id, when the client makes it (a laptop that saves while
        *     offline). Repeating a create with the same id returns the song it made
        *     instead of a second one; an id used for anything else is refused (409).
@@ -2339,6 +2484,13 @@ export interface components {
       arrangements?: components['schemas']['SongArrangementInputDto'][];
     };
     UpdateSongDto: {
+      /**
+       * Format: uuid
+       * @description The style the song's slides are drawn with where they set nothing of
+       *     their own; `null`: the workspace's song default. Omitted,
+       *     the song keeps its own. A style deleted since is taken as none.
+       */
+      styleId?: string | null;
       title?: string;
       /** @description `null` clears it. */
       artist?: string | null;
@@ -2357,16 +2509,6 @@ export interface components {
        * @description The workspace that receives the copy (another branch, or this one).
        */
       targetWorkspaceId: string;
-    };
-    UpdateDefaultStyleDto: {
-      font: components['schemas']['ThemeFont'];
-      textAlign: components['schemas']['ThemeTextAlign'];
-      /** @description `#rrggbb`. */
-      textColor: string;
-      /** @description Text size as a percentage of the standard size. */
-      textScale: number;
-      /** @description Where the text is fitted on the screen, and where it sits in the box. */
-      textBox: components['schemas']['TextBoxDto'];
     };
     CreateBackgroundDto: {
       kind: components['schemas']['BackgroundKind'];
@@ -4105,6 +4247,318 @@ export interface operations {
       };
     };
   };
+  StylesController_findPaginated: {
+    parameters: {
+      query?: {
+        page?: number;
+        /** @description Values above 100 are clamped to 100. */
+        perPage?: number;
+        search?: string;
+        sortBy?: string;
+        sortOrder?: 'asc' | 'desc';
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: components['schemas']['StyleResponseDto'][];
+            meta: components['schemas']['PaginationMeta'];
+          };
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `read` on `Style` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  StylesController_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateStyleDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StyleResponseDto'];
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `create` on `Style` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  StylesController_findById: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        styleId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StyleResponseDto'];
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `read` on `Style` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  StylesController_remove: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        styleId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `delete` on `Style` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  StylesController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        styleId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateStyleDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StyleResponseDto'];
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `update` on `Style` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  DefaultStylesController_findByKind: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        kind: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DefaultStyleResponseDto'];
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `read` on `Style` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  DefaultStylesController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        kind: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateDefaultStyleDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DefaultStyleResponseDto'];
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `update` on `Style` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SyncController_findChanges: {
+    parameters: {
+      query?: {
+        /**
+         * @description The `nextCursor` of the previous page: changes AFTER this version are
+         *     returned. 0 (the default) starts from the beginning.
+         */
+        cursor?: number;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SyncChangesResponseDto'];
+        };
+      };
+      /** @description Missing, invalid, expired, or revoked access token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authenticated, but no permission grants `read` on `Song` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   FilesController_upload: {
     parameters: {
       query?: never;
@@ -5582,48 +6036,6 @@ export interface operations {
       };
     };
   };
-  SyncController_findChanges: {
-    parameters: {
-      query?: {
-        /**
-         * @description The `nextCursor` of the previous page: changes AFTER this version are
-         *     returned. 0 (the default) starts from the beginning.
-         */
-        cursor?: number;
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        workspaceId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SyncChangesResponseDto'];
-        };
-      };
-      /** @description Missing, invalid, expired, or revoked access token */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Authenticated, but no permission grants `read` on `Song` */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
   SongsController_findPaginated: {
     parameters: {
       query?: {
@@ -5852,82 +6264,6 @@ export interface operations {
         content?: never;
       };
       /** @description Authenticated, but no permission grants `read` on `Song` */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  DefaultStylesController_findByKind: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspaceId: string;
-        kind: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DefaultStyleResponseDto'];
-        };
-      };
-      /** @description Missing, invalid, expired, or revoked access token */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Authenticated, but no permission grants `read` on `DefaultStyle` */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  DefaultStylesController_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspaceId: string;
-        kind: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UpdateDefaultStyleDto'];
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DefaultStyleResponseDto'];
-        };
-      };
-      /** @description Missing, invalid, expired, or revoked access token */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Authenticated, but no permission grants `update` on `DefaultStyle` */
       403: {
         headers: {
           [name: string]: unknown;

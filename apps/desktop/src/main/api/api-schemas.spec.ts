@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
 import { FULL_SCREEN_TEXT_BOX } from '../../shared/theme-look';
-import { defaultStyleSchema, textBoxSchema } from './api-schemas';
+import { songSchema, styleSchema, textBoxSchema } from './api-schemas';
 
 const STYLE = {
+  id: '5b1f0a0e-6b8e-4c0e-9a53-0c1d2e3f4a5b',
   workspaceId: 'workspace',
-  kind: 'song',
+  name: 'Songs',
   textColor: '#ffffff',
   font: 'sans',
   textScale: 100,
   textAlign: 'center',
-  backgroundId: null,
+  isSongDefault: true,
+  isBibleDefault: false,
   syncVersion: 1,
+  createdAt: '',
+  updatedAt: '',
 };
 const LOWER_THIRD = {
   left: 5,
@@ -21,15 +25,15 @@ const LOWER_THIRD = {
   verticalAlign: 'bottom',
 };
 
-describe('defaultStyleSchema', () => {
+describe('styleSchema', () => {
   it('keeps a style’s text box', () => {
     expect(
-      defaultStyleSchema.parse({ ...STYLE, textBox: LOWER_THIRD }).textBox,
+      styleSchema.parse({ ...STYLE, textBox: LOWER_THIRD }).textBox,
     ).toEqual(LOWER_THIRD);
   });
 
   it('reads a value this build does not know as the plainest one', () => {
-    const parsed = defaultStyleSchema.parse({
+    const parsed = styleSchema.parse({
       ...STYLE,
       font: 'comic',
       textAlign: 'justify',
@@ -41,11 +45,23 @@ describe('defaultStyleSchema', () => {
       textBox: FULL_SCREEN_TEXT_BOX,
     });
   });
+});
 
-  it('refuses a kind of slide this build does not know', () => {
-    expect(
-      defaultStyleSchema.safeParse({ ...STYLE, kind: 'hymn' }).success,
-    ).toBe(false);
+describe('songSchema', () => {
+  it('reads a song stored before songs had a style as naming none', () => {
+    const stored = {
+      id: 'song',
+      workspaceId: 'workspace',
+      title: 'Amazing Grace',
+      artist: null,
+      isArchived: false,
+      syncVersion: 1,
+      createdAt: '',
+      updatedAt: '',
+      sections: [],
+      arrangements: [],
+    };
+    expect(songSchema.parse(stored).styleId).toBeNull();
   });
 });
 

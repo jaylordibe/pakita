@@ -77,6 +77,11 @@ export class SongsService {
           workspaceId,
           title: dto.title,
           artist: dto.artist || null,
+          styleId: await this.usableStyleId(
+            transaction,
+            workspaceId,
+            dto.styleId,
+          ),
           syncVersion,
           createdBy: actorId,
           updatedBy: actorId,
@@ -197,6 +202,13 @@ export class SongsService {
           ...(dto.title !== undefined && { title: dto.title }),
           ...(dto.artist !== undefined && { artist: dto.artist || null }),
           ...(dto.isArchived !== undefined && { isArchived: dto.isArchived }),
+          ...(dto.styleId !== undefined && {
+            styleId: await this.usableStyleId(
+              transaction,
+              workspaceId,
+              dto.styleId,
+            ),
+          }),
           syncVersion,
           updatedBy: actorId,
         },
@@ -221,7 +233,8 @@ export class SongsService {
   /**
    * Copies a song into another workspace (a church sharing with its other
    * branches). The copy is independent: editing either never changes the
-   * other. The caller must read the song here and add songs there; a
+   * other. It names no style: the source's belongs to its own workspace, so
+   * the copy takes the target's song default. The caller must read the song here and add songs there; a
    * workspace they do not belong to is not found (404).
    */
   async copy(
@@ -320,6 +333,32 @@ export class SongsService {
         },
       });
     });
+  }
+
+  /**
+   * The style a song may name: one of its own workspace. One deleted since
+   * (a laptop that was offline may still name it) counts as none, so the
+   * edit it came with is not lost.
+   */
+  private async usableStyleId(
+    transaction: Prisma.TransactionClient,
+    workspaceId: string,
+    styleId: string | null | undefined,
+  ): Promise<string | null> {
+    if (!styleId) return null;
+    const style = await transaction.style.findFirst({
+      where: { id: styleId, workspaceId },
+      select: { deletedAt: true },
+    });
+    if (!style) {
+      throw Errors.validationFailed([
+        {
+          field: 'styleId',
+          constraints: ['styleId must be a style of this workspace'],
+        },
+      ]);
+    }
+    return style.deletedAt === null ? styleId : null;
   }
 
   // Under the counter's lock, which every song write takes: a song deleted

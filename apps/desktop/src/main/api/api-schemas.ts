@@ -4,7 +4,6 @@ import { SHORTCUT_KEY } from '../../shared/slides';
 import { apiConstraints } from '../../shared/api/constraints';
 import {
   bibleBookCodeValues,
-  defaultStyleKindValues,
   playlistItemKindValues,
   themeBackgroundValues,
   themeFontValues,
@@ -248,7 +247,7 @@ const songSectionSchema: z.ZodType<Schemas['SongSectionResponseDto']> =
     label: z.string(),
     lyrics: z.string().max(10_000),
     // A section stored before slide styles existed (or one this build
-    // cannot read) has none: every slide follows the song style.
+    // cannot read) has none: every slide follows the song's style.
     slideStyles: z
       .array(z.lazy(() => slideStyleSchema).nullable())
       .max(200)
@@ -276,6 +275,8 @@ export const songSchema: z.ZodType<Schemas['SongResponseDto']> = z.object({
   title: z.string(),
   artist: z.string().nullable(),
   isArchived: z.boolean(),
+  // A copy stored before songs had a style reads as naming none.
+  styleId: z.uuid().nullable().default(null),
   syncVersion: z.number().int().positive(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -314,7 +315,7 @@ export const textBoxSchema: z.ZodType<Schemas['TextBoxDto']> = z
     message: 'The text box must stay on the screen.',
   });
 
-/** How one slide looks where it differs from its default style (`SlideStyleDto`). */
+/** How one slide looks where it differs from its song's style (`SlideStyleDto`). */
 export const slideStyleSchema: z.ZodType<Schemas['SlideStyleDto']> = z
   .object({
     font: z.enum(themeFontValues).optional(),
@@ -327,18 +328,22 @@ export const slideStyleSchema: z.ZodType<Schemas['SlideStyleDto']> = z
   // out, so the rest of the slide's style still applies.
   .strip();
 
-/** A default style: how a kind of slide looks where it sets nothing. */
-export const defaultStyleSchema: z.ZodType<Schemas['DefaultStyleResponseDto']> =
-  z.object({
-    workspaceId: z.string(),
-    kind: z.enum(defaultStyleKindValues),
-    textColor: z.string().regex(HEX_COLOUR).catch('#ffffff'),
-    font: z.enum(themeFontValues).catch('sans'),
-    textScale: z.number().int().min(50).max(200).catch(100),
-    textAlign: z.enum(themeTextAlignValues).catch('center'),
-    textBox: textBoxSchema.catch({ ...FULL_SCREEN_TEXT_BOX }),
-    syncVersion: z.number().int().nonnegative(),
-  });
+/** A named look for slides. */
+export const styleSchema: z.ZodType<Schemas['StyleResponseDto']> = z.object({
+  id: z.uuid(),
+  workspaceId: z.string(),
+  name: z.string().max(60),
+  textColor: z.string().regex(HEX_COLOUR).catch('#ffffff'),
+  font: z.enum(themeFontValues).catch('sans'),
+  textScale: z.number().int().min(50).max(200).catch(100),
+  textAlign: z.enum(themeTextAlignValues).catch('center'),
+  textBox: textBoxSchema.catch({ ...FULL_SCREEN_TEXT_BOX }),
+  isSongDefault: z.boolean(),
+  isBibleDefault: z.boolean(),
+  syncVersion: z.number().int().positive(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
 
 export const backgroundSchema: z.ZodType<Schemas['BackgroundResponseDto']> =
   z.object({
@@ -446,29 +451,20 @@ const change = <Key extends string, Content extends z.ZodType>(
     isDeleted: z.ZodBoolean;
   } & Record<Key, z.ZodNullable<Content>>);
 
-export const syncChangesSchema: z.ZodType<Schemas['SyncChangesResponseDto']> =
-  z.object({
-    epoch: z.string().min(1),
-    latestVersion: z.number().int().nonnegative(),
-    nextCursor: z.number().int().nonnegative(),
-    hasMore: z.boolean(),
-    songs: z.array(change('song', songSchema)),
-    // A kind added on the server after this build is left out.
-    defaultStyles: z.array(z.unknown()).transform((changes) =>
-      changes.flatMap((candidate) => {
-        const parsed = z
-          .object({
-            syncVersion: z.number().int().positive(),
-            defaultStyle: defaultStyleSchema,
-          })
-          .safeParse(candidate);
-        return parsed.success ? [parsed.data] : [];
-      }),
-    ),
-    backgrounds: z.array(change('background', backgroundSchema)),
-    media: z.array(change('media', mediaSchema)),
-    playlists: z.array(change('playlist', playlistSchema)),
-  });
+/** A page of changes, without the defaults' looks older desktops read. */
+export const syncChangesSchema: z.ZodType<
+  Omit<Schemas['SyncChangesResponseDto'], 'defaultStyles'>
+> = z.object({
+  epoch: z.string().min(1),
+  latestVersion: z.number().int().nonnegative(),
+  nextCursor: z.number().int().nonnegative(),
+  hasMore: z.boolean(),
+  songs: z.array(change('song', songSchema)),
+  styles: z.array(change('style', styleSchema)),
+  backgrounds: z.array(change('background', backgroundSchema)),
+  media: z.array(change('media', mediaSchema)),
+  playlists: z.array(change('playlist', playlistSchema)),
+});
 export type SyncChanges = z.infer<typeof syncChangesSchema>;
 
 export const errorEnvelopeSchema = z.object({

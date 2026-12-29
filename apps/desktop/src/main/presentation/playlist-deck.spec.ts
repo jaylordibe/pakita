@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Playlist, Song } from '../../shared/ipc-contract';
+import { DEFAULT_THEME_LOOK } from '../../shared/theme-look';
 import {
   buildDeck,
   type PlaylistSources,
@@ -13,6 +14,7 @@ const song: Song = {
   title: 'Amazing Grace',
   artist: null,
   isArchived: false,
+  styleId: null,
   syncVersion: 1,
   createdAt: '',
   updatedAt: '',
@@ -111,6 +113,29 @@ const passageItem = (translationId: string) =>
   });
 
 describe('resolvePlaylist', () => {
+  it('gives each entry’s slides their own look when presenting', async () => {
+    const serif = { ...DEFAULT_THEME_LOOK, font: 'serif' as const };
+    const bible = { ...DEFAULT_THEME_LOOK, textScale: 90 };
+    const entries = await resolvePlaylist(
+      playlist([item({ songId: 'song-1' }), passageItem('web')]),
+      sources,
+      {
+        song: (from, slides) =>
+          slides.map((slide) => ({
+            ...slide,
+            look: from === song ? serif : bible,
+          })),
+        passage: (slides) => slides.map((slide) => ({ ...slide, look: bible })),
+      },
+    );
+    expect(buildDeck(entries).slides.map((slide) => slide.look)).toEqual([
+      serif,
+      serif,
+      serif,
+      bible,
+    ]);
+  });
+
   it('resolves songs in their named arrangement and passages, ready to present', async () => {
     const entries = await resolvePlaylist(
       playlist([

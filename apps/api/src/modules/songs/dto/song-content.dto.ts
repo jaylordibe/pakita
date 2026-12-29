@@ -66,9 +66,9 @@ export class SongSectionInputDto {
   lyrics!: string;
 
   /**
-   * How each slide looks where it differs from the workspace's song style,
+   * How each slide looks where it differs from the song's style,
    * by slide position: any of a style's settings, or null to look as the
-   * song style. Entries past the last slide are ignored. Omitted on an update:
+   * song. Entries past the last slide are ignored. Omitted on an update:
    * the section whose id is this section's `key` keeps the styles it has (so
    * a client that does not know this field never erases them); an empty
    * array clears them.

@@ -1,7 +1,7 @@
 import type { components } from './api/openapi';
 
 type Schemas = components['schemas'];
-type DefaultStyle = Schemas['DefaultStyleResponseDto'];
+type Style = Schemas['StyleResponseDto'];
 type Background = Schemas['BackgroundResponseDto'];
 export type ThemeBackground = Schemas['ThemeBackground'];
 export type Gradient = Exclude<ThemeBackground, 'solid'>;
@@ -10,8 +10,7 @@ export type ThemeFont = Schemas['ThemeFont'];
 export type ThemeTextBox = Schemas['TextBoxDto'];
 
 /**
- * How slide text is drawn: a default style, with a slide's own style over
- * it. Resolved once when a presentation starts and held with its slides, so
+ * How slide text is drawn: a style, with a slide's own settings over it. Resolved once when a presentation starts and held with its slides, so
  * a style edited during a service never changes what is on screen. What is
  * drawn under the text is a `BackgroundLook`, a layer of its own.
  */
@@ -65,8 +64,8 @@ export const FULL_SCREEN_TEXT_BOX: ThemeTextBox = Object.freeze({
 });
 
 /**
- * White sans text on black: a kind of slide whose default style the
- * workspace never set (the API's `builtInStyle`).
+ * White sans text on black: what a church's first styles look like (the
+ * API's `BUILT_IN_LOOK`), and what is drawn before this laptop has any.
  */
 export const DEFAULT_THEME_LOOK: ThemeLook = Object.freeze({
   textColor: '#ffffff',
@@ -124,8 +123,26 @@ export const FONT_LABELS: Record<ThemeFont, string> = {
   condensed: 'Condensed (Oswald)',
 };
 
-/** How a default style draws slide text. */
-export function lookOf(style: DefaultStyle): ThemeLook {
+/** Which style, of a church's, a song is drawn with; null: the built-in look. */
+export function styleOfSong<Entry extends Pick<Style, 'id' | 'isSongDefault'>>(
+  styles: readonly Entry[],
+  styleId: string | null,
+): Entry | null {
+  return (
+    styles.find((style) => style.id === styleId) ??
+    styles.find((style) => style.isSongDefault) ??
+    null
+  );
+}
+
+/** How a style draws slide text; the built-in look for none. */
+export function lookOf(
+  style: Pick<
+    Style,
+    'textColor' | 'font' | 'textScale' | 'textAlign' | 'textBox'
+  > | null,
+): ThemeLook {
+  if (!style) return DEFAULT_THEME_LOOK;
   return Object.freeze({
     textColor: style.textColor,
     font: style.font,

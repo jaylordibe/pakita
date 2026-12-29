@@ -258,13 +258,11 @@ describe('Default styles and playlists (e2e)', () => {
       await putStyle('song');
       const prisma = app.get(PrismaService);
       await expect(
-        prisma.defaultStyle.update({
-          where: {
-            workspaceId_kind: { workspaceId: workspace.id, kind: 'song' },
-          },
+        prisma.style.updateMany({
+          where: { workspaceId: workspace.id, isSongDefault: true },
           data: { textBoxLeft: 50, textBoxWidth: 60 },
         }),
-      ).rejects.toThrow(/default_styles_text_box_on_screen/);
+      ).rejects.toThrow(/styles_text_box_on_screen/);
     });
 
     it('lets staff read but not change them, and hides them from strangers', async () => {

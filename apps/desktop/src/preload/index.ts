@@ -133,10 +133,12 @@ const pakita: PakitaApi = {
     onImportProgress: (listener) =>
       subscribe(IpcEvent.bibleImportProgress, listener),
   },
-  defaultStyles: {
-    get: () => invoke(IpcChannel.defaultStylesGet),
-    save: (kind, input) =>
-      invoke(IpcChannel.defaultStylesSave, { kind, input }),
+  styles: {
+    list: () => invoke(IpcChannel.stylesList),
+    create: (input) => invoke(IpcChannel.stylesCreate, input),
+    update: (styleId, input) =>
+      invoke(IpcChannel.stylesUpdate, { styleId, input }),
+    delete: (styleId) => invoke(IpcChannel.stylesDelete, styleId),
   },
   backgrounds: {
     list: () => invoke(IpcChannel.backgroundsList),

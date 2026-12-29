@@ -5,14 +5,19 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AbilityScopedQueryService } from '../authorization/ability-scoped-query.service';
 import { PermissionCheckService } from '../authorization/permission-check.service';
 import { SyncVersionService } from '../sync/sync-version.service';
-import { builtInStyle } from './built-in-style';
+import {
+  BUILT_IN_LOOK,
+  DEFAULT_FLAG,
+  FIRST_STYLE_NAME,
+} from './built-in-style';
 import type { DefaultStyleSource } from './dto/default-style-response.dto';
 import { UpdateDefaultStyleDto } from './dto/update-default-style.dto';
+import { textBoxColumns } from './styles.service';
 
 /**
- * A workspace's default styles: one per kind of slide, each a whole look. A
- * kind never set is the built-in look; the first write stores it. Every write
- * claims the workspace's next sync version, so laptops receive it.
+ * A workspace's default styles by kind of slide, for desktops older than API
+ * level 19: the look of the style that is the kind's default (see
+ * `StylesService`).
  */
 @Injectable()
 export class DefaultStylesService {
@@ -32,18 +37,18 @@ export class DefaultStylesService {
     this.abilityScopedQueryService.assertWorkspaceReachable(
       ability,
       'read',
-      'DefaultStyle',
+      'Style',
       workspaceId,
     );
-    const stored = await this.prisma.defaultStyle.findFirst({
+    const stored = await this.prisma.scoped.style.findFirst({
       where: this.abilityScopedQueryService.buildWhereOrEmpty(
         ability,
         'read',
-        'DefaultStyle',
-        { workspaceId, kind },
+        'Style',
+        { workspaceId, [DEFAULT_FLAG[kind]]: true },
       ),
     });
-    return stored ?? builtInStyle(workspaceId, kind);
+    return stored ?? { ...BUILT_IN_LOOK, workspaceId, syncVersion: 0 };
   }
 
   /** A caller who cannot read the style gets 404; one who can, 403. */
@@ -57,10 +62,10 @@ export class DefaultStylesService {
     this.abilityScopedQueryService.assertWorkspaceReachable(
       ability,
       'read',
-      'DefaultStyle',
+      'Style',
       workspaceId,
     );
-    this.permissionCheckService.assertCan(ability, 'update', 'DefaultStyle', {
+    this.permissionCheckService.assertCan(ability, 'update', 'Style', {
       workspaceId,
     });
     return this.prisma.$transaction(async (transaction) => {
@@ -68,23 +73,32 @@ export class DefaultStylesService {
         transaction,
         workspaceId,
       );
+      const { textBox, ...settings } = dto;
       const look = {
-        textColor: dto.textColor,
-        font: dto.font,
-        textScale: dto.textScale,
-        textAlign: dto.textAlign,
-        textBoxLeft: dto.textBox.left,
-        textBoxTop: dto.textBox.top,
-        textBoxWidth: dto.textBox.width,
-        textBoxHeight: dto.textBox.height,
-        textVerticalAlign: dto.textBox.verticalAlign,
+        ...settings,
+        ...textBoxColumns(textBox),
         syncVersion,
         updatedBy: actorId,
       };
-      return transaction.defaultStyle.upsert({
-        where: { workspaceId_kind: { workspaceId, kind } },
-        update: look,
-        create: { ...look, workspaceId, kind, createdBy: actorId },
+      const isDefault = { [DEFAULT_FLAG[kind]]: true };
+      const current = await transaction.style.findFirst({
+        where: { workspaceId, deletedAt: null, ...isDefault },
+        select: { id: true },
+      });
+      if (current) {
+        return transaction.style.update({
+          where: { id: current.id },
+          data: look,
+        });
+      }
+      return transaction.style.create({
+        data: {
+          ...look,
+          ...isDefault,
+          name: FIRST_STYLE_NAME[kind],
+          workspaceId,
+          createdBy: actorId,
+        },
       });
     });
   }

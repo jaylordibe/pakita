@@ -29,6 +29,8 @@ function withoutTrailingGaps(entries: readonly unknown[]): unknown[] {
 interface SongContent {
   readonly title: string;
   readonly artist: string | null;
+  /** Absent in a copy stored before songs had one. */
+  readonly styleId?: string | null;
   readonly sections: ReadonlyArray<
     Positioned & {
       readonly id: string;
@@ -49,7 +51,7 @@ interface SongContent {
 }
 
 /**
- * What a person would call the content of a song, playlist or background, as
+ * What a person would call the content of a song, playlist, background or style, as
  * text to compare: without ids the server gives anew at every save, versions
  * and dates. Two copies with the same text need no choice between them.
  */
@@ -61,6 +63,7 @@ export function contentTextOf(kind: UnsentKind, payload: unknown): string {
     return canonicalJson({
       title: song.title,
       artist: song.artist,
+      styleId: song.styleId ?? null,
       sections: sections.map((section) => ({
         kind: section.kind,
         label: section.label,

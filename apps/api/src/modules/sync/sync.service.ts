@@ -9,7 +9,10 @@ import { PlaylistResponseDto } from '../playlists/dto/playlist-response.dto';
 import { PLAYLIST_CONTENT_INCLUDE } from '../playlists/playlists.service';
 import { SONG_CONTENT_INCLUDE } from '../songs/songs.service';
 import { SongResponseDto } from '../songs/dto/song-response.dto';
-import { DefaultStyleResponseDto } from '../default-styles/dto/default-style-response.dto';
+import { DefaultStyleKind } from '../../common/enums/default-style-kind.enum';
+import { DEFAULT_FLAG } from '../styles/built-in-style';
+import { DefaultStyleResponseDto } from '../styles/dto/default-style-response.dto';
+import { StyleResponseDto } from '../styles/dto/style-response.dto';
 import { SyncChangesQueryDto } from './dto/sync-changes-query.dto';
 import { SyncChangesResponseDto } from './dto/sync-changes-response.dto';
 import { SyncVersionService } from './sync-version.service';
@@ -66,11 +69,11 @@ export class SyncService {
           orderBy: { syncVersion: 'asc' },
           take,
         });
-        const defaultStyles = await transaction.defaultStyle.findMany({
+        const styles = await transaction.style.findMany({
           where: this.abilityScopedQueryService.buildWhereOrEmpty(
             ability,
             'read',
-            'DefaultStyle',
+            'Style',
             changedSince,
           ),
           orderBy: { syncVersion: 'asc' },
@@ -109,7 +112,7 @@ export class SyncService {
         });
         const versions = [
           ...songs,
-          ...defaultStyles,
+          ...styles,
           ...backgrounds,
           ...media,
           ...playlists,
@@ -131,10 +134,22 @@ export class SyncService {
             isDeleted: row.deletedAt !== null,
             song: row.deletedAt === null ? new SongResponseDto(row) : null,
           })),
-          defaultStyles: defaultStyles.filter(isOnPage).map((row) => ({
+          styles: styles.filter(isOnPage).map((row) => ({
+            id: row.id,
             syncVersion: row.syncVersion,
-            defaultStyle: new DefaultStyleResponseDto(row),
+            isDeleted: row.deletedAt !== null,
+            style: row.deletedAt === null ? new StyleResponseDto(row) : null,
           })),
+          defaultStyles: styles.filter(isOnPage).flatMap((row) =>
+            Object.values(DefaultStyleKind)
+              .filter(
+                (kind) => row.deletedAt === null && row[DEFAULT_FLAG[kind]],
+              )
+              .map((kind) => ({
+                syncVersion: row.syncVersion,
+                defaultStyle: new DefaultStyleResponseDto(row, kind),
+              })),
+          ),
           backgrounds: backgrounds.filter(isOnPage).map((row) => ({
             id: row.id,
             syncVersion: row.syncVersion,

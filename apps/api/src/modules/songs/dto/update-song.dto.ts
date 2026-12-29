@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -7,6 +8,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
   MinLength,
@@ -48,6 +50,16 @@ export class UpdateSongDto {
   @IsOptional()
   @IsBoolean()
   isArchived?: boolean;
+
+  /**
+   * The style the song's slides are drawn with where they set nothing of
+   * their own; `null`: the workspace's song default. Omitted,
+   * the song keeps its own. A style deleted since is taken as none.
+   */
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID()
+  styleId?: string | null;
 
   @IsOptional()
   @IsArray()

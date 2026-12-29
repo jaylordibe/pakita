@@ -30,14 +30,14 @@ describe('ContentStore', () => {
     nextCursor: number,
     songs: SyncPage['songs'],
     extras: Partial<
-      Pick<SyncPage, 'defaultStyles' | 'backgrounds' | 'media' | 'playlists'>
+      Pick<SyncPage, 'styles' | 'backgrounds' | 'media' | 'playlists'>
     > = {},
   ) =>
     store.applySyncPage(workspaceId, {
       epoch,
       nextCursor,
       songs,
-      defaultStyles: [],
+      styles: [],
       backgrounds: [],
       media: [],
       playlists: [],
@@ -173,10 +173,41 @@ describe('ContentStore', () => {
     expect(store.getSyncState('workspace')).toBeNull();
   });
 
-  const style = (kind: string, version: number, font: string) => ({
-    syncVersion: version,
-    defaultStyle: { workspaceId: 'workspace', kind, font },
+  const style = (
+    id: string,
+    syncVersion: number,
+    flags: { isSongDefault?: boolean; isBibleDefault?: boolean } = {},
+    font = 'sans',
+  ) => ({
+    id,
+    syncVersion,
+    isDeleted: false,
+    style: {
+      id,
+      name: id,
+      font,
+      isSongDefault: false,
+      isBibleDefault: false,
+      ...flags,
+    },
   });
+  type Listed = {
+    id: string;
+    font: string;
+    isSongDefault: boolean;
+    isBibleDefault: boolean;
+  };
+  const listed = () =>
+    store.listStyles('workspace').map((row) => row.style as Listed);
+  /** Which styles are the defaults, for songs then the Bible. */
+  const defaults = () => [
+    listed()
+      .filter((row) => row.isSongDefault)
+      .map((row) => row.id),
+    listed()
+      .filter((row) => row.isBibleDefault)
+      .map((row) => row.id),
+  ];
   const playlist = (
     id: string,
     version: number,
@@ -188,22 +219,21 @@ describe('ContentStore', () => {
     playlist: { id, name: `Service ${id}`, serviceDate, items: [] },
   });
 
-  it('keeps each default style and playlists, and lists services newest first', () => {
-    apply('workspace', 'epoch-1', 4, [], {
-      defaultStyles: [style('song', 1, 'serif'), style('bible', 2, 'sans')],
+  it('keeps styles and playlists, and lists services newest first', () => {
+    apply('workspace', 'epoch-1', 5, [], {
+      styles: [
+        style('Songs', 1, { isSongDefault: true }, 'serif'),
+        style('Bible', 2, { isBibleDefault: true }),
+      ],
       playlists: [
         playlist('p1', 3, '2026-11-08'),
         playlist('p2', 4, '2026-11-15'),
         playlist('p3', 5, null),
       ],
     });
-    expect(store.getDefaultStyle('workspace', 'song')).toMatchObject({
-      font: 'serif',
-    });
-    expect(store.getDefaultStyle('workspace', 'bible')).toMatchObject({
-      font: 'sans',
-    });
-    expect(store.getDefaultStyle('other', 'song')).toBeNull();
+    expect(listed().map((row) => row.id)).toEqual(['Bible', 'Songs']);
+    expect(defaults()).toEqual([['Songs'], ['Bible']]);
+    expect(store.listStyles('other')).toEqual([]);
     expect(store.listPlaylists('workspace').map((row) => row.id)).toEqual([
       'p2',
       'p1',
@@ -211,33 +241,83 @@ describe('ContentStore', () => {
     ]);
 
     // A newer change replaces it; a page applied again changes nothing.
+    const isSongDefault = true;
     apply('workspace', 'epoch-1', 6, [], {
-      defaultStyles: [style('song', 6, 'rounded')],
+      styles: [style('Songs', 6, { isSongDefault }, 'rounded')],
     });
     apply('workspace', 'epoch-1', 6, [], {
-      defaultStyles: [style('song', 1, 'serif')],
+      styles: [style('Songs', 1, { isSongDefault }, 'serif')],
     });
-    expect(store.getDefaultStyle('workspace', 'song')).toMatchObject({
-      font: 'rounded',
+    expect(listed()[1]).toMatchObject({ id: 'Songs', font: 'rounded' });
+
+    apply('workspace', 'epoch-1', 7, [], {
+      styles: [{ ...style('Bible', 7), isDeleted: true, style: null }],
     });
+    expect(listed().map((row) => row.id)).toEqual(['Songs']);
   });
 
-  it('forgets a default style and playlists the new history lacks when a resync finishes', () => {
+  it('has one default while a page carries only half of a change of default', () => {
+    apply('workspace', 'epoch-1', 2, [], {
+      styles: [style('old', 1, { isSongDefault: true }), style('new', 2)],
+    });
+    // The new default arrives first, then the old one without its flag.
+    apply('workspace', 'epoch-1', 3, [], {
+      styles: [style('new', 3, { isSongDefault: true })],
+    });
+    expect(defaults()[0]).toEqual(['new']);
+    apply('workspace', 'epoch-1', 4, [], { styles: [style('old', 4)] });
+    expect(defaults()[0]).toEqual(['new']);
+  });
+
+  it('counts the songs that name a style, as this laptop has them', () => {
+    const named = (id: string, version: number, styleId: string | null) => {
+      const change = songChange(id, version, id);
+      return { ...change, song: { ...change.song, styleId } };
+    };
+    apply(
+      'workspace',
+      'epoch-1',
+      5,
+      [named('a', 2, 's'), named('b', 3, 's'), named('c', 4, 's')],
+      { styles: [style('s', 1), style('t', 5)] },
+    );
+    const save = (id: string, styleId: string | null, isNew = false) => {
+      const payload = named(id, 1, styleId).song;
+      store.unsent.save({
+        workspaceId: 'workspace',
+        kind: 'song',
+        id,
+        isNew,
+        input: { styleId },
+        payload,
+      });
+    };
+    save('a', 't');
+    save('new', 't', true);
+    store.unsent.delete('workspace', 'song', 'b');
+    expect(
+      store
+        .listStyles('workspace')
+        .map((row) => [(row.style as Listed).id, row.songCount]),
+    ).toEqual([
+      ['s', 1],
+      ['t', 2],
+    ]);
+  });
+
+  it('forgets styles and playlists the new history lacks when a resync finishes', () => {
     apply('workspace', 'old', 3, [], {
-      defaultStyles: [style('song', 1, 'serif'), style('bible', 2, 'serif')],
+      styles: [style('Songs', 1), style('gone', 2)],
       playlists: [playlist('gone-playlist', 3, null)],
     });
     store.beginResync('workspace', 'new');
     apply('workspace', 'new', 1, [], {
-      defaultStyles: [style('song', 1, 'rounded')],
+      styles: [style('Songs', 1, {}, 'rounded')],
     });
     // The old copy stays presentable until the new history is complete.
-    expect(store.getDefaultStyle('workspace', 'bible')).not.toBeNull();
+    expect(listed()).toHaveLength(2);
     store.finishResync('workspace');
-    expect(store.getDefaultStyle('workspace', 'song')).toMatchObject({
-      font: 'rounded',
-    });
-    expect(store.getDefaultStyle('workspace', 'bible')).toBeNull();
+    expect(listed()).toMatchObject([{ id: 'Songs', font: 'rounded' }]);
     expect(store.listPlaylists('workspace')).toEqual([]);
   });
 

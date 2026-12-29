@@ -211,7 +211,7 @@ export class SyncEngine {
       }
       const contentWorkspaces = [
         ...page.songs.map((change) => change.song?.workspaceId),
-        ...page.defaultStyles.map((change) => change.defaultStyle.workspaceId),
+        ...page.styles.map((change) => change.style?.workspaceId),
         ...page.backgrounds.map((change) => change.background?.workspaceId),
         ...page.media.map((change) => change.media?.workspaceId),
         ...page.playlists.map((change) => change.playlist?.workspaceId),

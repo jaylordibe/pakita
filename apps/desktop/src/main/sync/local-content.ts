@@ -3,12 +3,11 @@ import { randomUUID } from 'node:crypto';
 import type {
   Background,
   BackgroundInput,
-  DefaultStyle,
-  DefaultStyleInput,
-  DefaultStyleKind,
   PlaylistInput,
   Song,
   SongInput,
+  Style,
+  StyleInput,
 } from '../../shared/ipc-contract';
 import type { components } from '../../shared/api/openapi';
 
@@ -53,6 +52,11 @@ export function composeSong(input: SongInput, item: LocalItem<Song>): Song {
     title: input.title.trim(),
     artist: input.artist?.trim() || null,
     isArchived: item.held?.isArchived ?? false,
+    // Left out, a song keeps the style it had, as on the server.
+    styleId:
+      input.styleId === undefined
+        ? (item.held?.styleId ?? null)
+        : input.styleId,
     syncVersion: 0,
     ...datesOf(item),
     sections: input.sections.map((section, position) => {
@@ -132,19 +136,23 @@ export function composeBackground(
   };
 }
 
-export function composeDefaultStyle(
-  input: DefaultStyleInput,
-  kind: DefaultStyleKind,
-  workspaceId: string,
-): DefaultStyle {
+/**
+ * Its default flags say only what this save chooses; which style holds each
+ * default is worked out where they are read (`ContentStore.listStyles`).
+ */
+export function composeStyle(input: StyleInput, item: LocalItem<Style>): Style {
   return {
-    workspaceId,
-    kind,
+    id: item.id,
+    workspaceId: item.workspaceId,
+    name: input.name.trim(),
     textColor: input.textColor.toLowerCase(),
     font: input.font,
     textScale: input.textScale,
     textAlign: input.textAlign,
     textBox: { ...input.textBox },
+    isSongDefault: input.isSongDefault ?? false,
+    isBibleDefault: input.isBibleDefault ?? false,
     syncVersion: 0,
+    ...datesOf(item),
   };
 }

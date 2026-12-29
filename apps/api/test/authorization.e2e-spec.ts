@@ -171,11 +171,7 @@ describe('Authorization (e2e)', () => {
     expect(clientAbility.can('create', 'Workspace')).toBe(true);
     expect(clientAbility.can('create', 'User')).toBe(true);
     expect(clientAbility.can('create', 'BibleTranslation')).toBe(true);
-    for (const contentSubject of [
-      'Song',
-      'DefaultStyle',
-      'Playlist',
-    ] as const) {
+    for (const contentSubject of ['Song', 'Style', 'Playlist'] as const) {
       expect(
         clientAbility.can('read', subject(contentSubject, anyWorkspace())),
       ).toBe(false);

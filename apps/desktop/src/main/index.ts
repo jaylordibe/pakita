@@ -5,7 +5,6 @@ import { z } from 'zod';
 import { apiConstraints } from '../shared/api/constraints';
 import {
   bibleBookCodeValues,
-  defaultStyleKindValues,
   themeBackgroundValues,
   themeFontValues,
   themeTextAlignValues,
@@ -123,6 +122,7 @@ const songInputSchema = z
   .object({
     title: z.string().min(1).max(200),
     artist: z.string().max(200).nullable(),
+    styleId: uuid.nullable().optional(),
     sections: z
       .array(
         z
@@ -138,7 +138,7 @@ const songInputSchema = z
             ]),
             label: z.string().min(1).max(60),
             lyrics: z.string().min(1).max(10_000),
-            // How each slide looks where it differs from the song style; null: as it.
+            // How each slide looks where it differs from the song's style; null: as it.
             slideStyles: z
               .array(slideStyleSchema.nullable())
               .max(
@@ -181,13 +181,17 @@ const chapterNumber = z.number().int().min(1).max(200);
 const verseNumber = z.number().int().min(1).max(200);
 
 const hexColour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
-const defaultStyleInputSchema = z
+const styleInputSchema = z
   .object({
+    name: z.string().trim().min(1).max(60),
     textColor: hexColour,
     font: z.enum(themeFontValues),
     textScale: z.number().int().min(50).max(200),
     textAlign: z.enum(themeTextAlignValues),
     textBox: textBoxSchema,
+    // Only ever chosen: another style is made the default instead.
+    isSongDefault: z.literal(true).optional(),
+    isBibleDefault: z.literal(true).optional(),
   })
   .strict();
 const backgroundInputSchema = z
@@ -454,8 +458,8 @@ async function start(): Promise<void> {
     IpcChannel.syncResolveUnsent,
     z
       .object({
-        kind: z.enum(['song', 'playlist', 'background', 'defaultStyle']),
-        id: z.union([uuid, z.enum(defaultStyleKindValues)]),
+        kind: z.enum(['song', 'playlist', 'background', 'style']),
+        id: uuid,
         choice: z.enum(['keep', 'discard']),
       })
       .strict(),
@@ -531,18 +535,17 @@ async function start(): Promise<void> {
   handle(IpcChannel.bibleListServerTranslations, noPayload, () =>
     controller.listServerBibleTranslations(),
   );
-  handle(IpcChannel.defaultStylesGet, noPayload, () =>
-    controller.getDefaultStyles(),
+  handle(IpcChannel.stylesList, noPayload, () => controller.listStyles());
+  handle(IpcChannel.stylesCreate, styleInputSchema, (input) =>
+    controller.createStyle(input),
   );
   handle(
-    IpcChannel.defaultStylesSave,
-    z
-      .object({
-        kind: z.enum(defaultStyleKindValues),
-        input: defaultStyleInputSchema,
-      })
-      .strict(),
-    ({ kind, input }) => controller.saveDefaultStyle(kind, input),
+    IpcChannel.stylesUpdate,
+    z.object({ styleId: uuid, input: styleInputSchema }).strict(),
+    ({ styleId, input }) => controller.updateStyle(styleId, input),
+  );
+  handle(IpcChannel.stylesDelete, uuid, (styleId) =>
+    controller.deleteStyle(styleId),
   );
   handle(IpcChannel.mediaList, noPayload, () => controller.listMedia());
   handle(IpcChannel.mediaPick, noPayload, () => controller.pickMedia());

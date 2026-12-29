@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { StylesModule } from '../styles/styles.module';
 import { WorkspacesController } from './workspaces.controller';
 import { WorkspacesService } from './workspaces.service';
 import { WorkspaceOwnershipPolicy } from './workspace-ownership.policy';
@@ -12,6 +13,7 @@ import { WorkspaceAccountsController } from './memberships/workspace-accounts.co
 import { WorkspaceOwnerController } from './memberships/workspace-owner.controller';
 
 @Module({
+  imports: [StylesModule],
   controllers: [
     WorkspacesController,
     WorkspaceMembershipsController,

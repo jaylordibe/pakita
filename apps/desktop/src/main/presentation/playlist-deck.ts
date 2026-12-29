@@ -22,6 +22,12 @@ export interface PlaylistSources {
   passage(item: PassageItem): Promise<LoadedPassage | null>;
 }
 
+/** Gives slides the look they are presented with (see `AppController`). */
+export interface SlideStyler {
+  song(song: Song, slides: readonly Slide[]): Slide[];
+  passage(slides: readonly Slide[]): Slide[];
+}
+
 type PlaylistItem = Playlist['items'][number];
 export type PassageItem = PlaylistItem & {
   kind: 'passage';
@@ -40,18 +46,20 @@ export interface ResolvedEntry extends PlaylistEntry {
 /**
  * Works out, entry by entry, what this laptop can present from a playlist —
  * the readiness an operator checks before a service, and the slides a
- * presentation is built from. Reads only local content.
+ * presentation is built from (with a `styler`, each in its own look). Reads
+ * only local content.
  */
 export async function resolvePlaylist(
   playlist: Playlist,
   sources: PlaylistSources,
+  styler?: SlideStyler,
 ): Promise<ResolvedEntry[]> {
   const entries: ResolvedEntry[] = [];
   for (const item of playlist.items) {
     entries.push(
       item.kind === 'song'
-        ? await resolveSong(item, sources)
-        : await resolvePassage(item as PassageItem, sources),
+        ? await resolveSong(item, sources, styler)
+        : await resolvePassage(item as PassageItem, sources, styler),
     );
   }
   return entries;
@@ -60,6 +68,7 @@ export async function resolvePlaylist(
 async function resolveSong(
   item: PlaylistItem,
   sources: PlaylistSources,
+  styler: SlideStyler | undefined,
 ): Promise<ResolvedEntry> {
   const input = toInput(item);
   const song = item.songId ? await sources.song(item.songId) : null;
@@ -88,7 +97,7 @@ async function resolveSong(
     isReady: slides.length > 0,
     note: slides.length > 0 ? note : 'This song has no slides.',
     slideCount: slides.length,
-    slides: slides.map((slide) => ({
+    slides: (styler?.song(song, slides) ?? slides).map((slide) => ({
       ...slide,
       sectionLabel: `${song.title} · ${slide.sectionLabel}`,
     })),
@@ -99,6 +108,7 @@ async function resolveSong(
 async function resolvePassage(
   item: PassageItem,
   sources: PlaylistSources,
+  styler: SlideStyler | undefined,
 ): Promise<ResolvedEntry> {
   const input = toInput(item);
   const passage = await sources.passage(item);
@@ -117,7 +127,7 @@ async function resolvePassage(
     isReady: true,
     note: null,
     slideCount: passage.slides.length,
-    slides: passage.slides,
+    slides: styler?.passage(passage.slides) ?? passage.slides,
     input,
   };
 }

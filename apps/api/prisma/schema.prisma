@@ -273,14 +273,14 @@ model Workspace {
   description String?
   isActive    Boolean   @default(true) @map("is_active")
 
-  memberships   WorkspaceMembership[]
-  invitations   WorkspaceInvitation[]
-  syncState     WorkspaceSyncState?
-  songs         Song[]
-  defaultStyles DefaultStyle[]
-  backgrounds   Background[]
-  media         Media[]
-  playlists     Playlist[]
+  memberships WorkspaceMembership[]
+  invitations WorkspaceInvitation[]
+  syncState   WorkspaceSyncState?
+  songs       Song[]
+  styles      Style[]
+  backgrounds Background[]
+  media       Media[]
+  playlists   Playlist[]
 
   @@map("workspaces")
 }
@@ -643,17 +643,22 @@ model Song {
   /// Archived songs stay in the library and keep synchronising; they are only
   /// hidden from the default list.
   isArchived  Boolean   @default(false) @map("is_archived")
+  /// The style its slides are drawn with where they set nothing of their
+  /// own; null, or a style deleted since: the workspace's song default.
+  styleId     String?   @map("style_id") @db.Uuid
   /// The workspace sync version of this song's latest change (see
   /// WorkspaceSyncState). Every write to the song or its children sets it.
   syncVersion Int       @map("sync_version")
 
   workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  style         Style?            @relation(fields: [styleId], references: [id], onDelete: SetNull)
   sections      SongSection[]
   arrangements  SongArrangement[]
   playlistItems PlaylistItem[]
 
   @@index([workspaceId, syncVersion])
   @@index([workspaceId, title])
+  @@index([styleId])
   @@map("songs")
 }
 
@@ -669,10 +674,10 @@ model SongSection {
   /// What the operator sees, e.g. "Verse 2".
   label             String
   lyrics            String
-  /// How each slide looks where it differs from the workspace's song
+  /// How each slide looks where it differs from the song's
   /// style, by slide position (a blank line starts a slide): objects with
   /// any of font, textScale, textColor, textAlign and textBox, or nulls; null, or no entry, looks as the
-  /// song style. JSON, as a Postgres list cannot hold the nulls.
+  /// song's style. JSON, as a Postgres list cannot hold the nulls.
   slideStyles       Json     @default("[]") @map("slide_styles")
   /// Each slide's shortcut key, by slide position: a key (1–9, 0, or a
   /// letter other than B and T) or null for none. A key is on one slide of a
@@ -828,45 +833,49 @@ model Media {
   @@map("media")
 }
 
-/// How slides look where they set nothing of their own: one style for songs
-/// and one for Bible passages (`kind`), each a whole look — text color,
-/// font, size, alignment and the box the text is fitted into. What is drawn
-/// under the text is chosen live, never by a style. A workspace with no row of a kind uses the built-in
-/// look (`BUILT_IN_STYLE`). Never deleted; changed in place. The fonts and
-/// gradients are bundled with the desktop app, so a style never needs the
-/// network.
-model DefaultStyle {
-  id                String   @id @default(uuid()) @db.Uuid
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
-  createdBy         String?  @map("created_by") @db.Uuid
-  updatedBy         String?  @map("updated_by") @db.Uuid
-  workspaceId       String   @map("workspace_id") @db.Uuid
-  /// `DefaultStyleKind`: `song` or `bible`.
-  kind              String
+/// A named look for slides: text color, font, size, alignment and the box
+/// the text is fitted into. A song names the one it uses (`Song.styleId`);
+/// one style per workspace is the default for songs that name none, and one
+/// (maybe the same) is the default for Bible passages: partial unique
+/// indexes allow no second, the API never leaves a workspace without one. A
+/// new kind of display adds a flag of its own. What is drawn under the text is chosen live,
+/// never by a style. The fonts are bundled with the desktop app, so a style
+/// never needs the network. Soft-deleted so the deletion reaches laptops.
+model Style {
+  id                String    @id @default(uuid()) @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  createdBy         String?   @map("created_by") @db.Uuid
+  updatedBy         String?   @map("updated_by") @db.Uuid
+  deletedAt         DateTime? @map("deleted_at")
+  deletedBy         String?   @map("deleted_by") @db.Uuid
+  workspaceId       String    @map("workspace_id") @db.Uuid
+  name              String
   /// `#rrggbb`.
-  textColor         String   @map("text_color")
+  textColor         String    @map("text_color")
   /// `ThemeFont`.
   font              String
   /// Text size as a percentage of the standard size (50–200).
-  textScale         Int      @map("text_scale")
+  textScale         Int       @map("text_scale")
   /// `ThemeTextAlign`.
-  textAlign         String   @map("text_align")
+  textAlign         String    @map("text_align")
   /// The box the text is fitted into, in whole percentages of the screen.
-  textBoxLeft       Int      @map("text_box_left")
-  textBoxTop        Int      @map("text_box_top")
-  textBoxWidth      Int      @map("text_box_width")
-  textBoxHeight     Int      @map("text_box_height")
+  textBoxLeft       Int       @map("text_box_left")
+  textBoxTop        Int       @map("text_box_top")
+  textBoxWidth      Int       @map("text_box_width")
+  textBoxHeight     Int       @map("text_box_height")
   /// `ThemeTextVerticalAlign`: where the text sits inside the box.
-  textVerticalAlign String   @map("text_vertical_align")
+  textVerticalAlign String    @map("text_vertical_align")
+  isSongDefault     Boolean   @default(false) @map("is_song_default")
+  isBibleDefault    Boolean   @default(false) @map("is_bible_default")
   /// See Song.syncVersion.
-  syncVersion       Int      @map("sync_version")
+  syncVersion       Int       @map("sync_version")
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  songs     Song[]
 
-  @@unique([workspaceId, kind])
   @@index([workspaceId, syncVersion])
-  @@map("default_styles")
+  @@map("styles")
 }
 
 /// Something drawn under the slide text: a solid colour, a bundled gradient,

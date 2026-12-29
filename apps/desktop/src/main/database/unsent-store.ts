@@ -81,9 +81,18 @@ const STORED_COPY: Record<UnsentKind, string> = {
     'SELECT sync_version AS syncVersion, payload FROM playlists WHERE workspace_id = ? AND id = ?',
   background:
     'SELECT sync_version AS syncVersion, payload FROM backgrounds WHERE workspace_id = ? AND id = ?',
-  defaultStyle:
-    'SELECT sync_version AS syncVersion, payload FROM default_styles WHERE workspace_id = ? AND kind = ?',
+  style:
+    'SELECT sync_version AS syncVersion, payload FROM styles WHERE workspace_id = ? AND id = ?',
 };
+
+/**
+ * Kinds uploaded without asking whose copy to keep: a look is small, and the
+ * operator sees it at once.
+ */
+export const LAST_UPLOAD_WINS: ReadonlySet<UnsentKind> = new Set([
+  'background',
+  'style',
+]);
 
 /**
  * The changes made on this laptop that the server does not have yet, kept
@@ -118,10 +127,10 @@ export class UnsentStore {
       ) {
         return null;
       }
+      if (kind === 'style') this.releaseDefaults(workspaceId, change.payload);
       const revision = this.nextRevision();
       const payload = { ...change.payload, syncVersion: revision };
-      const isDeletedElsewhere =
-        !change.isNew && !held && !stored && kind !== 'defaultStyle';
+      const isDeletedElsewhere = !change.isNew && !held && !stored;
       // Saving regardless takes the server's latest copy as seen.
       const isAccepting = expectedVersion === undefined && stored !== null;
       const isKept = held !== null && !isAccepting;
@@ -205,7 +214,6 @@ export class UnsentStore {
       // A deletion keeps what was sent before it (see `reconcileOne`).
       if (row.payload === null) return 'sending';
       const isUnconfirmed =
-        kind !== 'defaultStyle' &&
         row.baseVersion === null &&
         row.sentPayload !== null &&
         row.sentPayload !== row.payload;
@@ -279,6 +287,7 @@ export class UnsentStore {
   reconcile(workspaceId: string): void {
     this.database.transaction(() => {
       const epoch = this.epochOf(workspaceId);
+      this.forgetMissingStyles(workspaceId);
       for (const row of this.rows(workspaceId)) {
         this.reconcileOne(workspaceId, epoch, row);
       }
@@ -303,8 +312,6 @@ export class UnsentStore {
       this.remove(workspaceId, kind, id);
       return;
     }
-    // One per kind and never deleted; the last upload wins.
-    if (kind === 'defaultStyle') return;
     if (!stored) {
       if (row.baseVersion !== null) this.setState(workspaceId, row, 'deleted');
       return;
@@ -326,8 +333,8 @@ export class UnsentStore {
       return;
     }
     // The answer to an earlier upload was lost, but it did arrive: what is
-    // here now was made from it. A background's last upload wins.
-    if (isSame(row.sentPayload) || kind === 'background') {
+    // here now was made from it. A background's or a style's last upload wins.
+    if (isSame(row.sentPayload) || LAST_UPLOAD_WINS.has(kind)) {
       this.rebase(workspaceId, kind, id, stored.syncVersion, epoch);
       return;
     }
@@ -545,6 +552,61 @@ export class UnsentStore {
          WHERE workspace_id = ? AND kind = ? AND id = ?`,
       )
       .run(baseVersion, baseEpoch, workspaceId, kind, id);
+  }
+
+  /**
+   * A style chosen as a default takes that from every change not uploaded
+   * yet, so one sent late never takes it back.
+   */
+  private releaseDefaults(
+    workspaceId: string,
+    chosen: Record<string, unknown>,
+  ): void {
+    for (const flag of ['isSongDefault', 'isBibleDefault']) {
+      if (chosen[flag] !== true) continue;
+      this.database
+        .prepare(
+          `UPDATE unsent_changes SET
+             input = json_remove(input, '$.${flag}'),
+             payload = json_set(payload, '$.${flag}', json('false'))
+           WHERE workspace_id = ? AND kind = 'style' AND is_sent = 0
+             AND payload ->> '$.${flag}' = 1`,
+        )
+        .run(workspaceId);
+    }
+  }
+
+  /**
+   * Songs saved with a style that is gone, from the server and from here,
+   * take the song default, as the server does with one it deleted. One the
+   * server never had it would refuse, and the song with it.
+   */
+  private forgetMissingStyles(workspaceId: string): void {
+    const isMissing = (column: string) =>
+      `${column} ->> '$.styleId' IS NOT NULL AND ${column} ->> '$.styleId' NOT IN (
+         SELECT id FROM styles WHERE workspace_id = @workspaceId
+         UNION ALL
+         SELECT id FROM unsent_changes WHERE workspace_id = @workspaceId
+           AND kind = 'style' AND payload IS NOT NULL AND is_sent = 0)`;
+    for (const [column, set] of [
+      [
+        'payload',
+        `input = json_set(input, '$.styleId', NULL),
+         payload = json_set(payload, '$.styleId', NULL)`,
+      ],
+      [
+        'sent_payload',
+        `sent_payload = json_set(sent_payload, '$.styleId', NULL)`,
+      ],
+    ] as const) {
+      this.database
+        .prepare(
+          `UPDATE unsent_changes SET ${set}
+           WHERE workspace_id = @workspaceId AND kind = 'song'
+             AND ${isMissing(column)}`,
+        )
+        .run({ workspaceId });
+    }
   }
 
   private remove(workspaceId: string, kind: UnsentKind, id: string): void {

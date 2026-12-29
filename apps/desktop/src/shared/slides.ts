@@ -5,7 +5,7 @@ import type { ThemeLook } from './theme-look';
 export type Song = components['schemas']['SongResponseDto'];
 export type SongSectionKind = Song['sections'][number]['kind'];
 /**
- * How a slide looks where it differs from its default style: any of a
+ * How a slide looks where it differs from its song's style: any of a
  * style's settings. What is drawn under it is chosen live.
  */
 export type SlideStyle = components['schemas']['SlideStyleDto'];
@@ -26,11 +26,11 @@ export interface Slide {
   /** The first slide of a song or passage, which a playlist deck joins up. */
   readonly isItemStart: boolean;
   /**
-   * Its kind's default style (songs or Bible), resolved from the laptop's
+   * Its song's style, or the Bible's default, resolved from the laptop's
    * copy when the presentation starts; absent before then.
    */
   readonly look?: ThemeLook;
-  /** How the slide looks where it differs from its default style. */
+  /** How the slide looks where it differs from that. */
   readonly style?: SlideStyle;
   /** The key that shows this slide while its song is live; absent: none. */
   readonly shortcutKey?: string;
@@ -45,7 +45,7 @@ export const SHORTCUT_KEY = new RegExp(
 );
 
 /**
- * How a live slide is drawn: its kind's default style (the presentation's
+ * How a live slide is drawn: its song's or the Bible's style (the presentation's
  * when the slide carries none), with the slide's own style over it.
  */
 export function lookOfSlide(

@@ -77,7 +77,7 @@ test('sets the church’s song style, previewed as it will look', async () => {
 
   // Styles: Songs is open first, with nothing to save yet.
   await operator.getByTestId('tab-styles').click();
-  await expect(operator.getByTestId('style-song')).toHaveAttribute(
+  await expect(operator.getByTestId('style-item-Songs')).toHaveAttribute(
     'aria-current',
     'true',
   );
@@ -98,8 +98,8 @@ test('sets the church’s song style, previewed as it will look', async () => {
   await operator.getByTestId('style-revert').click();
   await expect(operator.getByTestId('style-font')).toHaveValue('serif');
 
-  // The Bible style is its own, untouched.
-  await operator.getByTestId('style-bible').click();
+  // The Bible has its own, untouched.
+  await operator.getByTestId('style-item-Bible').click();
   await expect(operator.getByTestId('style-font')).toHaveValue('sans');
 });
 
@@ -424,7 +424,7 @@ test('changes the background live, on the same slide, and keeps it through Stop'
 
 test('places the text in the song style’s text box, set by dragging and from the keyboard', async () => {
   await operator.getByTestId('tab-styles').click();
-  await operator.getByTestId('style-song').click();
+  await operator.getByTestId('style-item-Songs').click();
   const textBox = operator.getByTestId('style-text-box');
   await expect(textBox).toHaveAttribute('aria-label', /5% from the top/);
 

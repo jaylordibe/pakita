@@ -64,6 +64,10 @@ export const apiConstraints = {
     sections: { minItems: 1 },
     arrangements: { minItems: 1 },
   },
+  CreateStyleDto: {
+    name: { minLength: 1, maxLength: 60 },
+    textScale: { minimum: 50, maximum: 200 },
+  },
   CreateUserDto: {
     password: {
       minLength: 8,
@@ -181,6 +185,10 @@ export const apiConstraints = {
     sections: { minItems: 1 },
     arrangements: { minItems: 1 },
     expectedSyncVersion: { minimum: 1 },
+  },
+  UpdateStyleDto: {
+    name: { minLength: 1, maxLength: 60 },
+    textScale: { minimum: 50, maximum: 200 },
   },
   UpdateUserDto: {
     username: { minLength: 3, maxLength: 30, pattern: '^[a-zA-Z0-9._-]+$' },

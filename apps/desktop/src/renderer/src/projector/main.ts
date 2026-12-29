@@ -94,7 +94,7 @@ function render(state: LiveState): void {
   const isTextShown = !isDark && !state.isTextHidden;
   const text = isTextShown ? current.text : '';
   const captionText = isTextShown ? (current.caption ?? '') : '';
-  // Its default style, with the slide's own style over it.
+  // Its song's or the Bible's style, with the slide's own style over it.
   const look = lookOfSlide(state, current);
   const drawn = JSON.stringify([text, captionText, look]);
   if (drawn !== lastDrawn && !isDark) fadeOutCurrentText();

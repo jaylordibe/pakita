@@ -73,8 +73,10 @@ export const IpcChannel = {
   bibleChooseImportFolder: 'bible:choose-import-folder',
   bibleImport: 'bible:import',
   bibleListServerTranslations: 'bible:list-server-translations',
-  defaultStylesGet: 'default-styles:get',
-  defaultStylesSave: 'default-styles:save',
+  stylesList: 'styles:list',
+  stylesCreate: 'styles:create',
+  stylesUpdate: 'styles:update',
+  stylesDelete: 'styles:delete',
   backgroundsList: 'backgrounds:list',
   backgroundsCreate: 'backgrounds:create',
   backgroundsUpdate: 'backgrounds:update',
@@ -314,7 +316,7 @@ export interface SyncStatus {
   readonly problemCount: number;
 }
 
-export type UnsentKind = 'song' | 'playlist' | 'background' | 'defaultStyle';
+export type UnsentKind = 'song' | 'playlist' | 'background' | 'style';
 
 /**
  * Where a change saved on this laptop stands: `waiting` to be uploaded, or
@@ -327,7 +329,6 @@ export type UnsentState = 'waiting' | 'conflict' | 'deleted' | 'refused';
 export interface UnsentChange {
   readonly kind: UnsentKind;
   readonly id: string;
-  /** The item's name; a default style's kind of slide. */
   readonly name: string;
   readonly isDeletion: boolean;
   readonly state: UnsentState;
@@ -359,12 +360,14 @@ type SongSectionKind = components['schemas']['SongSectionInputDto']['kind'];
 export interface SongInput {
   readonly title: string;
   readonly artist: string | null;
+  /** Null: the church's song default. Left out, the song keeps its own. */
+  readonly styleId?: string | null;
   readonly sections: ReadonlyArray<{
     readonly key: string;
     readonly kind: SongSectionKind;
     readonly label: string;
     readonly lyrics: string;
-    /** How each slide looks where it differs from the song style; null: as it. */
+    /** How each slide looks where it differs from the song's style; null: as it. */
     readonly slideStyles?: ReadonlyArray<SlideStyle | null>;
     /** Each slide's shortcut key; null: none. */
     readonly slideShortcutKeys?: ReadonlyArray<string | null>;
@@ -473,14 +476,17 @@ export interface BibleImportProgress {
   readonly bookName: string;
 }
 
-export type DefaultStyle = components['schemas']['DefaultStyleResponseDto'];
-export type DefaultStyleKind = DefaultStyle['kind'];
-export type DefaultStyleInput = components['schemas']['UpdateDefaultStyleDto'];
-/**
- * The workspace's default styles, one per kind of slide: as last
- * synchronised, or the built-in look for a kind it never set.
- */
-export type DefaultStyles = Readonly<Record<DefaultStyleKind, DefaultStyle>>;
+export type Style = components['schemas']['StyleResponseDto'];
+/** A style as saved: its whole look, and any default it is made. */
+export type StyleInput = Omit<components['schemas']['CreateStyleDto'], 'id'>;
+
+/** A style, with what this laptop knows of it. */
+export interface StyleItem extends Style {
+  /** How many of the church's songs use it by name. */
+  readonly songCount: number;
+  /** Set while this laptop holds a change to it the server does not have. */
+  readonly unsent: UnsentState | null;
+}
 export type Background = components['schemas']['BackgroundResponseDto'];
 export type BackgroundInput = components['schemas']['CreateBackgroundDto'];
 
@@ -661,7 +667,7 @@ export interface LiveState {
   readonly isTextHidden: boolean;
   /**
    * How a slide that carries no look of its own is drawn; every slide of a
-   * presentation carries its default style's (`Slide.look`), with its own
+   * presentation carries its style's (`Slide.look`), with its own
    * style over it: see `lookOfSlide`.
    */
   readonly look: ThemeLook;
@@ -834,21 +840,22 @@ export interface PakitaApi {
       listener: (progress: BibleImportProgress) => void,
     ): () => void;
   };
-  readonly defaultStyles: {
-    /** Both default styles, from the laptop's copy. */
-    get(): Promise<DefaultStyles>;
-    /** Replaces one (online). */
-    save(
-      kind: DefaultStyleKind,
-      input: DefaultStyleInput,
-    ): Promise<DefaultStyle>;
+  readonly styles: {
+    /**
+     * The church's styles by name, from the laptop's copy; at most one is
+     * the default for songs, and one for the Bible.
+     */
+    list(): Promise<StyleItem[]>;
+    create(input: StyleInput): Promise<Style>;
+    update(styleId: string, input: StyleInput): Promise<Style>;
+    /** Songs that used it take the song default. Refused for a default. */
+    delete(styleId: string): Promise<void>;
   };
   readonly backgrounds: {
     /** The saved backgrounds, each as this laptop can draw it now. */
     list(): Promise<BackgroundItem[]>;
     create(input: BackgroundInput): Promise<Background>;
     update(backgroundId: string, input: BackgroundInput): Promise<Background>;
-    /** The default styles that showed it show black instead. */
     delete(backgroundId: string): Promise<void>;
   };
   readonly media: {

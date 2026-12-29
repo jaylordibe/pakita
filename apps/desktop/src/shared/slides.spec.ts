@@ -17,6 +17,7 @@ const song: Song = {
   title: 'Amazing Grace',
   artist: null,
   isArchived: false,
+  styleId: null,
   syncVersion: 1,
   createdAt: '2026-11-13T00:00:00.000Z',
   updatedAt: '2026-11-13T00:00:00.000Z',

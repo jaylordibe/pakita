@@ -10,9 +10,9 @@ import type { UnsentSave } from '../database/unsent-store';
 import { uploadUnsent } from './change-uploader';
 import {
   composeBackground,
-  composeDefaultStyle,
   composePlaylist,
   composeSong,
+  composeStyle,
 } from './local-content';
 import { SyncEngine } from './sync-engine';
 
@@ -39,6 +39,15 @@ const songInput = (title: string, lyrics = 'Amazing grace'): SongInput => ({
   arrangements: [{ name: 'Default', isDefault: true, sectionKeys: ['part-1'] }],
 });
 
+const style = (textColor: string) => ({
+  name: 'Style',
+  textColor,
+  font: 'sans',
+  textScale: 100,
+  textAlign: 'center',
+  textBox: { left: 0, top: 0, width: 100, height: 100 },
+});
+
 type Row = {
   collection: string;
   id: string;
@@ -56,6 +65,8 @@ class FakeServer {
   /** Takes the next write, but its answer never arrives. */
   losesNextAnswer = false;
   refusal: ApiError | null = null;
+  /** The path whose next request fails as a passing fault. */
+  refusesOnce: string | null = null;
   isTooOld = false;
   /** Writes whose request timed out here, still to be carried out there. */
   delaysNextWrite = false;
@@ -76,6 +87,26 @@ class FakeServer {
     return this.version;
   }
 
+  /** A style keeps the defaults it holds, and takes those it claims. */
+  private settleDefaults(id: string, saved: Record<string, unknown> | null) {
+    const held = this.payload('styles', id);
+    for (const flag of ['isSongDefault', 'isBibleDefault']) {
+      if (!saved) {
+        if (held?.[flag]) {
+          throw new ApiError(400, 'VALIDATION_FAILED', 'It is a default');
+        }
+      } else if (saved[flag]) {
+        for (const row of [...this.rows.values()]) {
+          if (row.collection === 'styles' && row.payload?.[flag]) {
+            this.write('styles', row.id, { ...row.payload, [flag]: false });
+          }
+        }
+      } else {
+        saved[flag] = held?.[flag] ?? false;
+      }
+    }
+  }
+
   payload(collection: string, id: string) {
     return this.rows.get(`${collection}/${id}`)?.payload ?? null;
   }
@@ -84,6 +115,10 @@ class FakeServer {
     if (this.isDown) throw new ServerUnreachableError(new Error('down'));
     this.requests.push(`${method} ${path}`);
     if (this.refusal) throw this.refusal;
+    if (this.refusesOnce === path) {
+      this.refusesOnce = null;
+      throw new ApiError(503, 'UNAVAILABLE', 'Try later');
+    }
     if (this.delaysNextWrite) {
       this.delaysNextWrite = false;
       this.delayed.push(() => void this.send({ method, path, kind, body }));
@@ -113,11 +148,16 @@ class FakeServer {
     ) {
       throw new ApiError(409, 'RESOURCE_CONFLICT', 'Changed elsewhere');
     }
-    const version = this.write(
-      collection,
-      id,
-      method === 'DELETE' ? null : compose(kind, id, input),
-    );
+    // As the server: a style it never had is refused, one it deleted is none.
+    const { styleId } = input as { styleId?: string | null };
+    const style = styleId ? this.rows.get(`styles/${styleId}`) : undefined;
+    if (styleId && !style) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Not a style here');
+    }
+    if (style?.payload === null) Object.assign(input, { styleId: null });
+    const saved = method === 'DELETE' ? null : compose(kind, id, input);
+    if (kind === 'style') this.settleDefaults(id, saved);
+    const version = this.write(collection, id, saved);
     if (this.losesNextAnswer) {
       this.losesNextAnswer = false;
       throw new ServerUnreachableError(new Error('timed out'));
@@ -149,7 +189,7 @@ class FakeServer {
       songs: changed('songs', 'song'),
       backgrounds: changed('backgrounds', 'background'),
       playlists: changed('playlists', 'playlist'),
-      defaultStyles: changed('default-styles', 'defaultStyle'),
+      styles: changed('styles', 'style'),
       media: [],
     } as unknown as SyncChanges;
   };
@@ -164,7 +204,7 @@ function compose(kind: UnsentKind, id: string, input: object) {
         ? composePlaylist(input as never, item)
         : kind === 'background'
           ? composeBackground(input as never, item)
-          : composeDefaultStyle(input as never, id as never, CHURCH);
+          : composeStyle(input as never, item);
   return { ...payload } as Record<string, unknown>;
 }
 
@@ -577,41 +617,172 @@ describe('saving on the laptop', () => {
 
   it('lets the last upload of a background and a style win', async () => {
     const solid = (color: string) => ({ name: 'B', kind: 'solid', color });
-    const style = (textColor: string) => ({
-      textColor,
-      font: 'sans',
-      textScale: 100,
-      textAlign: 'center',
-      textBox: { left: 0, top: 0, width: 100, height: 100 },
-    });
     server.write(
       'backgrounds',
       'b',
       compose('background', 'b', solid('#000000')),
     );
+    server.write('styles', 's', compose('style', 's', style('#000000')));
     await sync();
     save('background', 'b', solid('#111111'));
-    save('defaultStyle', 'song', style('#aaaaaa'));
+    save('style', 's', style('#aaaaaa'));
     server.write(
       'backgrounds',
       'b',
       compose('background', 'b', solid('#222222')),
     );
-    server.write(
-      'default-styles',
-      'song',
-      compose('defaultStyle', 'song', style('#bbbbbb')),
-    );
-    expect(store.getDefaultStyle(CHURCH, 'song')).toMatchObject({
-      textColor: '#aaaaaa',
-    });
+    server.write('styles', 's', compose('style', 's', style('#bbbbbb')));
+    expect(store.listStyles(CHURCH)).toMatchObject([
+      { style: { textColor: '#aaaaaa' }, unsent: 'waiting' },
+    ]);
     await sync();
     expect(states()).toEqual([]);
     expect(server.payload('backgrounds', 'b')).toMatchObject({
       color: '#111111',
     });
-    expect(server.payload('default-styles', 'song')).toMatchObject({
+    expect(server.payload('styles', 's')).toMatchObject({
       textColor: '#aaaaaa',
+    });
+  });
+
+  describe('styles', () => {
+    /** The names of the defaults for songs, and the ones each side has. */
+    const songDefaults = () => ({
+      here: store
+        .listStyles(CHURCH)
+        .map((row) => row.style as { id: string; isSongDefault: boolean })
+        .filter((row) => row.isSongDefault)
+        .map((row) => row.id),
+      server: [...server.rows.values()]
+        .filter((row) => row.payload?.isSongDefault)
+        .map((row) => row.id),
+    });
+
+    beforeEach(async () => {
+      server.write('styles', 'old', {
+        ...compose('style', 'old', style('#000000')),
+        isSongDefault: true,
+      });
+      server.write('styles', 'new', compose('style', 'new', style('#111111')));
+      server.write('styles', 'x', compose('style', 'x', style('#111111')));
+      await sync();
+      server.requests = [];
+    });
+
+    it('uploads a style before the song that uses it, and holds the song without', async () => {
+      server.isDown = true;
+      save('song', 'a', { ...songInput('A'), styleId: 's' }, { isNew: true });
+      save('style', 's', style('#222222'), { isNew: true });
+      await sync();
+      server.isDown = false;
+      server.refusal = new ApiError(403, 'FORBIDDEN', 'Not allowed');
+      await sync();
+      expect(server.requests).toEqual(['POST styles']);
+      server.refusal = null;
+      await sync();
+      expect(server.requests.slice(1)).toEqual(['POST styles', 'POST songs']);
+      expect(server.payload('songs', 'a')).toMatchObject({ styleId: 's' });
+      expect(states()).toEqual([]);
+    });
+
+    it('changes a default offline, and deletes the one it replaced', async () => {
+      server.isDown = true;
+      save('style', 'new', { ...style('#111111'), isSongDefault: true });
+      store.unsent.delete(CHURCH, 'style', 'old');
+      // Saved again since, so after the deletion.
+      save('style', 'new', { ...style('#333333'), isSongDefault: true });
+      expect(songDefaults()).toEqual({ here: ['new'], server: ['old'] });
+      server.isDown = false;
+      await sync();
+      expect(server.requests).toEqual([
+        'PATCH styles/new',
+        'DELETE styles/old',
+      ]);
+      expect(songDefaults()).toEqual({ here: ['new'], server: ['new'] });
+      expect(states()).toEqual([]);
+    });
+
+    it('keeps the default chosen elsewhere when this laptop only edited the old one', async () => {
+      server.isDown = true;
+      save('style', 'old', style('#444444'));
+      expect(songDefaults().here).toEqual(['old']);
+      server.isDown = false;
+      await server.send({
+        method: 'PATCH',
+        path: 'styles/new',
+        kind: 'style',
+        body: { ...style('#111111'), isSongDefault: true },
+      });
+      await sync();
+      expect(songDefaults()).toEqual({ here: ['new'], server: ['new'] });
+      expect(server.payload('styles', 'old')).toMatchObject({
+        textColor: '#444444',
+      });
+    });
+
+    it('gives a song the default when its style never reached the server', async () => {
+      server.isDown = true;
+      save('style', 's', style('#222222'), { isNew: true });
+      save('song', 'a', { ...songInput('A'), styleId: 's' }, { isNew: true });
+      store.unsent.delete(CHURCH, 'style', 's');
+      server.isDown = false;
+      await sync();
+      expect(server.requests).toEqual(['POST songs']);
+      expect(server.payload('songs', 'a')).toMatchObject({ styleId: null });
+      expect(states()).toEqual([]);
+    });
+
+    it('does so also when that style was sent once and never arrived', async () => {
+      save('style', 's', style('#222222'), { isNew: true });
+      server.refusal = new ApiError(503, 'UNAVAILABLE', 'Try later');
+      await sync();
+      server.refusal = null;
+      save('song', 'a', { ...songInput('A'), styleId: 's' }, { isNew: true });
+      store.unsent.delete(CHURCH, 'style', 's');
+      await sync();
+      expect(server.payload('songs', 'a')).toMatchObject({ styleId: null });
+      expect(states()).toEqual([]);
+    });
+
+    it('keeps the default chosen last when an earlier choice is sent late', async () => {
+      server.isDown = true;
+      save('style', 'x', { ...style('#222222'), isSongDefault: true });
+      save('style', 'new', { ...style('#111111'), isSongDefault: true });
+      expect(songDefaults().here).toEqual(['new']);
+      server.isDown = false;
+      server.refusesOnce = 'styles/x';
+      await sync();
+      await sync();
+      expect(songDefaults()).toEqual({ here: ['new'], server: ['new'] });
+    });
+
+    it('deletes the old default only once the new one has arrived', async () => {
+      save('style', 'new', { ...style('#111111'), isSongDefault: true });
+      store.unsent.delete(CHURCH, 'style', 'old');
+      server.refusesOnce = 'styles/new';
+      await sync();
+      expect(server.requests).toEqual(['PATCH styles/new']);
+      await sync();
+      expect(server.payload('styles', 'old')).toBeNull();
+      expect(states()).toEqual([]);
+    });
+
+    it('asks when a song’s style was changed on two laptops', async () => {
+      server.write('songs', 'a', compose('song', 'a', songInput('A')));
+      await sync();
+      save(
+        'song',
+        'a',
+        { ...songInput('A'), styleId: 'old' },
+        { expectedVersion: versionOf('a') },
+      );
+      server.write(
+        'songs',
+        'a',
+        compose('song', 'a', { ...songInput('A'), styleId: 'new' }),
+      );
+      await sync();
+      expect(states()).toEqual([['a', 'conflict']]);
     });
   });
 

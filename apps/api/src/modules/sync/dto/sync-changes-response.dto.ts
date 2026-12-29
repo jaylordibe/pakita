@@ -2,7 +2,8 @@ import { BackgroundResponseDto } from '../../backgrounds/dto/background-response
 import { MediaResponseDto } from '../../media/dto/media-response.dto';
 import { PlaylistResponseDto } from '../../playlists/dto/playlist-response.dto';
 import { SongResponseDto } from '../../songs/dto/song-response.dto';
-import { DefaultStyleResponseDto } from '../../default-styles/dto/default-style-response.dto';
+import { DefaultStyleResponseDto } from '../../styles/dto/default-style-response.dto';
+import { StyleResponseDto } from '../../styles/dto/style-response.dto';
 
 export class SyncedSongDto {
   id!: string;
@@ -10,6 +11,14 @@ export class SyncedSongDto {
   /** A deletion: remove the song locally. `song` is then null. */
   isDeleted!: boolean;
   song!: SongResponseDto | null;
+}
+
+export class SyncedStyleDto {
+  id!: string;
+  syncVersion!: number;
+  /** A deletion: remove the style locally. `style` is then null. */
+  isDeleted!: boolean;
+  style!: StyleResponseDto | null;
 }
 
 /**
@@ -50,7 +59,7 @@ export class SyncedPlaylistDto {
 
 /**
  * One page of a workspace's changes, oldest first. A page holds at most
- * `limit` changes in all, across songs, default styles, backgrounds, media
+ * `limit` changes in all, across songs, styles, backgrounds, media
  * and playlists; every change
  * has its own version, so `nextCursor` never splits one.
  *
@@ -66,6 +75,16 @@ export class SyncChangesResponseDto {
   nextCursor!: number;
   hasMore!: boolean;
   songs!: SyncedSongDto[];
+  /**
+   * The workspace's styles. While a change of default is split between two
+   * pages, two styles may be flagged: the one with the higher `syncVersion`
+   * is the default.
+   */
+  styles!: SyncedStyleDto[];
+  /**
+   * The changed styles that are a default, as desktops older than API level
+   * 19 read them. The same changes as in `styles`, not more.
+   */
   defaultStyles!: SyncedDefaultStyleDto[];
   /** Saved backgrounds, which the operator chooses from while live. */
   backgrounds!: SyncedBackgroundDto[];

@@ -6,6 +6,8 @@ import {
   type MigratableDatabase,
   migrateDatabase,
 } from './migrations';
+import { styleSchema } from '../api/api-schemas';
+import { ContentStore } from './content-store';
 
 // A stand-in for a better-sqlite3 connection: records executed SQL and keeps
 // `user_version`, and rolls a failed transaction back the way SQLite does.
@@ -234,5 +236,114 @@ describe('migration 8: default styles replace themes', () => {
         )
         .run(),
     ).toThrow(/UNIQUE/);
+  });
+});
+
+describe('migration 10: named styles replace the default styles', () => {
+  it('keeps each default’s look as a style until the next synchronisation', () => {
+    const database = new Database(':memory:');
+    migrateDatabase(database, MIGRATIONS.slice(0, 9));
+    const look = {
+      workspaceId: 'workspace',
+      textColor: '#ffcc00',
+      font: 'serif',
+      textScale: 110,
+      textAlign: 'left',
+      textBox: {
+        left: 5,
+        top: 66,
+        width: 90,
+        height: 30,
+        verticalAlign: 'bottom',
+      },
+      syncVersion: 7,
+    };
+    const insertStyle = database.prepare(
+      `INSERT INTO default_styles (workspace_id, kind, sync_version, payload)
+       VALUES ('workspace', ?, 7, ?)`,
+    );
+    for (const kind of ['song', 'bible']) {
+      insertStyle.run(kind, JSON.stringify({ ...look, kind }));
+    }
+    database.exec(`
+      INSERT INTO workspace_sync_states (workspace_id, epoch, cursor, last_synced_at, is_resyncing)
+      VALUES ('workspace', 'epoch', 42, '2026-11-01T00:00:00.000Z', 0);
+      INSERT INTO unsent_changes (workspace_id, kind, id, revision, input, payload)
+      VALUES ('workspace', 'song', 'a', 1, '{"title":"A"}', '{"title":"A"}'),
+             ('workspace', 'defaultStyle', 'song', 2, '{}', '{}');
+    `);
+
+    migrateDatabase(database, MIGRATIONS.slice(0, 10));
+
+    const store = new ContentStore(database);
+    const styles = store
+      .listStyles('workspace')
+      .map((row) => styleSchema.parse(row.style));
+    expect(styles).toMatchObject([
+      { ...look, name: 'Bible', isSongDefault: false, isBibleDefault: true },
+      { ...look, name: 'Songs', isSongDefault: true, isBibleDefault: false },
+    ]);
+    // What was waiting to upload still is.
+    expect(store.unsent.listUploads('workspace')).toMatchObject([
+      { kind: 'song', id: 'a', input: { title: 'A' } },
+    ]);
+    // The server's own styles replace these at the end of the next one.
+    expect(store.getSyncState('workspace')).toEqual({
+      epoch: 'epoch',
+      cursor: 0,
+      isResyncing: true,
+    });
+    // Edited and chosen for a song meanwhile: both go to the server's default.
+    const [, songs] = styles;
+    store.unsent.save({
+      workspaceId: 'workspace',
+      kind: 'style',
+      id: songs!.id,
+      isNew: false,
+      input: { name: 'Songs', font: 'rounded' },
+      payload: { ...songs, font: 'rounded', isSongDefault: false },
+    });
+    store.unsent.save({
+      workspaceId: 'workspace',
+      kind: 'song',
+      id: 'b',
+      isNew: true,
+      input: { styleId: songs!.id },
+      payload: { title: 'B', styleId: songs!.id },
+    });
+    store.applySyncPage('workspace', {
+      epoch: 'epoch',
+      nextCursor: 50,
+      songs: [],
+      backgrounds: [],
+      media: [],
+      playlists: [],
+      styles: [
+        {
+          id: 'server-songs',
+          syncVersion: 50,
+          isDeleted: false,
+          style: {
+            ...songs!,
+            id: 'server-songs',
+            createdAt: '2026-11-01T00:00:00.000Z',
+          },
+        },
+      ],
+    });
+    store.finishResync('workspace');
+    store.unsent.reconcile('workspace');
+    expect(store.listStyles('workspace')).toMatchObject([
+      {
+        style: { id: 'server-songs', font: 'rounded', isSongDefault: true },
+        unsent: 'waiting',
+        songCount: 1,
+      },
+    ]);
+    expect(store.unsent.listUploads('workspace')).toMatchObject([
+      { kind: 'song', id: 'a' },
+      { kind: 'style', id: 'server-songs', baseVersion: 50 },
+      { kind: 'song', id: 'b', input: { styleId: 'server-songs' } },
+    ]);
   });
 });

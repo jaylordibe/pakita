@@ -2,12 +2,12 @@ import type { UnsentKind } from '../../shared/ipc-contract';
 import { ApiError, ServerUnreachableError } from '../api/api-client';
 import { SignInRequiredError } from '../auth/session';
 import type { DatabaseClient } from '../database/database-client';
-import type { UnsentUpload } from '../database/unsent-store';
+import { LAST_UPLOAD_WINS, type UnsentUpload } from '../database/unsent-store';
 
 export interface UploadDependencies {
   /** Sends one write; its answer's `syncVersion`, null for a deletion. */
   send(request: {
-    readonly method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    readonly method: 'POST' | 'PATCH' | 'DELETE';
     /** Under the workspace, e.g. `songs/<id>`. */
     readonly path: string;
     readonly kind: UnsentKind;
@@ -21,18 +21,18 @@ export interface UploadDependencies {
   >;
 }
 
-// A playlist names songs, so songs go first.
+// A song names a style, and a playlist songs: what is named goes first.
 const UPLOAD_ORDER: readonly UnsentKind[] = [
+  'style',
   'song',
   'background',
-  'defaultStyle',
   'playlist',
 ];
 
 const COLLECTIONS: Record<UnsentKind, string> = {
   song: 'songs',
   background: 'backgrounds',
-  defaultStyle: 'default-styles',
+  style: 'styles',
   playlist: 'playlists',
 };
 
@@ -58,23 +58,33 @@ export async function uploadUnsent(
   const ordered = UPLOAD_ORDER.flatMap((kind) =>
     uploads.filter((upload) => upload.kind === kind),
   );
-  // Songs made here that the server does not have yet: a playlist naming one
-  // waits for it.
-  const missingSongs = new Set(
+  // A style is deleted last of all: the server refuses while it is still a
+  // default, until the one chosen instead has arrived.
+  const isStyleDeletion = ({ kind, input }: UnsentUpload) =>
+    kind === 'style' && input === null;
+  ordered.sort(
+    (first, second) =>
+      Number(isStyleDeletion(first)) - Number(isStyleDeletion(second)),
+  );
+  // Made here, and not on the server yet: what names one waits for it.
+  const missing = new Set(
     uploads
-      .filter((upload) => upload.kind === 'song' && upload.baseVersion === null)
+      .filter((upload) => upload.baseVersion === null)
       .map((upload) => upload.id),
   );
   let isServerChecked = false;
   let needsPull = false;
   let failure: unknown = null;
+  let hasStyleFailed = false;
   for (const upload of ordered) {
     const { kind, id, revision, problem } = upload;
     const key = `${kind} ${id} ${revision}`;
     if (problem === 'conflict' || problem === 'deleted' || refused.has(key)) {
       continue;
     }
-    if (kind === 'playlist' && namesAny(upload.input, missingSongs)) continue;
+    if (namesAny(upload.input, missing)) continue;
+    // It may be the default until the style that failed takes its place.
+    if (hasStyleFailed && isStyleDeletion(upload)) continue;
     // Before the first one: an older server would refuse each change for a
     // reason that is not the operator's to settle.
     if (!isServerChecked) {
@@ -93,7 +103,7 @@ export async function uploadUnsent(
       if (sending === 'sending') {
         await database.markSent(workspaceId, kind, id, revision, syncVersion);
       }
-      missingSongs.delete(id);
+      missing.delete(id);
       needsPull = true;
     } catch (error) {
       // The rest would fail the same way.
@@ -133,6 +143,7 @@ export async function uploadUnsent(
       } else {
         // A fault with this one change never holds up the others.
         failure ??= error;
+        hasStyleFailed ||= kind === 'style';
       }
     }
   }
@@ -148,7 +159,6 @@ function requestFor(
   const path = `${collection}/${id}`;
   if (input === null) return { method: 'DELETE', path, kind };
   const body = input as object;
-  if (kind === 'defaultStyle') return { method: 'PUT', path, kind, body };
   if (baseVersion === null) {
     return { method: 'POST', path: collection, kind, body: { ...body, id } };
   }
@@ -156,11 +166,10 @@ function requestFor(
     method: 'PATCH',
     path,
     kind,
-    // A background has no such check: its last upload wins.
-    body:
-      kind === 'background'
-        ? body
-        : { ...body, expectedSyncVersion: baseVersion },
+    // These have no such check: their last upload wins.
+    body: LAST_UPLOAD_WINS.has(kind)
+      ? body
+      : { ...body, expectedSyncVersion: baseVersion },
   };
 }
 
@@ -180,9 +189,13 @@ function outcomeOf(
     : 'failed';
 }
 
-function namesAny(input: unknown, songIds: ReadonlySet<string>): boolean {
-  const items =
-    (input as { items?: ReadonlyArray<{ songId?: string }> } | null)?.items ??
-    [];
-  return items.some((item) => item.songId && songIds.has(item.songId));
+/** Whether a song's style, or any of a playlist's songs, is among `ids`. */
+function namesAny(input: unknown, ids: ReadonlySet<string>): boolean {
+  const { styleId, items = [] } = (input ?? {}) as {
+    styleId?: string | null;
+    items?: ReadonlyArray<{ songId?: string }>;
+  };
+  return [styleId, ...items.map((item) => item.songId)].some(
+    (id) => id && ids.has(id),
+  );
 }

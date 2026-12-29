@@ -11,19 +11,19 @@ import {
 import AppIcon from './AppIcon.vue';
 import { vTooltip } from '../tooltip';
 
-// The format of a slide's words, or of a default style's: font, size, color,
-// alignment and place in the box. One bar for both, so a slide and a default
+// The format of a slide's words, or of a style's: font, size, color,
+// alignment and place in the box. One bar for both, so a slide and a
 // style are styled with the same controls. What is drawn under the words is
 // chosen live, never here.
 //
-// A slide sets only what it changes; the rest follows its default style
+// A slide sets only what it changes; the rest follows its song's style
 // (`base`), which every picker names first ("Default · …") and each choice
-// can go back to. A default style sets everything (`base` null).
+// can go back to. A style sets everything (`base` null).
 
 const props = defineProps<{
   /** How it is drawn now: every setting, resolved. */
   look: ThemeLook;
-  /** What is set here: any setting for a slide, all for a default style. */
+  /** What is set here: any setting for a slide, all for a style. */
   chosen: SlideStyle;
   /** What an unset setting follows; null when everything is set here. */
   base: { readonly look: ThemeLook } | null;

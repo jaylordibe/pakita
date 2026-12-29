@@ -12,7 +12,7 @@ import type {
   Role,
   Playlist,
   Song,
-  DefaultStyle,
+  Style,
   Background,
   Media,
   User,
@@ -54,7 +54,7 @@ export type AppAbility = PrismaAbility<
           DeviceToken: DeviceToken;
           AuditLog: AuditLog;
           Song: Song;
-          DefaultStyle: DefaultStyle;
+          Style: Style;
           Background: Background;
           Media: Media;
           Playlist: Playlist;

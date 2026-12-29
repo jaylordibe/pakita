@@ -13,8 +13,8 @@ type ProjectorStatus = LiveState['projector'];
  * starts, the current slide, blackout, whether the text is hidden, and the
  * background layer under the text.
  *
- * The deck — each slide with its look resolved from its default style and
- * its own style — is a copy taken from the local database once, at `start`.
+ * The deck — each slide with its look resolved from its song's style (or the
+ * Bible's) and its own — is a copy taken from the local database once, at `start`.
  * Nothing else — synchronisation included — can replace it: changed content
  * reaches the screen only when the operator starts that song again.
  *
@@ -48,7 +48,7 @@ export class LiveSession {
     source: LiveSource,
     title: string,
     slides: readonly Slide[],
-    look: ThemeLook,
+    look: ThemeLook = DEFAULT_THEME_LOOK,
   ): void {
     this.title = title;
     this.source = Object.freeze({ ...source });

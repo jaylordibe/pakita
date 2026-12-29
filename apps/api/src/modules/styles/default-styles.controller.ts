@@ -21,9 +21,9 @@ import { DefaultStyleResponseDto } from './dto/default-style-response.dto';
 import { UpdateDefaultStyleDto } from './dto/update-default-style.dto';
 
 // `:workspaceId` is the tenant the guard evaluates the workspace-scoped grant
-// against; every query below is also scoped by it. A workspace has one
-// default style per kind, so `:kind` names it; laptops receive both through
-// the sync feed.
+// against; every query below is also scoped by it. Kept for desktops older
+// than API level 19, which know one style per kind of slide: `:kind` names
+// the workspace's style that is that kind's default.
 @ApiTags('Default styles')
 @ApiBearerAuth()
 @Controller('workspaces/:workspaceId/default-styles')
@@ -31,7 +31,7 @@ export class DefaultStylesController {
   constructor(private readonly defaultStylesService: DefaultStylesService) {}
 
   @Get(':kind')
-  @RequirePermission('read', 'DefaultStyle', { isDeniedAsNotFound: true })
+  @RequirePermission('read', 'Style', { isDeniedAsNotFound: true })
   @ApiOkResponse({ type: DefaultStyleResponseDto })
   async findByKind(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
@@ -40,12 +40,13 @@ export class DefaultStylesController {
   ): Promise<DefaultStyleResponseDto> {
     return new DefaultStyleResponseDto(
       await this.defaultStylesService.findByKind(workspaceId, kind, ability),
+      kind,
     );
   }
 
-  /** Replaces the style whole (the first write stores the built-in's). */
+  /** Replaces that style's whole look (its name and defaults stay). */
   @Put(':kind')
-  @RequirePermission('update', 'DefaultStyle', { isDeniedAsNotFound: true })
+  @RequirePermission('update', 'Style', { isDeniedAsNotFound: true })
   @ApiOkResponse({ type: DefaultStyleResponseDto })
   async update(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
@@ -62,6 +63,7 @@ export class DefaultStylesController {
         ability,
         user.id,
       ),
+      kind,
     );
   }
 }

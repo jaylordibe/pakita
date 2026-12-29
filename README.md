@@ -82,7 +82,7 @@ pnpm --filter @pakita/api seed:sample
 ```
 
 It adds **Grace Community Church** with five public-domain hymns (two with
-a short arrangement), its default styles for songs and the Bible, a few World
+a short arrangement), its styles for songs and the Bible, a few World
 English Bible passages and a **Sunday Service** playlist for the coming
 Sunday. Running it again changes nothing. It is for development only: it
 refuses `NODE_ENV=production`, and a church server never runs it.

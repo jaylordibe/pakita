@@ -28,9 +28,11 @@ export const syncedSongChangeSchema = z.object({
     .nullable(),
 });
 
-export const syncedDefaultStyleChangeSchema = z.object({
+export const syncedStyleChangeSchema = z.object({
+  id: z.string().min(1),
   syncVersion: z.number().int().positive(),
-  defaultStyle: z.object({ kind: z.string().min(1) }).passthrough(),
+  isDeleted: z.boolean(),
+  style: z.object({ name: z.string() }).passthrough().nullable(),
 });
 
 export const syncedBackgroundChangeSchema = z.object({
@@ -60,7 +62,7 @@ export const syncedPlaylistChangeSchema = z.object({
     .nullable(),
 });
 
-const unsentKind = z.enum(['song', 'playlist', 'background', 'defaultStyle']);
+const unsentKind = z.enum(['song', 'playlist', 'background', 'style']);
 const unsentProblem = z.enum(['conflict', 'deleted', 'refused']);
 const unsentState = z.enum(['waiting', ...unsentProblem.options]);
 const unsentItem = { workspaceId, kind: unsentKind, id: z.string().min(1) };
@@ -77,7 +79,7 @@ export const DatabaseWorkerRequest = z.discriminatedUnion('type', [
     epoch: z.string().min(1),
     nextCursor: z.number().int().nonnegative(),
     songs: z.array(syncedSongChangeSchema),
-    defaultStyles: z.array(syncedDefaultStyleChangeSchema),
+    styles: z.array(syncedStyleChangeSchema),
     backgrounds: z.array(syncedBackgroundChangeSchema),
     media: z.array(syncedMediaChangeSchema),
     playlists: z.array(syncedPlaylistChangeSchema),
@@ -102,12 +104,7 @@ export const DatabaseWorkerRequest = z.discriminatedUnion('type', [
     workspaceId,
     songId: z.string().min(1),
   }),
-  z.object({
-    requestId,
-    type: z.literal('getDefaultStyle'),
-    workspaceId,
-    kind: z.string().min(1),
-  }),
+  z.object({ requestId, type: z.literal('listStyles'), workspaceId }),
   z.object({ requestId, type: z.literal('listBackgrounds'), workspaceId }),
   z.object({ requestId, type: z.literal('listMedia'), workspaceId }),
   z.object({ requestId, type: z.literal('listMediaHashes') }),
@@ -226,6 +223,19 @@ export const SongSummaryResult = z.array(
 
 export const BackgroundsResult = z.array(
   z.object({ background: z.unknown(), unsent: unsentState.nullable() }),
+);
+
+const defaultFlags = {
+  isSongDefault: z.boolean(),
+  isBibleDefault: z.boolean(),
+};
+export const StylesResult = z.array(
+  z.object({
+    style: z.unknown(),
+    unsent: unsentState.nullable(),
+    songCount: z.number().int().nonnegative(),
+    claims: z.object(defaultFlags),
+  }),
 );
 
 export const SavedPayloadResult = z.record(z.string(), z.unknown()).nullable();

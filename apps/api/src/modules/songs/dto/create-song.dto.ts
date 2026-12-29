@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsOptional,
@@ -32,4 +33,14 @@ export class CreateSongDto extends SongContentDto {
   @IsString()
   @MaxLength(200)
   artist?: string;
+
+  /**
+   * The style the song's slides are drawn with where they set nothing of
+   * their own; `null` or omitted: the workspace's song default. A style
+   * deleted since is taken as none.
+   */
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID()
+  styleId?: string | null;
 }

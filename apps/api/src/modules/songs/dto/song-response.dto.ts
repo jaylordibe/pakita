@@ -26,10 +26,9 @@ export class SongSectionResponseDto {
   label!: string;
   lyrics!: string;
   /**
-   * How each slide of `lyrics` looks where it differs from the workspace's
-   * song style, by slide position (a blank line starts a slide); null, or
-   * no entry: as the song style. A background deleted since may still be
-   * named: draw that slide on black.
+   * How each slide of `lyrics` looks where it differs from the song's
+   * style, by slide position (a blank line starts a slide); null, or no
+   * entry: as the song's style.
    */
   @ApiProperty({
     type: 'array',
@@ -87,6 +86,12 @@ export class SongResponseDto {
   title!: string;
   artist!: string | null;
   isArchived!: boolean;
+  /**
+   * The style its slides are drawn with where they set nothing of their
+   * own. Null, or a style deleted since: the workspace's song default.
+   */
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  styleId!: string | null;
   /** The workspace sync version of the song's latest change. */
   syncVersion!: number;
   createdAt!: Date;

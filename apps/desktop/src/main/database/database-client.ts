@@ -17,6 +17,7 @@ import type {
 import type {
   PlaylistSummary,
   SongSummary,
+  StoredStyle,
   SyncPage,
   SyncState,
 } from './content-store';
@@ -43,6 +44,7 @@ import {
   type DatabaseWorkerRequestInput,
   DatabaseWorkerResponse,
   SongSummaryResult,
+  StylesResult,
   SyncStateResult,
 } from './worker-protocol';
 
@@ -108,7 +110,7 @@ export class DatabaseClient {
       epoch: page.epoch,
       nextCursor: page.nextCursor,
       songs: [...page.songs],
-      defaultStyles: [...page.defaultStyles],
+      styles: [...page.styles],
       backgrounds: [...page.backgrounds],
       media: [...page.media],
       playlists: [...page.playlists],
@@ -143,9 +145,11 @@ export class DatabaseClient {
     return this.request({ type: 'getSong', workspaceId, songId });
   }
 
-  /** A default style as this laptop has it (validate before use), or null. */
-  async getDefaultStyle(workspaceId: string, kind: string): Promise<unknown> {
-    return this.request({ type: 'getDefaultStyle', workspaceId, kind });
+  /** The church's styles as this laptop has them (validate before use). */
+  async listStyles(workspaceId: string): Promise<StoredStyle[]> {
+    return StylesResult.parse(
+      await this.request({ type: 'listStyles', workspaceId }),
+    ).map(({ style, ...rest }) => ({ style, ...rest }));
   }
 
   /** The saved backgrounds as this laptop has them (validate before use). */

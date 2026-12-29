@@ -10,7 +10,7 @@ const KIND_NAMES: Record<UnsentKind, string> = {
   song: 'Song',
   playlist: 'Playlist',
   background: 'Background',
-  defaultStyle: 'Style',
+  style: 'Style',
 };
 
 /** What a change is to, in a word, beside its name. */

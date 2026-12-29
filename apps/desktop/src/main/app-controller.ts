@@ -52,10 +52,9 @@ import {
   type Background,
   type BackgroundInput,
   type BackgroundItem,
-  type DefaultStyle,
-  type DefaultStyleInput,
-  type DefaultStyleKind,
-  type DefaultStyles,
+  type Style,
+  type StyleInput,
+  type StyleItem,
   type Slide,
   type ServerBibleTranslation,
   type ServerConnection,
@@ -82,10 +81,9 @@ import {
   BLACK_BACKGROUND,
   backgroundLookOf,
   type ChosenBackground,
-  DEFAULT_THEME_LOOK,
   type LocalMedia,
   lookOf,
-  type ThemeLook,
+  styleOfSong,
 } from '../shared/theme-look';
 import { ApiClient, ApiError } from './api/api-client';
 import {
@@ -110,7 +108,7 @@ import {
   songSchema,
   syncChangesSchema,
   backgroundSchema,
-  defaultStyleSchema,
+  styleSchema,
   userPageSchema,
   userPermissionsSchema,
   type userSchema,
@@ -134,6 +132,7 @@ import { readSuggestedDetails } from './bible/ebible-details';
 import { APP_VERSION } from './app-version';
 import { checkCompatibility } from './compatibility';
 import { DatabaseClient } from './database/database-client';
+import type { StoredStyle } from './database/content-store';
 import {
   isMediaType,
   MEDIA_EXTENSIONS,
@@ -153,6 +152,7 @@ import {
   buildDeck,
   type LoadedPassage,
   resolvePlaylist,
+  type SlideStyler,
 } from './presentation/playlist-deck';
 import { Projector } from './presentation/projector';
 import { AppSettingsStore } from './storage/app-settings';
@@ -166,9 +166,9 @@ import {
 import { uploadUnsent } from './sync/change-uploader';
 import {
   composeBackground,
-  composeDefaultStyle,
   composePlaylist,
   composeSong,
+  composeStyle,
 } from './sync/local-content';
 import { SyncEngine } from './sync/sync-engine';
 
@@ -188,7 +188,7 @@ const UPLOADED_SCHEMAS = {
   song: songSchema,
   playlist: playlistSchema,
   background: backgroundSchema,
-  defaultStyle: defaultStyleSchema,
+  style: styleSchema,
 } satisfies Record<UnsentKind, z.ZodType<{ syncVersion: number }>>;
 /** How long signing out waits for unsent changes to upload, before asking. */
 const SIGN_OUT_UPLOAD_MILLISECONDS = 10_000;
@@ -1188,32 +1188,72 @@ export class AppController {
     await this.syncNow();
   }
 
-  // ── Default styles ───────────────────────────────────────────────────
+  // ── Styles ───────────────────────────────────────────────────────────
 
-  /** Both default styles: as last synchronised, else the built-in look. */
-  async getDefaultStyles(): Promise<DefaultStyles> {
-    const [song, bible] = await Promise.all([
-      this.loadDefaultStyle('song'),
-      this.loadDefaultStyle('bible'),
-    ]);
-    return { song, bible };
+  async listStyles(): Promise<StyleItem[]> {
+    return (await this.loadStyles()).map(({ style, unsent, songCount }) => ({
+      ...style,
+      unsent,
+      songCount,
+    }));
   }
 
-  async saveDefaultStyle(
-    kind: DefaultStyleKind,
-    input: DefaultStyleInput,
-  ): Promise<DefaultStyle> {
+  async createStyle(input: StyleInput): Promise<Style> {
+    return this.saveStyle(randomUUID(), input, true);
+  }
+
+  async updateStyle(styleId: string, input: StyleInput): Promise<Style> {
+    return this.saveStyle(styleId, input, false);
+  }
+
+  private async saveStyle(
+    id: string,
+    input: StyleInput,
+    isNew: boolean,
+  ): Promise<Style> {
     const workspaceId = this.requireWorkspace();
-    const saved = await this.requireDatabase().saveUnsent({
+    const held = (await this.loadStyles()).find(({ style }) => style.id === id);
+    // This save replaces the last one still waiting: a default chosen then
+    // must go with it.
+    const content: StyleInput = {
+      ...input,
+      ...(held?.claims.isSongDefault && { isSongDefault: true }),
+      ...(held?.claims.isBibleDefault && { isBibleDefault: true }),
+    };
+    await this.requireDatabase().saveUnsent({
       workspaceId,
-      kind: 'defaultStyle',
-      id: kind,
-      isNew: false,
-      input,
-      payload: { ...composeDefaultStyle(input, kind, workspaceId) },
+      kind: 'style',
+      id,
+      isNew,
+      input: content,
+      payload: {
+        ...composeStyle(content, {
+          id,
+          workspaceId,
+          held: held?.style ?? null,
+          now: new Date(),
+        }),
+      },
     });
     this.onSavedHere();
-    return defaultStyleSchema.parse(saved);
+    const saved = (await this.loadStyles()).find(
+      ({ style }) => style.id === id,
+    );
+    if (!saved) throw new Error('This laptop’s copy cannot be read.');
+    return saved.style;
+  }
+
+  /** There is always a default for songs and one for the Bible. */
+  async deleteStyle(styleId: string): Promise<void> {
+    const held = (await this.loadStyles()).find(
+      ({ style }) => style.id === styleId,
+    )?.style;
+    if (held?.isSongDefault || held?.isBibleDefault) {
+      throw new Error(
+        `“${held.name}” is the default for ${held.isSongDefault ? 'songs' : 'the Bible'}. Make another style the default first.`,
+      );
+    }
+    await this.deleteHere('style', styleId);
   }
 
   // ── Saved backgrounds ────────────────────────────────────────────────
@@ -1729,12 +1769,11 @@ export class AppController {
     if (slides.length === 0) {
       throw new Error('That version of the song has no slides.');
     }
-    const styles = await this.resolveStyles();
+    const styled = (await this.styleSlides()).song(song, slides);
     this.live.start(
       { kind: 'song', songId: song.id, arrangementName: arrangement.name },
       song.title,
-      this.withSlideLooks(slides, styles),
-      styles.song,
+      styled,
     );
     // Straight to the chosen slide: the first is never shown on the way.
     this.live.goTo(slideIndex);
@@ -1766,15 +1805,13 @@ export class AppController {
     ) {
       throw new Error('That passage is not on this laptop.');
     }
-    const styles = await this.resolveStyles();
+    const styled = (await this.styleSlides()).passage(
+      buildPassageSlides(loaded.translation, loaded.book, groups),
+    );
     this.live.start(
       { kind: 'passage' },
       `${formatReference(loaded.book.name, chosen)} (${loaded.translation.code})`,
-      this.withSlideLooks(
-        buildPassageSlides(loaded.translation, loaded.book, groups),
-        styles,
-      ),
-      styles.bible,
+      styled,
     );
     this.live.goTo(chosenAt);
     this.projector.open();
@@ -1784,8 +1821,8 @@ export class AppController {
   /**
    * Presents a whole playlist as one deck, from the entry chosen (at its
    * slide `slideIndex`). Every
-   * entry the laptop holds is in the deck, fixed at this moment with the
-   * default styles; an entry it lacks is left out.
+   * entry the laptop holds is in the deck, fixed at this moment with its
+   * style; an entry it lacks is left out.
    */
   async startPlaylist(
     playlistId: string,
@@ -1796,7 +1833,11 @@ export class AppController {
     if (!playlist) {
       throw new Error('That playlist is no longer on this laptop.');
     }
-    const entries = await resolvePlaylist(playlist, this.playlistSources());
+    const entries = await resolvePlaylist(
+      playlist,
+      this.playlistSources(),
+      await this.styleSlides(),
+    );
     const deck = buildDeck(entries);
     const start = deck.startIndexes[entryIndex];
     if (start === undefined || start === null) {
@@ -1804,12 +1845,10 @@ export class AppController {
         entries[entryIndex]?.note ?? 'That entry cannot be presented.',
       );
     }
-    const styles = await this.resolveStyles();
     this.live.start(
       { kind: 'playlist', playlistId, entryStarts: deck.startIndexes },
       playlist.name,
-      this.withSlideLooks(deck.slides, styles),
-      styles.song,
+      deck.slides,
     );
     // Straight to the chosen slide of that entry, never past its end.
     this.live.goTo(
@@ -1957,12 +1996,22 @@ export class AppController {
       return;
     const engine: SyncEngine = new SyncEngine(
       {
-        fetchChanges: (workspaceId, cursor, limit) =>
-          session.request({
-            method: 'GET',
-            path: `/api/workspaces/${workspaceId}/sync/changes?cursor=${cursor}&limit=${limit}`,
-            schema: syncChangesSchema,
-          }),
+        fetchChanges: async (workspaceId, cursor, limit) => {
+          try {
+            return await session.request({
+              method: 'GET',
+              path: `/api/workspaces/${workspaceId}/sync/changes?cursor=${cursor}&limit=${limit}`,
+              schema: syncChangesSchema,
+            });
+          } catch (error) {
+            // An older server's page lacks what this app reads: say which
+            // side to update rather than that the answer was unexpected.
+            if (error instanceof ApiError && error.status === 200) {
+              await this.assertCompatibleServer();
+            }
+            throw error;
+          }
+        },
         database,
         uploadUnsent: (workspaceId, refused) =>
           uploadUnsent(
@@ -2057,45 +2106,36 @@ export class AppController {
     return parsed.success ? parsed.data : null;
   }
 
-  /** A default style as last synchronised, else the built-in look. */
-  private async loadDefaultStyle(
-    kind: DefaultStyleKind,
-  ): Promise<DefaultStyle> {
+  /** The current church's styles, as stored (each validated). */
+  private async loadStyles(): Promise<
+    Array<Omit<StoredStyle, 'style'> & { readonly style: Style }>
+  > {
     const { workspaceId } = this.settings.get();
-    const parsed = defaultStyleSchema.safeParse(
-      this.database && workspaceId
-        ? await this.database.getDefaultStyle(workspaceId, kind)
-        : null,
-    );
-    if (parsed.success) return parsed.data;
-    return {
-      workspaceId: workspaceId ?? '',
-      kind,
-      ...DEFAULT_THEME_LOOK,
-      textBox: { ...DEFAULT_THEME_LOOK.textBox },
-      syncVersion: 0,
-    };
-  }
-
-  /** Each default style as the deck is drawn with it. */
-  private async resolveStyles(): Promise<Record<DefaultStyleKind, ThemeLook>> {
-    const styles = await this.getDefaultStyles();
-    return { song: lookOf(styles.song), bible: lookOf(styles.bible) };
+    if (!this.database || !workspaceId) return [];
+    return (await this.database.listStyles(workspaceId)).flatMap((stored) => {
+      const parsed = styleSchema.safeParse(stored.style);
+      return parsed.success ? [{ ...stored, style: parsed.data }] : [];
+    });
   }
 
   /**
-   * Each slide with its kind's default style (Bible for a verse, songs
-   * otherwise), from the laptop's copy, so the deck carries it for the whole
-   * presentation; the slide's own style is drawn over it (`lookOfSlide`).
+   * How to give slides the look they are presented with, from the laptop's
+   * copy, so a deck carries it for the whole presentation: a song's own style
+   * (else the default for songs), and the default for the Bible on a verse. A
+   * slide's own settings are drawn over it (`lookOfSlide`).
    */
-  private withSlideLooks(
-    slides: readonly Slide[],
-    styles: Record<DefaultStyleKind, ThemeLook>,
-  ): Slide[] {
-    return slides.map((slide) => ({
-      ...slide,
-      look: slide.verse ? styles.bible : styles.song,
-    }));
+  private async styleSlides(): Promise<SlideStyler> {
+    const styles = (await this.loadStyles()).map(({ style }) => style);
+    const withLook = (slides: readonly Slide[], style: Style | null) => {
+      const look = lookOf(style);
+      return slides.map((slide) => ({ ...slide, look }));
+    };
+    return {
+      song: (song, slides) =>
+        withLook(slides, styleOfSong(styles, song.styleId)),
+      passage: (slides) =>
+        withLook(slides, styles.find((style) => style.isBibleDefault) ?? null),
+    };
   }
 
   /**

@@ -2170,6 +2170,502 @@
         ]
       }
     },
+    "/api/workspaces/{workspaceId}/styles": {
+      "post": {
+        "operationId": "StylesController_create",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStyleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `create` on `Style`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Styles"
+        ]
+      },
+      "get": {
+        "operationId": "StylesController_findPaginated",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "perPage",
+            "required": false,
+            "in": "query",
+            "description": "Values above 100 are clamped to 100.",
+            "schema": {
+              "minimum": 1,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StyleResponseDto"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PaginationMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `read` on `Style`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Styles"
+        ]
+      }
+    },
+    "/api/workspaces/{workspaceId}/styles/{styleId}": {
+      "get": {
+        "operationId": "StylesController_findById",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "styleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `read` on `Style`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Styles"
+        ]
+      },
+      "patch": {
+        "operationId": "StylesController_update",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "styleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStyleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `update` on `Style`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Styles"
+        ]
+      },
+      "delete": {
+        "operationId": "StylesController_remove",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "styleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `delete` on `Style`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Styles"
+        ]
+      }
+    },
+    "/api/workspaces/{workspaceId}/default-styles/{kind}": {
+      "get": {
+        "operationId": "DefaultStylesController_findByKind",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultStyleResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `read` on `Style`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Default styles"
+        ]
+      },
+      "put": {
+        "operationId": "DefaultStylesController_update",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDefaultStyleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultStyleResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `update` on `Style`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replaces that style's whole look (its name and defaults stay).",
+        "tags": [
+          "Default styles"
+        ]
+      }
+    },
+    "/api/workspaces/{workspaceId}/sync/changes": {
+      "get": {
+        "operationId": "SyncController_findChanges",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "The `nextCursor` of the previous page: changes AFTER this version are\nreturned. 0 (the default) starts from the beginning.",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncChangesResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "403": {
+            "description": "Authenticated, but no permission grants `read` on `Song`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Sync"
+        ]
+      }
+    },
     "/api/files": {
       "post": {
         "operationId": "FilesController_upload",
@@ -4488,72 +4984,6 @@
         ]
       }
     },
-    "/api/workspaces/{workspaceId}/sync/changes": {
-      "get": {
-        "operationId": "SyncController_findChanges",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "cursor",
-            "required": false,
-            "in": "query",
-            "description": "The `nextCursor` of the previous page: changes AFTER this version are\nreturned. 0 (the default) starts from the beginning.",
-            "schema": {
-              "minimum": 0,
-              "default": 0,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 50,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SyncChangesResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, invalid, expired, or revoked access token"
-          },
-          "403": {
-            "description": "Authenticated, but no permission grants `read` on `Song`"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Sync"
-        ]
-      }
-    },
     "/api/workspaces/{workspaceId}/songs": {
       "post": {
         "operationId": "SongsController_create",
@@ -4939,119 +5369,6 @@
         ],
         "tags": [
           "Songs"
-        ]
-      }
-    },
-    "/api/workspaces/{workspaceId}/default-styles/{kind}": {
-      "get": {
-        "operationId": "DefaultStylesController_findByKind",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "kind",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DefaultStyleResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, invalid, expired, or revoked access token"
-          },
-          "403": {
-            "description": "Authenticated, but no permission grants `read` on `DefaultStyle`"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Default styles"
-        ]
-      },
-      "put": {
-        "operationId": "DefaultStylesController_update",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "kind",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateDefaultStyleDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DefaultStyleResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, invalid, expired, or revoked access token"
-          },
-          "403": {
-            "description": "Authenticated, but no permission grants `update` on `DefaultStyle`"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Replaces the style whole (the first write stores the built-in's).",
-        "tags": [
-          "Default styles"
         ]
       }
     },
@@ -7722,6 +8039,1167 @@
           "membershipId"
         ]
       },
+      "ThemeFont": {
+        "type": "string",
+        "enum": [
+          "sans",
+          "serif",
+          "rounded",
+          "condensed"
+        ]
+      },
+      "ThemeTextAlign": {
+        "type": "string",
+        "enum": [
+          "center",
+          "left"
+        ]
+      },
+      "ThemeTextVerticalAlign": {
+        "type": "string",
+        "enum": [
+          "top",
+          "middle",
+          "bottom"
+        ]
+      },
+      "TextBoxDto": {
+        "type": "object",
+        "properties": {
+          "verticalAlign": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTextVerticalAlign"
+              }
+            ]
+          },
+          "left": {
+            "type": "number",
+            "description": "The box's left edge, from the screen's left.",
+            "minimum": 0,
+            "maximum": 90
+          },
+          "top": {
+            "type": "number",
+            "description": "The box's top edge, from the screen's top.",
+            "minimum": 0,
+            "maximum": 90
+          },
+          "width": {
+            "type": "number",
+            "description": "At most `100 - left`, so the box stays on the screen.",
+            "minimum": 10,
+            "maximum": 100
+          },
+          "height": {
+            "type": "number",
+            "description": "At most `100 - top`, so the box stays on the screen.",
+            "minimum": 10,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "verticalAlign",
+          "left",
+          "top",
+          "width",
+          "height"
+        ]
+      },
+      "CreateStyleDto": {
+        "type": "object",
+        "properties": {
+          "font": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeFont"
+              }
+            ]
+          },
+          "textAlign": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTextAlign"
+              }
+            ]
+          },
+          "isSongDefault": {
+            "type": "boolean",
+            "description": "`true` makes this the look of every song that names no style, in place\nof the style that was. There is always one, so it is never set to\n`false`: make another style the default instead.",
+            "enum": [
+              true
+            ]
+          },
+          "isBibleDefault": {
+            "type": "boolean",
+            "description": "As `isSongDefault`, for Bible passages.",
+            "enum": [
+              true
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The new style's id, when the client makes it (a laptop that saves while\noffline). Repeating a create with the same id returns the style it made\ninstead of a second one; an id used for anything else is refused (409).",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "textColor": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
+          "textScale": {
+            "type": "number",
+            "description": "Text size as a percentage of the standard size.",
+            "minimum": 50,
+            "maximum": 200
+          },
+          "textBox": {
+            "description": "Where the text is fitted on the screen, and where it sits in the box.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TextBoxDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "font",
+          "textAlign",
+          "name",
+          "textColor",
+          "textScale",
+          "textBox"
+        ]
+      },
+      "StyleResponseDto": {
+        "type": "object",
+        "properties": {
+          "font": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeFont"
+              }
+            ]
+          },
+          "textAlign": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTextAlign"
+              }
+            ]
+          },
+          "textBox": {
+            "$ref": "#/components/schemas/TextBoxDto"
+          },
+          "id": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "textColor": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
+          "textScale": {
+            "type": "number"
+          },
+          "isSongDefault": {
+            "type": "boolean",
+            "description": "The look of every song that names no style."
+          },
+          "isBibleDefault": {
+            "type": "boolean",
+            "description": "The look of every Bible passage."
+          },
+          "syncVersion": {
+            "type": "number",
+            "description": "The workspace sync version of the style's latest change."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "font",
+          "textAlign",
+          "textBox",
+          "id",
+          "workspaceId",
+          "name",
+          "textColor",
+          "textScale",
+          "isSongDefault",
+          "isBibleDefault",
+          "syncVersion",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "UpdateStyleDto": {
+        "type": "object",
+        "properties": {
+          "font": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeFont"
+              }
+            ]
+          },
+          "textAlign": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTextAlign"
+              }
+            ]
+          },
+          "isSongDefault": {
+            "type": "boolean",
+            "description": "`true` makes this the look of every song that names no style, in place\nof the style that was. There is always one, so it is never set to\n`false`: make another style the default instead.",
+            "enum": [
+              true
+            ]
+          },
+          "isBibleDefault": {
+            "type": "boolean",
+            "description": "As `isSongDefault`, for Bible passages.",
+            "enum": [
+              true
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "textColor": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
+          "textScale": {
+            "type": "number",
+            "description": "Text size as a percentage of the standard size.",
+            "minimum": 50,
+            "maximum": 200
+          },
+          "textBox": {
+            "description": "Where the text is fitted on the screen, and where it sits in the box.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TextBoxDto"
+              }
+            ]
+          }
+        }
+      },
+      "DefaultStyleKind": {
+        "type": "string",
+        "enum": [
+          "song",
+          "bible"
+        ]
+      },
+      "DefaultStyleResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DefaultStyleKind"
+              }
+            ]
+          },
+          "font": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeFont"
+              }
+            ]
+          },
+          "textAlign": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTextAlign"
+              }
+            ]
+          },
+          "textBox": {
+            "$ref": "#/components/schemas/TextBoxDto"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "textColor": {
+            "type": "string"
+          },
+          "textScale": {
+            "type": "number"
+          },
+          "syncVersion": {
+            "type": "number",
+            "description": "The workspace sync version of the style's latest change; 0 for the\nbuilt-in look, in a workspace that has no default of this kind."
+          }
+        },
+        "required": [
+          "kind",
+          "font",
+          "textAlign",
+          "textBox",
+          "workspaceId",
+          "textColor",
+          "textScale",
+          "syncVersion"
+        ]
+      },
+      "UpdateDefaultStyleDto": {
+        "type": "object",
+        "properties": {
+          "font": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeFont"
+              }
+            ]
+          },
+          "textAlign": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTextAlign"
+              }
+            ]
+          },
+          "textColor": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
+          "textScale": {
+            "type": "number",
+            "description": "Text size as a percentage of the standard size.",
+            "minimum": 50,
+            "maximum": 200
+          },
+          "textBox": {
+            "description": "Where the text is fitted on the screen, and where it sits in the box.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TextBoxDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "font",
+          "textAlign",
+          "textColor",
+          "textScale",
+          "textBox"
+        ]
+      },
+      "SlideStyleDto": {
+        "type": "object",
+        "properties": {
+          "font": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeFont"
+              }
+            ]
+          },
+          "textAlign": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTextAlign"
+              }
+            ]
+          },
+          "textScale": {
+            "type": "number",
+            "description": "Text size as a percentage of the standard size.",
+            "minimum": 50,
+            "maximum": 200
+          },
+          "textColor": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
+          "textBox": {
+            "description": "Where the text is fitted, and where it sits in that box.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TextBoxDto"
+              }
+            ]
+          }
+        }
+      },
+      "SongSectionResponseDto": {
+        "type": "object",
+        "properties": {
+          "slideStyles": {
+            "type": "array",
+            "description": "How each slide of `lyrics` looks where it differs from the song's\nstyle, by slide position (a blank line starts a slide); null, or no\nentry: as the song's style.",
+            "items": {
+              "nullable": true,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/SlideStyleDto"
+                }
+              ]
+            }
+          },
+          "slideShortcutKeys": {
+            "type": "array",
+            "description": "Each slide's shortcut key, by slide position (1–9, 0, or a letter other\nthan B and T); null, or no entry: none.",
+            "items": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "verse",
+              "chorus",
+              "bridge",
+              "intro",
+              "outro",
+              "custom"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "lyrics": {
+            "type": "string"
+          },
+          "position": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "slideStyles",
+          "slideShortcutKeys",
+          "id",
+          "kind",
+          "label",
+          "lyrics",
+          "position"
+        ]
+      },
+      "SongArrangementResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "number"
+          },
+          "sectionIds": {
+            "description": "Section ids in presentation order; an id may repeat.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isDefault",
+          "position",
+          "sectionIds"
+        ]
+      },
+      "SongResponseDto": {
+        "type": "object",
+        "properties": {
+          "styleId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The style its slides are drawn with where they set nothing of their\nown. Null, or a style deleted since: the workspace's song default.",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string",
+            "nullable": true
+          },
+          "isArchived": {
+            "type": "boolean"
+          },
+          "syncVersion": {
+            "type": "number",
+            "description": "The workspace sync version of the song's latest change."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SongSectionResponseDto"
+            }
+          },
+          "arrangements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SongArrangementResponseDto"
+            }
+          }
+        },
+        "required": [
+          "styleId",
+          "id",
+          "workspaceId",
+          "title",
+          "artist",
+          "isArchived",
+          "syncVersion",
+          "createdAt",
+          "updatedAt",
+          "sections",
+          "arrangements"
+        ]
+      },
+      "SyncedSongDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "syncVersion": {
+            "type": "number"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "A deletion: remove the song locally. `song` is then null."
+          },
+          "song": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SongResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "syncVersion",
+          "isDeleted",
+          "song"
+        ]
+      },
+      "SyncedStyleDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "syncVersion": {
+            "type": "number"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "A deletion: remove the style locally. `style` is then null."
+          },
+          "style": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StyleResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "syncVersion",
+          "isDeleted",
+          "style"
+        ]
+      },
+      "SyncedDefaultStyleDto": {
+        "type": "object",
+        "properties": {
+          "syncVersion": {
+            "type": "number"
+          },
+          "defaultStyle": {
+            "$ref": "#/components/schemas/DefaultStyleResponseDto"
+          }
+        },
+        "required": [
+          "syncVersion",
+          "defaultStyle"
+        ]
+      },
+      "BackgroundKind": {
+        "type": "string",
+        "enum": [
+          "solid",
+          "gradient",
+          "image",
+          "video"
+        ]
+      },
+      "ThemeBackground": {
+        "type": "string",
+        "enum": [
+          "solid",
+          "dusk",
+          "dawn",
+          "ocean",
+          "forest",
+          "slate"
+        ]
+      },
+      "BackgroundResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackgroundKind"
+              }
+            ]
+          },
+          "gradient": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemeBackground"
+              }
+            ]
+          },
+          "mediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
+          "syncVersion": {
+            "type": "number",
+            "description": "The workspace sync version of the background's latest change."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "gradient",
+          "mediaId",
+          "id",
+          "workspaceId",
+          "name",
+          "color",
+          "syncVersion",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "SyncedBackgroundDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "syncVersion": {
+            "type": "number"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "A deletion: remove the background locally. `background` is then null."
+          },
+          "background": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackgroundResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "syncVersion",
+          "isDeleted",
+          "background"
+        ]
+      },
+      "MediaKind": {
+        "type": "string",
+        "enum": [
+          "video",
+          "image"
+        ]
+      },
+      "MediaResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MediaKind"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Lowercase hex SHA-256 of the bytes; verify the download against it."
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "contentType": {
+            "type": "string",
+            "description": "`video/mp4`, `video/webm`, `image/jpeg`, `image/png` or `image/webp`."
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "durationMs": {
+            "type": "number",
+            "nullable": true,
+            "description": "A video's length; null for an image."
+          },
+          "syncVersion": {
+            "type": "number",
+            "description": "The workspace sync version of the video's latest change."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "workspaceId",
+          "name",
+          "sha256",
+          "sizeBytes",
+          "contentType",
+          "width",
+          "height",
+          "durationMs",
+          "syncVersion",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "SyncedMediaDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "syncVersion": {
+            "type": "number"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "A deletion: remove the video, and its downloaded file, locally. `media`\nis then null."
+          },
+          "media": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MediaResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "syncVersion",
+          "isDeleted",
+          "media"
+        ]
+      },
+      "PlaylistItemKind": {
+        "type": "string",
+        "enum": [
+          "song",
+          "passage"
+        ]
+      },
+      "BibleBookCode": {
+        "type": "string",
+        "enum": [
+          "GEN",
+          "EXO",
+          "LEV",
+          "NUM",
+          "DEU",
+          "JOS",
+          "JDG",
+          "RUT",
+          "1SA",
+          "2SA",
+          "1KI",
+          "2KI",
+          "1CH",
+          "2CH",
+          "EZR",
+          "NEH",
+          "EST",
+          "JOB",
+          "PSA",
+          "PRO",
+          "ECC",
+          "SNG",
+          "ISA",
+          "JER",
+          "LAM",
+          "EZK",
+          "DAN",
+          "HOS",
+          "JOL",
+          "AMO",
+          "OBA",
+          "JON",
+          "MIC",
+          "NAM",
+          "HAB",
+          "ZEP",
+          "HAG",
+          "ZEC",
+          "MAL",
+          "MAT",
+          "MRK",
+          "LUK",
+          "JHN",
+          "ACT",
+          "ROM",
+          "1CO",
+          "2CO",
+          "GAL",
+          "EPH",
+          "PHP",
+          "COL",
+          "1TH",
+          "2TH",
+          "1TI",
+          "2TI",
+          "TIT",
+          "PHM",
+          "HEB",
+          "JAS",
+          "1PE",
+          "2PE",
+          "1JN",
+          "2JN",
+          "3JN",
+          "JUD",
+          "REV",
+          "TOB",
+          "JDT",
+          "ESG",
+          "WIS",
+          "SIR",
+          "BAR",
+          "LJE",
+          "S3Y",
+          "SUS",
+          "BEL",
+          "1MA",
+          "2MA",
+          "3MA",
+          "4MA",
+          "1ES",
+          "2ES",
+          "MAN",
+          "PS2"
+        ]
+      },
+      "PlaylistItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistItemKind"
+              }
+            ]
+          },
+          "bookCode": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BibleBookCode"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "position": {
+            "type": "number"
+          },
+          "songId": {
+            "type": "string",
+            "nullable": true
+          },
+          "arrangementName": {
+            "type": "string",
+            "nullable": true
+          },
+          "bibleTranslationId": {
+            "type": "string",
+            "nullable": true
+          },
+          "startChapter": {
+            "type": "number",
+            "nullable": true
+          },
+          "startVerse": {
+            "type": "number",
+            "nullable": true
+          },
+          "endChapter": {
+            "type": "number",
+            "nullable": true
+          },
+          "endVerse": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "bookCode",
+          "id",
+          "position",
+          "songId",
+          "arrangementName",
+          "bibleTranslationId",
+          "startChapter",
+          "startVerse",
+          "endChapter",
+          "endVerse"
+        ]
+      },
+      "PlaylistResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "serviceDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "`YYYY-MM-DD`, or null."
+          },
+          "syncVersion": {
+            "type": "number",
+            "description": "The workspace sync version of the playlist's latest change."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "workspaceId",
+          "name",
+          "serviceDate",
+          "syncVersion",
+          "createdAt",
+          "updatedAt",
+          "items"
+        ]
+      },
+      "SyncedPlaylistDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "syncVersion": {
+            "type": "number"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "A deletion: remove the playlist locally. `playlist` is then null."
+          },
+          "playlist": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "syncVersion",
+          "isDeleted",
+          "playlist"
+        ]
+      },
+      "SyncChangesResponseDto": {
+        "type": "object",
+        "properties": {
+          "epoch": {
+            "type": "string"
+          },
+          "latestVersion": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "type": "number",
+            "description": "Pass as `cursor` to fetch the next page."
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncedSongDto"
+            }
+          },
+          "styles": {
+            "description": "The workspace's styles. While a change of default is split between two\npages, two styles may be flagged: the one with the higher `syncVersion`\nis the default.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncedStyleDto"
+            }
+          },
+          "defaultStyles": {
+            "description": "The changed styles that are a default, as desktops older than API level\n19 read them. The same changes as in `styles`, not more.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncedDefaultStyleDto"
+            }
+          },
+          "backgrounds": {
+            "description": "Saved backgrounds, which the operator chooses from while live.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncedBackgroundDto"
+            }
+          },
+          "media": {
+            "description": "Background images and videos. A background names one by `mediaId`; the\nbytes are downloaded separately (`GET …/media/:id/download`).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncedMediaDto"
+            }
+          },
+          "playlists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncedPlaylistDto"
+            }
+          }
+        },
+        "required": [
+          "epoch",
+          "latestVersion",
+          "nextCursor",
+          "hasMore",
+          "songs",
+          "styles",
+          "defaultStyles",
+          "backgrounds",
+          "media",
+          "playlists"
+        ]
+      },
       "UploadedFileResponseDto": {
         "type": "object",
         "properties": {
@@ -8434,885 +9912,12 @@
           "minimumDesktopVersion"
         ]
       },
-      "ThemeFont": {
-        "type": "string",
-        "enum": [
-          "sans",
-          "serif",
-          "rounded",
-          "condensed"
-        ]
-      },
-      "ThemeTextAlign": {
-        "type": "string",
-        "enum": [
-          "center",
-          "left"
-        ]
-      },
-      "ThemeTextVerticalAlign": {
-        "type": "string",
-        "enum": [
-          "top",
-          "middle",
-          "bottom"
-        ]
-      },
-      "TextBoxDto": {
-        "type": "object",
-        "properties": {
-          "verticalAlign": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeTextVerticalAlign"
-              }
-            ]
-          },
-          "left": {
-            "type": "number",
-            "description": "The box's left edge, from the screen's left.",
-            "minimum": 0,
-            "maximum": 90
-          },
-          "top": {
-            "type": "number",
-            "description": "The box's top edge, from the screen's top.",
-            "minimum": 0,
-            "maximum": 90
-          },
-          "width": {
-            "type": "number",
-            "description": "At most `100 - left`, so the box stays on the screen.",
-            "minimum": 10,
-            "maximum": 100
-          },
-          "height": {
-            "type": "number",
-            "description": "At most `100 - top`, so the box stays on the screen.",
-            "minimum": 10,
-            "maximum": 100
-          }
-        },
-        "required": [
-          "verticalAlign",
-          "left",
-          "top",
-          "width",
-          "height"
-        ]
-      },
-      "SlideStyleDto": {
-        "type": "object",
-        "properties": {
-          "font": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeFont"
-              }
-            ]
-          },
-          "textAlign": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeTextAlign"
-              }
-            ]
-          },
-          "textScale": {
-            "type": "number",
-            "description": "Text size as a percentage of the standard size.",
-            "minimum": 50,
-            "maximum": 200
-          },
-          "textColor": {
-            "type": "string",
-            "description": "`#rrggbb`."
-          },
-          "textBox": {
-            "description": "Where the text is fitted, and where it sits in that box.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TextBoxDto"
-              }
-            ]
-          }
-        }
-      },
-      "SongSectionResponseDto": {
-        "type": "object",
-        "properties": {
-          "slideStyles": {
-            "type": "array",
-            "description": "How each slide of `lyrics` looks where it differs from the workspace's\nsong style, by slide position (a blank line starts a slide); null, or\nno entry: as the song style. A background deleted since may still be\nnamed: draw that slide on black.",
-            "items": {
-              "nullable": true,
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/SlideStyleDto"
-                }
-              ]
-            }
-          },
-          "slideShortcutKeys": {
-            "type": "array",
-            "description": "Each slide's shortcut key, by slide position (1–9, 0, or a letter other\nthan B and T); null, or no entry: none.",
-            "items": {
-              "type": "string",
-              "nullable": true
-            }
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "verse",
-              "chorus",
-              "bridge",
-              "intro",
-              "outro",
-              "custom"
-            ]
-          },
-          "label": {
-            "type": "string"
-          },
-          "lyrics": {
-            "type": "string"
-          },
-          "position": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "slideStyles",
-          "slideShortcutKeys",
-          "id",
-          "kind",
-          "label",
-          "lyrics",
-          "position"
-        ]
-      },
-      "SongArrangementResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "isDefault": {
-            "type": "boolean"
-          },
-          "position": {
-            "type": "number"
-          },
-          "sectionIds": {
-            "description": "Section ids in presentation order; an id may repeat.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "isDefault",
-          "position",
-          "sectionIds"
-        ]
-      },
-      "SongResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "artist": {
-            "type": "string",
-            "nullable": true
-          },
-          "isArchived": {
-            "type": "boolean"
-          },
-          "syncVersion": {
-            "type": "number",
-            "description": "The workspace sync version of the song's latest change."
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "sections": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SongSectionResponseDto"
-            }
-          },
-          "arrangements": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SongArrangementResponseDto"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "workspaceId",
-          "title",
-          "artist",
-          "isArchived",
-          "syncVersion",
-          "createdAt",
-          "updatedAt",
-          "sections",
-          "arrangements"
-        ]
-      },
-      "SyncedSongDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "syncVersion": {
-            "type": "number"
-          },
-          "isDeleted": {
-            "type": "boolean",
-            "description": "A deletion: remove the song locally. `song` is then null."
-          },
-          "song": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SongResponseDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "syncVersion",
-          "isDeleted",
-          "song"
-        ]
-      },
-      "DefaultStyleKind": {
-        "type": "string",
-        "enum": [
-          "song",
-          "bible"
-        ]
-      },
-      "DefaultStyleResponseDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DefaultStyleKind"
-              }
-            ]
-          },
-          "font": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeFont"
-              }
-            ]
-          },
-          "textAlign": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeTextAlign"
-              }
-            ]
-          },
-          "textBox": {
-            "$ref": "#/components/schemas/TextBoxDto"
-          },
-          "workspaceId": {
-            "type": "string"
-          },
-          "textColor": {
-            "type": "string"
-          },
-          "textScale": {
-            "type": "number"
-          },
-          "syncVersion": {
-            "type": "number",
-            "description": "The workspace sync version of the style's latest change; 0 for the\nbuilt-in look, which the workspace has never changed."
-          }
-        },
-        "required": [
-          "kind",
-          "font",
-          "textAlign",
-          "textBox",
-          "workspaceId",
-          "textColor",
-          "textScale",
-          "syncVersion"
-        ]
-      },
-      "SyncedDefaultStyleDto": {
-        "type": "object",
-        "properties": {
-          "syncVersion": {
-            "type": "number"
-          },
-          "defaultStyle": {
-            "$ref": "#/components/schemas/DefaultStyleResponseDto"
-          }
-        },
-        "required": [
-          "syncVersion",
-          "defaultStyle"
-        ]
-      },
-      "BackgroundKind": {
-        "type": "string",
-        "enum": [
-          "solid",
-          "gradient",
-          "image",
-          "video"
-        ]
-      },
-      "ThemeBackground": {
-        "type": "string",
-        "enum": [
-          "solid",
-          "dusk",
-          "dawn",
-          "ocean",
-          "forest",
-          "slate"
-        ]
-      },
-      "BackgroundResponseDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BackgroundKind"
-              }
-            ]
-          },
-          "gradient": {
-            "nullable": true,
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeBackground"
-              }
-            ]
-          },
-          "mediaId": {
-            "type": "string",
-            "nullable": true,
-            "format": "uuid"
-          },
-          "id": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "color": {
-            "type": "string",
-            "description": "`#rrggbb`."
-          },
-          "syncVersion": {
-            "type": "number",
-            "description": "The workspace sync version of the background's latest change."
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "gradient",
-          "mediaId",
-          "id",
-          "workspaceId",
-          "name",
-          "color",
-          "syncVersion",
-          "createdAt",
-          "updatedAt"
-        ]
-      },
-      "SyncedBackgroundDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "syncVersion": {
-            "type": "number"
-          },
-          "isDeleted": {
-            "type": "boolean",
-            "description": "A deletion: remove the background locally. `background` is then null."
-          },
-          "background": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BackgroundResponseDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "syncVersion",
-          "isDeleted",
-          "background"
-        ]
-      },
-      "MediaKind": {
-        "type": "string",
-        "enum": [
-          "video",
-          "image"
-        ]
-      },
-      "MediaResponseDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MediaKind"
-              }
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "sha256": {
-            "type": "string",
-            "description": "Lowercase hex SHA-256 of the bytes; verify the download against it."
-          },
-          "sizeBytes": {
-            "type": "number"
-          },
-          "contentType": {
-            "type": "string",
-            "description": "`video/mp4`, `video/webm`, `image/jpeg`, `image/png` or `image/webp`."
-          },
-          "width": {
-            "type": "number"
-          },
-          "height": {
-            "type": "number"
-          },
-          "durationMs": {
-            "type": "number",
-            "nullable": true,
-            "description": "A video's length; null for an image."
-          },
-          "syncVersion": {
-            "type": "number",
-            "description": "The workspace sync version of the video's latest change."
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "workspaceId",
-          "name",
-          "sha256",
-          "sizeBytes",
-          "contentType",
-          "width",
-          "height",
-          "durationMs",
-          "syncVersion",
-          "createdAt",
-          "updatedAt"
-        ]
-      },
-      "SyncedMediaDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "syncVersion": {
-            "type": "number"
-          },
-          "isDeleted": {
-            "type": "boolean",
-            "description": "A deletion: remove the video, and its downloaded file, locally. `media`\nis then null."
-          },
-          "media": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MediaResponseDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "syncVersion",
-          "isDeleted",
-          "media"
-        ]
-      },
-      "PlaylistItemKind": {
-        "type": "string",
-        "enum": [
-          "song",
-          "passage"
-        ]
-      },
-      "BibleBookCode": {
-        "type": "string",
-        "enum": [
-          "GEN",
-          "EXO",
-          "LEV",
-          "NUM",
-          "DEU",
-          "JOS",
-          "JDG",
-          "RUT",
-          "1SA",
-          "2SA",
-          "1KI",
-          "2KI",
-          "1CH",
-          "2CH",
-          "EZR",
-          "NEH",
-          "EST",
-          "JOB",
-          "PSA",
-          "PRO",
-          "ECC",
-          "SNG",
-          "ISA",
-          "JER",
-          "LAM",
-          "EZK",
-          "DAN",
-          "HOS",
-          "JOL",
-          "AMO",
-          "OBA",
-          "JON",
-          "MIC",
-          "NAM",
-          "HAB",
-          "ZEP",
-          "HAG",
-          "ZEC",
-          "MAL",
-          "MAT",
-          "MRK",
-          "LUK",
-          "JHN",
-          "ACT",
-          "ROM",
-          "1CO",
-          "2CO",
-          "GAL",
-          "EPH",
-          "PHP",
-          "COL",
-          "1TH",
-          "2TH",
-          "1TI",
-          "2TI",
-          "TIT",
-          "PHM",
-          "HEB",
-          "JAS",
-          "1PE",
-          "2PE",
-          "1JN",
-          "2JN",
-          "3JN",
-          "JUD",
-          "REV",
-          "TOB",
-          "JDT",
-          "ESG",
-          "WIS",
-          "SIR",
-          "BAR",
-          "LJE",
-          "S3Y",
-          "SUS",
-          "BEL",
-          "1MA",
-          "2MA",
-          "3MA",
-          "4MA",
-          "1ES",
-          "2ES",
-          "MAN",
-          "PS2"
-        ]
-      },
-      "PlaylistItemResponseDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PlaylistItemKind"
-              }
-            ]
-          },
-          "bookCode": {
-            "nullable": true,
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BibleBookCode"
-              }
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "position": {
-            "type": "number"
-          },
-          "songId": {
-            "type": "string",
-            "nullable": true
-          },
-          "arrangementName": {
-            "type": "string",
-            "nullable": true
-          },
-          "bibleTranslationId": {
-            "type": "string",
-            "nullable": true
-          },
-          "startChapter": {
-            "type": "number",
-            "nullable": true
-          },
-          "startVerse": {
-            "type": "number",
-            "nullable": true
-          },
-          "endChapter": {
-            "type": "number",
-            "nullable": true
-          },
-          "endVerse": {
-            "type": "number",
-            "nullable": true
-          }
-        },
-        "required": [
-          "kind",
-          "bookCode",
-          "id",
-          "position",
-          "songId",
-          "arrangementName",
-          "bibleTranslationId",
-          "startChapter",
-          "startVerse",
-          "endChapter",
-          "endVerse"
-        ]
-      },
-      "PlaylistResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "serviceDate": {
-            "type": "string",
-            "nullable": true,
-            "description": "`YYYY-MM-DD`, or null."
-          },
-          "syncVersion": {
-            "type": "number",
-            "description": "The workspace sync version of the playlist's latest change."
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlaylistItemResponseDto"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "workspaceId",
-          "name",
-          "serviceDate",
-          "syncVersion",
-          "createdAt",
-          "updatedAt",
-          "items"
-        ]
-      },
-      "SyncedPlaylistDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "syncVersion": {
-            "type": "number"
-          },
-          "isDeleted": {
-            "type": "boolean",
-            "description": "A deletion: remove the playlist locally. `playlist` is then null."
-          },
-          "playlist": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PlaylistResponseDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "syncVersion",
-          "isDeleted",
-          "playlist"
-        ]
-      },
-      "SyncChangesResponseDto": {
-        "type": "object",
-        "properties": {
-          "epoch": {
-            "type": "string"
-          },
-          "latestVersion": {
-            "type": "number"
-          },
-          "nextCursor": {
-            "type": "number",
-            "description": "Pass as `cursor` to fetch the next page."
-          },
-          "hasMore": {
-            "type": "boolean"
-          },
-          "songs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SyncedSongDto"
-            }
-          },
-          "defaultStyles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SyncedDefaultStyleDto"
-            }
-          },
-          "backgrounds": {
-            "description": "Saved backgrounds, which the operator chooses from while live.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SyncedBackgroundDto"
-            }
-          },
-          "media": {
-            "description": "Background images and videos. A background names one by `mediaId`; the\nbytes are downloaded separately (`GET …/media/:id/download`).",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SyncedMediaDto"
-            }
-          },
-          "playlists": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SyncedPlaylistDto"
-            }
-          }
-        },
-        "required": [
-          "epoch",
-          "latestVersion",
-          "nextCursor",
-          "hasMore",
-          "songs",
-          "defaultStyles",
-          "backgrounds",
-          "media",
-          "playlists"
-        ]
-      },
       "SongSectionInputDto": {
         "type": "object",
         "properties": {
           "slideStyles": {
             "type": "array",
-            "description": "How each slide looks where it differs from the workspace's song style,\nby slide position: any of a style's settings, or null to look as the\nsong style. Entries past the last slide are ignored. Omitted on an update:\nthe section whose id is this section's `key` keeps the styles it has (so\na client that does not know this field never erases them); an empty\narray clears them.",
+            "description": "How each slide looks where it differs from the song's style,\nby slide position: any of a style's settings, or null to look as the\nsong. Entries past the last slide are ignored. Omitted on an update:\nthe section whose id is this section's `key` keeps the styles it has (so\na client that does not know this field never erases them); an empty\narray clears them.",
             "items": {
               "nullable": true,
               "allOf": [
@@ -9400,6 +10005,12 @@
       "CreateSongDto": {
         "type": "object",
         "properties": {
+          "styleId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The style the song's slides are drawn with where they set nothing of\ntheir own; `null` or omitted: the workspace's song default. A style\ndeleted since is taken as none.",
+            "format": "uuid"
+          },
           "id": {
             "type": "string",
             "description": "The new song's id, when the client makes it (a laptop that saves while\noffline). Repeating a create with the same id returns the song it made\ninstead of a second one; an id used for anything else is refused (409).",
@@ -9437,6 +10048,12 @@
       "UpdateSongDto": {
         "type": "object",
         "properties": {
+          "styleId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The style the song's slides are drawn with where they set nothing of\ntheir own; `null`: the workspace's song default. Omitted,\nthe song keeps its own. A style deleted since is taken as none.",
+            "format": "uuid"
+          },
           "title": {
             "type": "string",
             "minLength": 1,
@@ -9483,50 +10100,6 @@
         },
         "required": [
           "targetWorkspaceId"
-        ]
-      },
-      "UpdateDefaultStyleDto": {
-        "type": "object",
-        "properties": {
-          "font": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeFont"
-              }
-            ]
-          },
-          "textAlign": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ThemeTextAlign"
-              }
-            ]
-          },
-          "textColor": {
-            "type": "string",
-            "description": "`#rrggbb`."
-          },
-          "textScale": {
-            "type": "number",
-            "description": "Text size as a percentage of the standard size.",
-            "minimum": 50,
-            "maximum": 200
-          },
-          "textBox": {
-            "description": "Where the text is fitted on the screen, and where it sits in the box.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TextBoxDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "font",
-          "textAlign",
-          "textColor",
-          "textScale",
-          "textBox"
         ]
       },
       "CreateBackgroundDto": {
