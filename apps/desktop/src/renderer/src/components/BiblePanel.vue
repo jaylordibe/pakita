@@ -286,6 +286,35 @@ async function goLive(): Promise<void> {
   }
 }
 
+/** Opens the page where the operator left it, its verses selected. */
+async function openLastPlace(): Promise<void> {
+  const place = await window.pakita.bible.getLastPlace();
+  const available = await window.pakita.bible.listTranslations();
+  // A translation no longer on this laptop: the same verses in the first.
+  const opened =
+    available.find((candidate) => candidate.id === place?.translationId) ??
+    available[0];
+  // The books first: a chapter is checked against its book when it is set.
+  books.value = opened ? await window.pakita.bible.listBooks(opened.id) : [];
+  translations.value = available;
+  translationId.value = opened?.id ?? null;
+  const isBookHere = books.value.some(
+    (candidate) => candidate.code === place?.bookCode,
+  );
+  if (!place || !isBookHere) return;
+  bookCode.value = place.bookCode;
+  chapter.value = place.chapter;
+  // Changing the chapter clears the selection: select after that.
+  await nextTick();
+  await loadChapter();
+  chosen.value = new Set(place.verses);
+  anchor.value = place.verses[0] ?? null;
+  await nextTick();
+  document
+    .querySelector(`[data-testid="bible-verse-${anchor.value}"]`)
+    ?.scrollIntoView({ block: 'center' });
+}
+
 watch(translationId, async () => {
   await loadBooks();
   await loadChapter();
@@ -319,17 +348,33 @@ watch(liveVerses, async (verses) => {
     ?.scrollIntoView({ block: 'nearest' });
 });
 
+/** False until the page is open: what it opens with is not a new place. */
+let isOpened = false;
+watch([translationId, bookCode, chapter, chosen], () => {
+  if (!isOpened || !translationId.value || !bookCode.value) return;
+  void window.pakita.bible.setLastPlace({
+    translationId: translationId.value,
+    bookCode: bookCode.value,
+    chapter: chapter.value,
+    verses: [...chosen.value].sort((a, b) => a - b),
+  });
+});
+
 let unsubscribe: (() => void) | null = null;
 let unsubscribeLive: (() => void) | null = null;
 onMounted(async () => {
+  const opening = openLastPlace().finally(() => {
+    isOpened = true;
+  });
   unsubscribe = window.pakita.sync.onStatus((status: SyncStatus) => {
-    if (status.state === 'idle') void loadTranslations();
+    // A synchronisation that ends while the page opens waits its turn.
+    if (status.state === 'idle') void opening.then(loadTranslations);
   });
   unsubscribeLive = window.pakita.live.onState((state) => {
     liveState.value = state;
   });
   liveState.value = await window.pakita.live.getState();
-  await loadTranslations();
+  await opening;
 });
 onUnmounted(() => {
   unsubscribe?.();

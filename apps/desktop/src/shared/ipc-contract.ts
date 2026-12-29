@@ -66,6 +66,8 @@ export const IpcChannel = {
   bibleListBooks: 'bible:list-books',
   bibleGetChapter: 'bible:get-chapter',
   bibleSearch: 'bible:search',
+  bibleGetLastPlace: 'bible:get-last-place',
+  bibleSetLastPlace: 'bible:set-last-place',
   bibleChooseImportFolder: 'bible:choose-import-folder',
   bibleImport: 'bible:import',
   bibleListServerTranslations: 'bible:list-server-translations',
@@ -389,6 +391,12 @@ export interface PassageRequest {
   /** The chosen verse numbers; gaps allowed. */
   readonly verses: readonly number[];
 }
+
+/**
+ * Where the operator was on the Bible page, which opens there again: the
+ * chapter and its selected verses, here possibly none.
+ */
+export type BiblePlace = PassageRequest;
 
 /** What an administrator states about a translation they import. */
 export interface BibleTranslationInput {
@@ -749,6 +757,9 @@ export interface PakitaApi {
       chapter: number,
     ): Promise<BibleVerse[]>;
     search(translationId: string, search: string): Promise<BibleSearchHit[]>;
+    /** Where this laptop's operator last was; null before the first time. */
+    getLastPlace(): Promise<BiblePlace | null>;
+    setLastPlace(place: BiblePlace): Promise<void>;
     /** Asks for a folder of USFM files; null when the operator cancels. */
     chooseImportFolder(): Promise<BibleImportPreview | null>;
     /** Imports and publishes the chosen folder, then synchronises. */

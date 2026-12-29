@@ -19,6 +19,17 @@ const appSettingsSchema = z.object({
     .union(LINES_PER_SLIDE_CHOICES.map((size) => z.literal(size)))
     .catch(DEFAULT_LINES_PER_SLIDE)
     .default(DEFAULT_LINES_PER_SLIDE),
+  /** Where the Bible page was last open, for the account on this laptop. */
+  biblePlace: z
+    .object({
+      translationId: z.string(),
+      bookCode: z.string(),
+      chapter: z.number().int(),
+      verses: z.array(z.number().int()),
+    })
+    .nullable()
+    .catch(null)
+    .default(null),
 });
 export type AppSettings = z.infer<typeof appSettingsSchema>;
 
@@ -27,6 +38,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   workspaceId: null,
   projectorDisplayId: null,
   linesPerSlide: DEFAULT_LINES_PER_SLIDE,
+  biblePlace: null,
 };
 
 /** Non-secret settings, kept in `settings.json` in the app's data folder. */

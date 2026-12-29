@@ -140,6 +140,18 @@ test('says when the short name is already published, before and after submitting
   );
 });
 
+test('publishes a second translation', async () => {
+  await operator.getByTestId('bible-import-open').click();
+  await operator.getByTestId('bible-import-choose').click();
+  await expect(operator.getByTestId('bible-import-code')).toHaveValue('WEB');
+  await operator.getByTestId('bible-import-code').fill('ZTB');
+  await operator.getByTestId('bible-import-name').fill('Zion Test Bible');
+  await operator.getByTestId('bible-import-submit').click();
+  await expect(operator.getByTestId('bible-imported')).toContainText(
+    'Zion Test Bible is imported and published.',
+  );
+});
+
 test("arrives on a church's laptop with the next synchronisation", async () => {
   // The church draws Bible passages in their own style.
   await api.request(
@@ -330,6 +342,22 @@ test('goes to a typed reference and selects its verses', async () => {
   await expect(reference).toHaveValue('');
 });
 
+test('opens again on the translation and verses it was left on', async () => {
+  const heading = operator.getByRole('heading', { level: 2 });
+  const translation = operator.getByTestId('bible-translation');
+  await translation.selectOption({ label: 'ZTB — Zion Test Bible' });
+  await expect(heading).toHaveText('John 3:16–17');
+
+  await operator.getByTestId('tab-show').click();
+  await operator.getByTestId('tab-bible').click();
+
+  await expect(heading).toHaveText('John 3:16–17');
+  await expect(translation.locator('option:checked')).toHaveText(
+    'ZTB — Zion Test Bible',
+  );
+  await translation.selectOption({ label: 'WEB — World English Bible' });
+});
+
 test('finds a book by typing part of it, and a chapter by its number', async () => {
   const book = operator.getByTestId('bible-book');
   await book.click();
@@ -418,7 +446,11 @@ test('presents from the laptop’s copy after a restart with the server down', a
   await api.stop();
   ({ application, operator } = await launchApp(userDataDirectory));
 
+  // It opens where it was before the restart.
   await operator.getByTestId('tab-bible').click();
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(
+    'John 3:16',
+  );
   await operator.getByTestId('bible-book').click();
   await operator.getByTestId('bible-book').fill('jn');
   await operator.getByTestId('bible-book').press('Enter');

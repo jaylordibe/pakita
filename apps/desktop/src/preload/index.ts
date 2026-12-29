@@ -114,6 +114,8 @@ const pakita: PakitaApi = {
       invoke(IpcChannel.bibleGetChapter, { translationId, bookCode, chapter }),
     search: (translationId, search) =>
       invoke(IpcChannel.bibleSearch, { translationId, search }),
+    getLastPlace: () => invoke(IpcChannel.bibleGetLastPlace),
+    setLastPlace: (place) => invoke(IpcChannel.bibleSetLastPlace, place),
     chooseImportFolder: () => invoke(IpcChannel.bibleChooseImportFolder),
     import: (input) => invoke(IpcChannel.bibleImport, input),
     listServerTranslations: () =>

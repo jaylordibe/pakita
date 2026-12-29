@@ -19,6 +19,7 @@ import {
   type AppState,
   type BibleBook,
   type BibleImportPreview,
+  type BiblePlace,
   type BibleSearchHit,
   type BibleTranslation,
   type BibleTranslationInput,
@@ -387,7 +388,7 @@ export class AppController {
       this.syncEngine = null;
       this.stopMedia();
       rmSync(this.accountDirectory(previous), { recursive: true, force: true });
-      this.settings.update({ workspaceId: null });
+      this.settings.update({ workspaceId: null, biblePlace: null });
     }
     // Signing in again as the same person keeps the database already open.
     if (!this.database) {
@@ -612,7 +613,7 @@ export class AppController {
     if (account) {
       rmSync(this.accountDirectory(account), { recursive: true, force: true });
     }
-    this.settings.update({ workspaceId: null });
+    this.settings.update({ workspaceId: null, biblePlace: null });
   }
 
   /** Every church on the server, for its staff: searched and paged there. */
@@ -930,6 +931,16 @@ export class AppController {
   ): Promise<BibleSearchHit[]> {
     if (!this.database) return [];
     return this.database.searchBible(translationId, search);
+  }
+
+  getLastBiblePlace(): BiblePlace | null {
+    return this.settings.get().biblePlace;
+  }
+
+  setLastBiblePlace(place: BiblePlace): void {
+    this.settings.update({
+      biblePlace: { ...place, verses: [...place.verses] },
+    });
   }
 
   /**

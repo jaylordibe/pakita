@@ -489,6 +489,21 @@ async function start(): Promise<void> {
     ({ translationId, search }) =>
       controller.searchBible(translationId, search),
   );
+  handle(IpcChannel.bibleGetLastPlace, noPayload, () =>
+    controller.getLastBiblePlace(),
+  );
+  handle(
+    IpcChannel.bibleSetLastPlace,
+    z
+      .object({
+        translationId: uuid,
+        bookCode,
+        chapter: chapterNumber,
+        verses: z.array(verseNumber).max(200),
+      })
+      .strict(),
+    (place) => controller.setLastBiblePlace(place),
+  );
   handle(IpcChannel.bibleChooseImportFolder, noPayload, () =>
     controller.chooseBibleImportFolder(),
   );
