@@ -910,18 +910,39 @@ test('says when a song was saved elsewhere meanwhile, and lets the operator choo
         title: newTitle,
       },
     );
+  /** Whether this laptop reaches the server; the test always does. */
+  const setNetwork = (isOnline: boolean) =>
+    application.evaluate(({ session }, isReachable) => {
+      session.defaultSession.webRequest.onBeforeRequest(
+        isReachable
+          ? null
+          : (details, callback) =>
+              callback({ cancel: details.url.startsWith('http') }),
+      );
+    }, isOnline);
   const title = operator.getByTestId('song-title');
 
   // Changed elsewhere before this laptop heard of it: the save is kept, not
   // uploaded over the other, and the operator is asked. Theirs kept.
   await operator.getByTestId('library-song-Recurring').click();
   await operator.getByRole('button', { name: 'Edit', exact: true }).click();
+  // Out of the server's reach meanwhile, or a background synchronisation
+  // could bring theirs first.
+  await setNetwork(false);
   await saveElsewhere('Recurring (theirs)');
   await title.fill('Recurring (mine)');
   await operator.getByTestId('song-save').click();
   await expect(
     operator.getByTestId('library-song-Recurring (mine)'),
   ).toBeVisible();
+  // The attempt that could not reach it has ended before the next.
+  await operator.evaluate(async () => {
+    await window.pakita.sync.now();
+  });
+  await setNetwork(true);
+  await operator.evaluate(async () => {
+    await window.pakita.sync.now();
+  });
   await operator.getByTestId('unsent-problems').click();
   await operator.getByTestId('unsent-discard').click();
   await expect(operator.getByTestId('unsent-dialog')).toHaveCount(0);
