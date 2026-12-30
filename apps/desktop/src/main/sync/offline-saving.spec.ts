@@ -117,7 +117,7 @@ class FakeServer {
     if (this.refusal) throw this.refusal;
     if (this.refusesOnce === path) {
       this.refusesOnce = null;
-      throw new ApiError(503, 'UNAVAILABLE', 'Try later');
+      throw new ApiError(503, 'EXTERNAL_SERVICE_UNAVAILABLE', 'Try later');
     }
     if (this.delaysNextWrite) {
       this.delaysNextWrite = false;
@@ -282,7 +282,8 @@ describe('saving on the laptop', () => {
             },
             refused,
           ),
-        syncBibleTranslations: async () => undefined,
+        syncBibleTranslations: async () => false,
+        findIncompatibility: async () => null,
         now: () => now,
       },
       () => undefined,
@@ -580,7 +581,11 @@ describe('saving on the laptop', () => {
 
   it('keeps a refused change with the server’s reason', async () => {
     save('song', 'a', songInput('Grace'), { isNew: true });
-    server.refusal = new ApiError(403, 'FORBIDDEN', 'You may not add songs.');
+    server.refusal = new ApiError(
+      403,
+      'PERMISSION_DENIED',
+      'You may not add songs.',
+    );
     await expect(sync()).resolves.toMatchObject({ state: 'idle' });
     expect(store.unsent.summaries(CHURCH)).toMatchObject([
       { state: 'refused', message: 'You may not add songs.' },
@@ -675,7 +680,7 @@ describe('saving on the laptop', () => {
       save('style', 's', style('#222222'), { isNew: true });
       await sync();
       server.isDown = false;
-      server.refusal = new ApiError(403, 'FORBIDDEN', 'Not allowed');
+      server.refusal = new ApiError(403, 'PERMISSION_DENIED', 'Not allowed');
       await sync();
       expect(server.requests).toEqual(['POST styles']);
       server.refusal = null;
@@ -734,7 +739,11 @@ describe('saving on the laptop', () => {
 
     it('does so also when that style was sent once and never arrived', async () => {
       save('style', 's', style('#222222'), { isNew: true });
-      server.refusal = new ApiError(503, 'UNAVAILABLE', 'Try later');
+      server.refusal = new ApiError(
+        503,
+        'EXTERNAL_SERVICE_UNAVAILABLE',
+        'Try later',
+      );
       await sync();
       server.refusal = null;
       save('song', 'a', { ...songInput('A'), styleId: 's' }, { isNew: true });

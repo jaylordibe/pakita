@@ -7,7 +7,12 @@ import AppIcon from '../components/AppIcon.vue';
 import { messageOf } from '../errors';
 import { askToLose, changesText } from '../unsent';
 
-defineProps<{ serverOrigin: string; canGoBack: boolean }>();
+defineProps<{
+  serverOrigin: string;
+  canGoBack: boolean;
+  /** Whose unsaved changes wait in the library behind this screen, if any. */
+  unsavedFor: string | null;
+}>();
 const emit = defineEmits<{
   signedIn: [account: AccountSummary];
   changeServer: [];
@@ -60,6 +65,10 @@ async function signIn(isLosingChanges = false): Promise<void> {
         <p class="server">
           <AppIcon name="church" />
           <span>{{ serverOrigin }}</span>
+        </p>
+        <p v-if="unsavedFor" class="muted" data-testid="sign-in-unsaved">
+          Your unsaved changes are kept. Sign in as {{ unsavedFor }} to save
+          them; signing in as someone else loses them.
         </p>
       </div>
       <label>

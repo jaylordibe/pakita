@@ -10,6 +10,7 @@ import {
 import { PaginationMeta } from '../../common/dto/paginated-response.dto';
 import { AppPlatform } from '../../common/enums/app-platform.enum';
 import { DeviceOs } from '../../common/enums/device-os.enum';
+import { rejectNullFields } from '../../common/util/reject-null-fields.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateAppVersionDto } from './dto/create-app-version.dto';
 import { UpdateAppVersionDto } from './dto/update-app-version.dto';
@@ -153,6 +154,12 @@ export class AppVersionsService {
     dto: UpdateAppVersionDto,
     actorId: string | null,
   ): Promise<AppVersion> {
+    rejectNullFields(dto, [
+      'version',
+      'platform',
+      'releaseDate',
+      'isForceUpdate',
+    ]);
     const existing = await this.findById(id);
     const platform = dto.platform ?? (existing.platform as AppPlatform);
 

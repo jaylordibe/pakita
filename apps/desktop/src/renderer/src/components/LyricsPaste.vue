@@ -15,6 +15,7 @@ import { splitIntoSlides } from '../../../shared/slides';
 import { lyricsWithStanzaBreaks } from '../clipboard-lyrics';
 import { messageOf } from '../errors';
 import { vFitSlideText } from '../fit-slide-text';
+import { useUnsavedChanges } from '../unsaved-changes';
 import AppIcon from './AppIcon.vue';
 
 // The first step of a new song: paste the lyrics, see the sections and slides
@@ -36,6 +37,10 @@ const MAX_SECTION_LENGTH =
   apiConstraints.SongSectionInputDto.lyrics.maxLength ?? Infinity;
 
 const text = ref(props.initialText ?? '');
+useUnsavedChanges(
+  () => text.value.trim() !== '' && text.value !== props.initialText,
+  'Leaving loses the lyrics you pasted.',
+);
 // The laptop's last choice; a new choice is remembered for the next paste.
 const linesPerSlide = ref<LinesPerSlide>(DEFAULT_LINES_PER_SLIDE);
 let isSizeLoaded = false;

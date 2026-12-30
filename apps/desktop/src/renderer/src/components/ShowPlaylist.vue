@@ -58,17 +58,25 @@ function remember(playlistId: string): void {
   }
 }
 
+// The playlist the operator chose last, and the read that shows it: a read
+// overtaken by another choice is dropped.
+let chosenId: string | null = null;
+let reads = 0;
+
 async function open(playlistId: string | null): Promise<void> {
+  chosenId = playlistId;
+  const read = ++reads;
   const view = playlistId
     ? await window.pakita.playlists.get(playlistId)
     : null;
+  if (read !== reads) return;
   playlist.value = view;
   emit('service', view);
 }
 
 async function load(): Promise<void> {
   playlists.value = await window.pakita.playlists.list();
-  const wanted = playlist.value?.id ?? remembered();
+  const wanted = chosenId ?? remembered();
   const chosen =
     playlists.value.find((summary) => summary.id === wanted) ??
     playlists.value[0];

@@ -327,7 +327,8 @@ onMounted(() => void people.reload());
           class="muted"
           data-testid="account-email-change-note"
         >
-          They will sign in with the new email from now on. Let them know.
+          They will be signed out, and sign in with the new email from now on.
+          Let them know.
         </p>
       </form>
 

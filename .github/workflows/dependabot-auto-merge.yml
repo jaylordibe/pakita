@@ -5,11 +5,11 @@ name: Dependabot auto-merge
 # the required checks the gate: without them on the branch protection, this would
 # merge untested changes. It never merges anything directly.
 #
-# Routine means anything below a semver-major bump: patch and minor updates, and
-# the base image's digest bumps (a digest carries no semver change). A major bump
-# — a framework release, an action's new major — gets neither the approval nor
-# auto-merge and waits for a human, as does any pull request not opened by
-# Dependabot.
+# Routine means a minor or patch update of a package. Everything else waits for a
+# human: a major bump, an update whose size Dependabot does not state, and every
+# GitHub Action and container image, whatever the bump. An action runs inside the
+# workflows that publish a release, and an image runs on every church's server; no
+# required check would notice a malicious one.
 #
 # `pull_request`, not `pull_request_target`: nothing here checks out or runs the
 # pull request's code, and Dependabot's runs get only the permissions declared
@@ -42,7 +42,10 @@ jobs:
       # For a grouped pull request update-type is the HIGHEST bump in the group,
       # so one major update holds back the whole group.
       - name: Approve and enable auto-merge
-        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        if: >-
+          steps.meta.outputs.package-ecosystem == 'npm_and_yarn' &&
+          (steps.meta.outputs.update-type == 'version-update:semver-minor' ||
+          steps.meta.outputs.update-type == 'version-update:semver-patch')
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

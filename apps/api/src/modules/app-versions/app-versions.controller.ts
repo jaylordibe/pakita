@@ -17,6 +17,7 @@ import {
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
@@ -29,6 +30,9 @@ import { CreateAppVersionDto } from './dto/create-app-version.dto';
 import { LatestAppVersionQueryDto } from './dto/latest-app-version-query.dto';
 import { UpdateAppVersionDto } from './dto/update-app-version.dto';
 import { AppVersionsService } from './app-versions.service';
+
+// Per address. A church's laptops usually share one, and each asks at launch.
+const PUBLIC_READ_LIMIT = { default: { limit: 60, ttl: 60_000 } };
 
 // Reads are `@Public()` because apps typically hit a version-check endpoint
 // at launch, before any user has authenticated. Writes require admin.
@@ -51,6 +55,7 @@ export class AppVersionsController {
 
   @Get()
   @Public()
+  @Throttle(PUBLIC_READ_LIMIT)
   @ApiPaginatedResponse(AppVersionResponseDto)
   async findPaginated(
     @Query() query: MetaQueryDto,
@@ -68,6 +73,7 @@ export class AppVersionsController {
   // single distribution; every other platform resolves its own release train.
   @Get('latest')
   @Public()
+  @Throttle(PUBLIC_READ_LIMIT)
   @ApiOkResponse({ type: AppVersionResponseDto })
   async findLatest(
     @Query() query: LatestAppVersionQueryDto,
@@ -81,6 +87,7 @@ export class AppVersionsController {
 
   @Get(':id')
   @Public()
+  @Throttle(PUBLIC_READ_LIMIT)
   @ApiOkResponse({ type: AppVersionResponseDto })
   async findById(
     @Param('id', new ParseUUIDPipe()) id: string,

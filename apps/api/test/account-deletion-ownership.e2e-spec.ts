@@ -70,6 +70,7 @@ describe('Account deletion cannot orphan a workspace (e2e)', () => {
       const response = await request(app.getHttpServer())
         .delete('/api/users/me')
         .set('Authorization', `Bearer ${owner.token}`)
+        .send({ currentPassword: TEST_PASSWORD })
         .expect(409);
 
       const body = response.body as {
@@ -104,6 +105,7 @@ describe('Account deletion cannot orphan a workspace (e2e)', () => {
       await request(app.getHttpServer())
         .delete('/api/users/me')
         .set('Authorization', `Bearer ${owner.token}`)
+        .send({ currentPassword: TEST_PASSWORD })
         .expect(204);
 
       expect(await liveOwnerCount(workspace.id)).toBe(1);
@@ -134,6 +136,7 @@ describe('Account deletion cannot orphan a workspace (e2e)', () => {
       await request(app.getHttpServer())
         .delete('/api/users/me')
         .set('Authorization', `Bearer ${owner.token}`)
+        .send({ currentPassword: TEST_PASSWORD })
         .expect(409);
 
       expect(await liveOwnerCount(workspace.id)).toBe(1);
@@ -156,6 +159,7 @@ describe('Account deletion cannot orphan a workspace (e2e)', () => {
       await request(app.getHttpServer())
         .delete('/api/users/me')
         .set('Authorization', `Bearer ${owner.token}`)
+        .send({ currentPassword: TEST_PASSWORD })
         .expect(204);
     });
 
@@ -175,6 +179,7 @@ describe('Account deletion cannot orphan a workspace (e2e)', () => {
       await request(app.getHttpServer())
         .delete('/api/users/me')
         .set('Authorization', `Bearer ${owner.token}`)
+        .send({ currentPassword: TEST_PASSWORD })
         .expect(204);
     });
   });
@@ -307,10 +312,12 @@ describe('Account deletion cannot orphan a workspace (e2e)', () => {
       const responses = await Promise.all([
         request(app.getHttpServer())
           .delete('/api/users/me')
-          .set('Authorization', `Bearer ${first.token}`),
+          .set('Authorization', `Bearer ${first.token}`)
+          .send({ currentPassword: TEST_PASSWORD }),
         request(app.getHttpServer())
           .delete('/api/users/me')
-          .set('Authorization', `Bearer ${second.token}`),
+          .set('Authorization', `Bearer ${second.token}`)
+          .send({ currentPassword: TEST_PASSWORD }),
       ]);
 
       // Asserted on rows, not status codes: exactly one owner must remain,
@@ -344,7 +351,8 @@ describe('Account deletion cannot orphan a workspace (e2e)', () => {
       await Promise.all([
         request(app.getHttpServer())
           .delete('/api/users/me')
-          .set('Authorization', `Bearer ${owner.token}`),
+          .set('Authorization', `Bearer ${owner.token}`)
+          .send({ currentPassword: TEST_PASSWORD }),
         request(app.getHttpServer())
           .patch(
             `/api/workspaces/${workspace.id}/memberships/${coOwnerMembershipId}/role`,

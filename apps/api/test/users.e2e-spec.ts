@@ -97,6 +97,7 @@ describe('Users (e2e)', () => {
       await request(app.getHttpServer())
         .delete('/api/users/me')
         .set('Authorization', `Bearer ${token}`)
+        .send({ currentPassword: PASSWORD })
         .expect(204);
 
       const prisma = app.get(PrismaService);

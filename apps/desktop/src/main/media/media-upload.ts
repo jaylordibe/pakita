@@ -201,6 +201,8 @@ export class PickedFiles {
 
 export interface UploadDependencies {
   readonly folder: MediaFolder;
+  /** False once the account has been signed out and its folder deleted. */
+  isFolderInUse(): boolean;
   /** `POST …/media/uploads`: where to send the bytes. */
   startUpload(body: {
     fileName: string;
@@ -224,6 +226,8 @@ export interface UploadDependencies {
     height: number;
     durationMs: number;
   }): Promise<Media>;
+  /** `DELETE /files/:id`: gives back an upload that will not be added. */
+  releaseUpload(fileId: string): Promise<void>;
   onProgress(progress: MediaUploadProgress): void;
 }
 
@@ -266,24 +270,33 @@ export async function uploadPickedVideo(
     contentType,
     sha256,
   });
-  progress('uploading', 0);
-  await dependencies.putFile(
-    upload.url,
-    upload.headers,
-    picked.path,
-    picked.sizeBytes,
-    (sentBytes) => progress('uploading', sentBytes),
-  );
-  progress('saving', picked.sizeBytes);
-  const media = await dependencies.createMedia({
-    fileId: upload.fileId,
-    name: input.name,
-    width: input.width,
-    height: input.height,
-    durationMs: input.durationMs,
-  });
+  let media: Media;
+  try {
+    progress('uploading', 0);
+    await dependencies.putFile(
+      upload.url,
+      upload.headers,
+      picked.path,
+      picked.sizeBytes,
+      (sentBytes) => progress('uploading', sentBytes),
+    );
+    progress('saving', picked.sizeBytes);
+    media = await dependencies.createMedia({
+      fileId: upload.fileId,
+      name: input.name,
+      width: input.width,
+      height: input.height,
+      durationMs: input.durationMs,
+    });
+  } catch (error) {
+    // It would count against the church's storage until it expired. A video
+    // that was added after all is refused, and stays.
+    await dependencies.releaseUpload(upload.fileId).catch(() => undefined);
+    throw error;
+  }
 
   // A copy for this laptop, put in place only if it still matches.
+  if (!dependencies.isFolderInUse()) return media;
   const { folder } = dependencies;
   folder.keepUploaded(media.sha256);
   await mkdir(folder.directory, { recursive: true });

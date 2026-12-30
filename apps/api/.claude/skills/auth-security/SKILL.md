@@ -43,6 +43,11 @@ service, which a self-hosted church server does not have.
 - Identity reads use `prisma.scoped`, so soft-deleted accounts cannot
   authenticate. Deletion and suspension are independent states — never one
   boolean.
+- A refresh token is exchanged once; presenting it again revokes its family,
+  as theft. The one exception is a lost reply: within 60 seconds, and only while
+  the replacement was never used, the exchange may be repeated
+  (`LOST_REPLY_WINDOW_MILLISECONDS` in `refresh-token.service.ts` holds the
+  exact rule). Never widen it without a security review.
 - Ending sessions = move the cutoff (`passwordChangedAt`) and revoke refresh
   families, always together (`RefreshTokenService.endAllSessions*`). A
   self-service password or email change then starts a fresh session for the
@@ -117,7 +122,8 @@ presents none.
 
 Every other public route carries its own `@Throttle({ default: { limit, ttl }
 })` (`refresh`: 10/min). So does every route that checks `currentPassword`
-(`/users/me/password`, `/users/me/email`, `/users/me/gdpr-erase`, 5/min — a
+(`/users/me/password`, `/users/me/email`, `/users/me/gdpr-erase`,
+`DELETE /users/me`, 5/min — a
 stolen access token must not become a password oracle) or hashes one for an
 administrator (`POST /users`, `PATCH /users/:id/password`, 20/min). E2e runs
 skip the route throttles (not the failed sign-in limit), so a new route limit

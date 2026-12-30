@@ -125,9 +125,8 @@ COPY --from=build     --chown=app:app /app/generated-prisma         ./node_modul
 COPY --from=build     --chown=app:app /app/apps/api/dist            ./dist
 COPY --from=build     --chown=app:app /app/apps/api/package.json    ./package.json
 # Strip the .js.map files. `tsconfig.json` sets `sourceMap: true` for local
-# debugging, but NOTHING in the runtime image consumes them: `source-map-support`
-# is a devDependency and so is absent from the pruned tree, and the container
-# runs plain `node dist/main.js` with no `--enable-source-maps`. So they are
+# debugging, but NOTHING in the runtime image consumes them: the
+# container runs plain `node dist/main.js` with no `--enable-source-maps`. So they are
 # inert weight that also embeds the original TypeScript — comments included — in
 # a production artifact. Deleted here rather than by disabling `sourceMap`, which
 # would take local debugging with it.

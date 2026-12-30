@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { buildOrderBy, MetaQueryDto } from '../../common/dto/meta-query.dto';
+import {
+  buildOrderBy,
+  MetaQueryDto,
+  SortOrder,
+} from '../../common/dto/meta-query.dto';
 import { PaginationMeta } from '../../common/dto/paginated-response.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { PermissionRow } from './dto/permission-response.dto';
@@ -26,7 +30,12 @@ export class PermissionsService {
     const [data, total] = await this.prisma.$transaction([
       this.prisma.permission.findMany({
         where,
-        orderBy: buildOrderBy(query, ['name', 'scope'] as const, 'name'),
+        orderBy: buildOrderBy(
+          query,
+          ['name', 'scope'] as const,
+          'name',
+          SortOrder.ASC,
+        ),
         skip: (page - 1) * perPage,
         take: perPage,
       }),

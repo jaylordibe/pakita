@@ -34,7 +34,31 @@ export class UsfmError extends Error {
 
 // Notes, figures, quotation references and alternate or published numbering
 // (`\vp 1a\vp*`): their whole content goes — it is not the verse's text.
-const NOTE_PATTERN = /\\(f|fe|ef|x|ex|fig|rq|ca|va|vp)\b[\s\S]*?\\\1\*/g;
+const NOTE_OPENING = /\\(f|fe|ef|x|ex|fig|rq|ca|va|vp)\b(?!\*)/g;
+
+/**
+ * Replaces each note with a space. One pass: a kind of note the rest of the
+ * file never closes is searched for once, not once per opening, so a file
+ * with thousands of unclosed notes still reads at once.
+ */
+function withoutNotes(source: string): string {
+  const unclosedKinds = new Set<string>();
+  let kept = '';
+  let position = 0;
+  for (const opening of source.matchAll(NOTE_OPENING)) {
+    const kind = opening[1]!;
+    if (opening.index < position || unclosedKinds.has(kind)) continue;
+    const closing = `\\${kind}*`;
+    const end = source.indexOf(closing, opening.index);
+    if (end < 0) {
+      unclosedKinds.add(kind);
+      continue;
+    }
+    kept += `${source.slice(position, opening.index)} `;
+    position = end + closing.length;
+  }
+  return kept + source.slice(position);
+}
 // Milestones (`\qt-s |who="Jesus"\*`, `\zaln-e\*`) and empty markers such
 // as `\ts\*` mark a position; they carry no text.
 const MILESTONE_PATTERN = /\\[a-z][a-z0-9]*(?:-[se][^\\]*?)?\\\*/g;
@@ -158,12 +182,12 @@ const TEXT_PARAGRAPH_MARKERS = new Set([
 ]);
 
 export function parseUsfmBook(source: string): ParsedBook {
-  const withoutNotes = source
-    .replace(/\r\n?/g, '\n')
-    .replace(NOTE_PATTERN, ' ')
-    .replace(MILESTONE_PATTERN, '');
-  const characterMarker = characterMarkerPatterns(withoutNotes);
-  const cleaned = withoutNotes
+  const marked = withoutNotes(source.replace(/\r\n?/g, '\n')).replace(
+    MILESTONE_PATTERN,
+    '',
+  );
+  const characterMarker = characterMarkerPatterns(marked);
+  const cleaned = marked
     .replace(ATTRIBUTE_PATTERN, '')
     .replace(characterMarker.close, '')
     .replace(characterMarker.open, '');

@@ -1,4 +1,4 @@
-import { BrowserWindow, screen } from 'electron';
+import { BrowserWindow, powerSaveBlocker, screen } from 'electron';
 
 import { IpcEvent, type LiveState } from '../../shared/ipc-contract';
 import { windowIcon } from '../app-icon';
@@ -25,7 +25,8 @@ export interface ProjectorOptions {
  * It follows the displays as they come and go: a disconnected projector
  * hides the output (the presentation keeps running), and reconnecting it
  * brings the output back on the same slide. A crashed page is recreated with
- * the current state.
+ * the current state. While it is open the computer keeps its displays awake:
+ * nobody touches the keyboard through a long reading.
  */
 export class Projector {
   private window: BrowserWindow | null = null;
@@ -35,6 +36,7 @@ export class Projector {
   private wasOnSecondaryDisplay = false;
   /** The placement the window has now (see `placementKey`). */
   private appliedPlacement: string | null = null;
+  private displayWakeId: number | null = null;
 
   constructor(private readonly options: ProjectorOptions) {
     const replace = () => {
@@ -51,11 +53,14 @@ export class Projector {
 
   open(): void {
     this.isOpen = true;
+    this.displayWakeId ??= powerSaveBlocker.start('prevent-display-sleep');
     this.place();
   }
 
   close(): void {
     this.isOpen = false;
+    if (this.displayWakeId !== null) powerSaveBlocker.stop(this.displayWakeId);
+    this.displayWakeId = null;
     this.wasOnSecondaryDisplay = false;
     this.status = 'off';
     this.appliedPlacement = null;

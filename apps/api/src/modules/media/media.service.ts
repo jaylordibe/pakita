@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Media, Prisma } from '@prisma/client';
 import type { AppAbility } from '../../common/authorization/app-ability';
-import { buildOrderBy } from '../../common/dto/meta-query.dto';
+import { buildOrderBy, SortOrder } from '../../common/dto/meta-query.dto';
 import { PaginationMeta } from '../../common/dto/paginated-response.dto';
 import { FilePurpose } from '../../common/enums/file-purpose.enum';
 import { MediaKind } from '../../common/enums/media-kind.enum';
@@ -60,6 +60,8 @@ export class MediaService {
   /**
    * Starts an upload: refuses early a video the quota cannot hold (checked
    * again, under the lock, when it is added), then signs a URL for the bytes.
+   * The person's other uploads not added yet count too: their bytes are, or
+   * will be, in storage.
    */
   async createUpload(
     workspaceId: string,
@@ -71,7 +73,12 @@ export class MediaService {
         'This server keeps no uploaded files, so it cannot take videos. Its administrator must configure object storage (STORAGE_PROVIDER).',
       );
     }
-    const usedBytes = await this.usedBytes(this.prisma, workspaceId);
+    const usedBytes =
+      (await this.usedBytes(this.prisma, workspaceId)) +
+      (await this.filesService.unattachedDirectUploadBytes(
+        actorId,
+        FilePurpose.BACKGROUND_VIDEO,
+      ));
     if (usedBytes + dto.sizeBytes > this.workspaceQuotaBytes) {
       throw Errors.mediaQuotaExceeded(this.workspaceQuotaBytes, usedBytes);
     }
@@ -192,7 +199,12 @@ export class MediaService {
     const [data, total] = await this.prisma.$transaction([
       this.prisma.scoped.media.findMany({
         where,
-        orderBy: buildOrderBy(query, MEDIA_SORTABLE_COLUMNS, 'name'),
+        orderBy: buildOrderBy(
+          query,
+          MEDIA_SORTABLE_COLUMNS,
+          'name',
+          SortOrder.ASC,
+        ),
         skip: (page - 1) * perPage,
         take: perPage,
       }),

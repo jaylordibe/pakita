@@ -41,4 +41,23 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     }
     return true;
   }
+
+  /**
+   * Says why a token was refused, so a client knows whether refreshing helps.
+   * Without this, passport's own bare 401 reports every case alike.
+   * `error` is what `JwtStrategy.validate` threw (it names its own reason);
+   * `info` is what passport-jwt found wrong before calling it.
+   */
+  override handleRequest<User>(
+    error: unknown,
+    user: User | false,
+    info: unknown,
+  ): User {
+    if (error instanceof Error) throw error;
+    if (user) return user;
+    const reason = info instanceof Error ? info : null;
+    if (reason?.name === 'TokenExpiredError') throw Errors.tokenExpired();
+    if (reason?.message === 'No auth token') throw Errors.tokenMissing();
+    throw Errors.tokenInvalid();
+  }
 }

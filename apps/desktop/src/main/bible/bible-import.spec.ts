@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { apiConstraints } from '../../shared/api/constraints';
+import { ApiError } from '../api/api-client';
 import {
   readUsfmFolder,
   type TranslationUploader,
@@ -156,9 +157,11 @@ describe('uploadTranslation', () => {
   it('says plainly when the short name is already published', async () => {
     const uploader = fakeUploader();
     uploader.createDraft = vi.fn(async () => {
-      throw Object.assign(new Error('Code already in use'), {
-        errorCode: 'UNIQUE_CONSTRAINT_VIOLATION',
-      });
+      throw new ApiError(
+        409,
+        'UNIQUE_CONSTRAINT_VIOLATION',
+        'Code already in use',
+      );
     });
     await expect(
       uploadTranslation(

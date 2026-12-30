@@ -5,8 +5,10 @@ import { apiConstraints } from '../../../shared/api/constraints';
 import type { AccountSummary } from '../../../shared/ipc-contract';
 import pakitaMark from '../assets/pakita-mark.png';
 import AppIcon from '../components/AppIcon.vue';
+import LeavePrompt from '../components/LeavePrompt.vue';
 import { messageOf } from '../errors';
 import { useSignOut } from '../sign-out';
+import { leave } from '../unsaved-changes';
 
 // Shown right after signing in with a password an administrator chose (a new
 // account, or a reset): the server answers nothing else until the person
@@ -121,8 +123,12 @@ const signOut = useSignOut(errorMessage, () => emit('signedOut'));
         >
           {{ isBusy ? 'Saving…' : 'Save password' }}
         </button>
-        <button type="button" @click="signOut">Sign out</button>
+        <!-- An edit may be waiting under this screen to be saved. -->
+        <button type="button" @click="leave(() => void signOut())">
+          Sign out
+        </button>
       </div>
+      <LeavePrompt />
     </form>
   </div>
 </template>

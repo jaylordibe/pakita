@@ -47,12 +47,16 @@ async function join(): Promise<void> {
   }
 }
 
-onMounted(async () => {
+async function load(): Promise<void> {
+  errorMessage.value = null;
+  isBusy.value = true;
   try {
     workspaces.value = await window.pakita.workspaces.list();
   } catch (error) {
     errorMessage.value = messageOf(error);
     return;
+  } finally {
+    isBusy.value = false;
   }
   const [only, ...others] = workspaces.value;
   if (props.opensOnlyChurch && only && others.length === 0) {
@@ -61,7 +65,8 @@ onMounted(async () => {
     // On failure the error shows with the list, to choose again.
     openingName.value = null;
   }
-});
+}
+onMounted(load);
 
 async function select(workspaceId: string): Promise<void> {
   isBusy.value = true;
@@ -129,6 +134,15 @@ async function select(workspaceId: string): Promise<void> {
         <AppIcon name="alert" />
         <span>{{ errorMessage }}</span>
       </p>
+      <button
+        v-if="workspaces === null && errorMessage"
+        type="button"
+        :disabled="isBusy"
+        data-testid="churches-retry"
+        @click="load"
+      >
+        Try again
+      </button>
       <button
         v-if="canGoBack"
         type="button"

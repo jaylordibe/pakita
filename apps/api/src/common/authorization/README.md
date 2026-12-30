@@ -275,16 +275,19 @@ owner still reads rank 100 on paper and must hold nothing in fact.
 ## Caching and invalidation
 
 Grants (not abilities — CASL rules don't round-trip through JSON) are cached in
-Redis under `authz:v1:grants:{epoch}:{userId}`.
+Redis under `authz:v1:grants:{epoch}:{userId}:{version}`, where `version` is the
+value of `authz:v1:user-version:{userId}`. Invalidating a user replaces that
+value. A request that read the database just before a revocation still stores
+what it read, but under the retired version, which nobody reads again.
 
-| change                                                           | invalidation                                                                                                                             |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| platform role assigned or revoked                                | `DEL` that one key                                                                                                                       |
-| membership added, role changed, suspended, reactivated, or ended | `DEL` that one key                                                                                                                       |
-| invitation accepted                                              | `DEL` the acceptor's key                                                                                                                 |
-| ownership transferred                                            | `DEL` **both** parties' keys                                                                                                             |
-| workspace soft-deleted                                           | `DEL` every membership holder's key — every status, not just active, since a cached set written while they were active may still be live |
-| a **role's** permission set changes                              | `INCR authz:epoch` — retires every cached grant at once                                                                                  |
+| change                                                           | invalidation                                                                                                                                 |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| platform role assigned or revoked                                | New version for that user                                                                                                                    |
+| membership added, role changed, suspended, reactivated, or ended | New version for that user                                                                                                                    |
+| invitation accepted                                              | New version for the acceptor                                                                                                                 |
+| ownership transferred                                            | New version for **both** parties                                                                                                             |
+| workspace soft-deleted, deactivated or reactivated               | New version for every membership holder — every status, not just active, since a cached set written while they were active may still be live |
+| a **role's** permission set changes                              | `INCR authz:epoch` — retires every cached grant at once                                                                                      |
 
 Version the key (`v1` above) whenever `AuthorizationGrants` changes shape.
 During a rolling deploy both builds are live at once, so without it the new code

@@ -161,12 +161,12 @@ test('opens the editor with what was read, and saves to this church', async () =
   await operator.getByTestId('slide-part').fill('Opening verse');
   // Changed since it was read: going back asks first.
   await operator.getByTestId('song-import-review').click();
-  await expect(operator.getByTestId('song-leave-confirm')).toBeVisible();
+  await expect(operator.getByTestId('leave-confirm')).toBeVisible();
   await operator.getByRole('button', { name: 'Keep editing' }).click();
   // Leaving another way asks too: another New song keeps the changes until
   // the operator says otherwise.
   await operator.getByTestId('new-song').click();
-  await expect(operator.getByTestId('song-leave-confirm')).toBeVisible();
+  await expect(operator.getByTestId('leave-confirm')).toBeVisible();
   await operator.getByRole('button', { name: 'Keep editing' }).click();
   await expect(operator.getByTestId('song-title')).toHaveValue('Pasted Song');
   await operator.getByTestId('song-save').click();

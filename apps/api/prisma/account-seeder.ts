@@ -1,10 +1,10 @@
-import * as bcrypt from 'bcrypt';
 import type { PrismaClient } from '@prisma/client';
 import { SeededRoleName } from '../src/common/enums/seeded-role-name.enum';
 import {
   accountPasswordMessage,
   isAccountPassword,
 } from '../src/common/util/account-password.util';
+import { hashPassword } from '../src/common/util/password-hashing.util';
 import { HELD_MEMBERSHIP_OF_LIVE_WORKSPACE } from '../src/modules/authorization/platform-account.policy';
 import { assignPlatformRole } from './rbac-seeder';
 
@@ -12,9 +12,6 @@ import { assignPlatformRole } from './rbac-seeder';
 // that passes the account password rule. Shared by `prisma/seed.ts` (the
 // SEED_* admin and user) and `prisma/sample-church.ts` (the sample church's
 // people), so both make an account the same way.
-
-// Same cost factor as UsersService. Keep in sync if that constant changes.
-const BCRYPT_ROUNDS = 12;
 
 export interface SeedUser {
   label: string;
@@ -40,8 +37,12 @@ export async function upsertSeedUser(
   user: SeedUser,
 ): Promise<void> {
   const email = user.email.toLowerCase();
-  // `findFirst`: email is unique only among live rows (partial index).
-  const existing = await prisma.user.findFirst({ where: { email } });
+  // Email is unique only among live rows (partial index), so deleted accounts
+  // may hold it too: the live one is the account, whichever was made first.
+  const existing = await prisma.user.findFirst({
+    where: { email },
+    orderBy: { deletedAt: { sort: 'desc', nulls: 'first' } },
+  });
 
   // Platform roles never go to a deleted account: restoring one by seeding
   // would hand the administrator role to whatever the row was before.
@@ -78,7 +79,7 @@ export async function upsertSeedUser(
     const created = await prisma.user.create({
       data: {
         email,
-        password: await bcrypt.hash(user.password, BCRYPT_ROUNDS),
+        password: await hashPassword(user.password),
         passwordChangedAt: new Date(),
         firstName: user.firstName,
         lastName: user.lastName,

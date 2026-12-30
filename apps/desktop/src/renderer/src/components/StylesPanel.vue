@@ -11,6 +11,7 @@ import {
 import { messageOf } from '../errors';
 import { matchesName } from '../name-search';
 import { vTooltip } from '../tooltip';
+import { useUnsavedChanges } from '../unsaved-changes';
 import AppIcon from './AppIcon.vue';
 import StyleBar from './StyleBar.vue';
 import TextBoxEditor from './TextBoxEditor.vue';
@@ -118,6 +119,10 @@ function isShown({ textBox: box, ...style }: StyleSettings): boolean {
 
 async function load(): Promise<void> {
   styles.value = await window.pakita.styles.list();
+  // Edits to a style deleted elsewhere can no longer be reached or saved.
+  for (const id of drafts.keys()) {
+    if (id && !styles.value.some((style) => style.id === id)) drafts.delete(id);
+  }
   if (!isEditing.value || isDirty.value || styleId.value === null) return;
   // A change synchronised from elsewhere never replaces unsaved edits, and
   // the same style coming back leaves "Saved" standing.
@@ -127,7 +132,11 @@ async function load(): Promise<void> {
 
 // Unsaved changes to a style, kept while the operator looks at another one:
 // moving between styles never throws edits away. A new style's are under ''.
-const drafts = new Map<string, StyleSettings>();
+const drafts = reactive(new Map<string, StyleSettings>());
+useUnsavedChanges(
+  () => (isEditing.value && isDirty.value) || drafts.size > 0,
+  'Leaving loses the changes to your styles.',
+);
 // Bumped whenever another style is opened, so a save or delete that finishes
 // afterwards never retargets the form.
 let opened = 0;
@@ -137,7 +146,6 @@ function open(id: string | null): void {
     if (id === styleId.value) return;
     const key = styleId.value ?? '';
     if (isDirty.value) drafts.set(key, settingsOf(form));
-    else drafts.delete(key);
   }
   opened += 1;
   styleId.value = id;
@@ -147,8 +155,11 @@ function open(id: string | null): void {
   errorMessage.value = null;
   fill(stored.value ?? blank());
   const draft = drafts.get(id ?? '');
-  // The form's watcher marks it changed, as it was when left.
-  if (draft) Object.assign(form, settingsOf(draft));
+  if (draft) {
+    drafts.delete(id ?? '');
+    // The form's watcher marks it changed, as it was when left.
+    Object.assign(form, settingsOf(draft));
+  }
 }
 
 const look = computed(() => lookOf(form));

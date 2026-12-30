@@ -5,6 +5,7 @@ import { buildOrderBy } from '../../common/dto/meta-query.dto';
 import { PaginationMeta } from '../../common/dto/paginated-response.dto';
 import { PlaylistItemKind } from '../../common/enums/playlist-item-kind.enum';
 import { Errors } from '../../common/errors/errors';
+import { toDateOnly } from '../../common/util/date-only.util';
 import { rejectNullFields } from '../../common/util/reject-null-fields.util';
 import {
   isRetriedCreate,
@@ -55,20 +56,23 @@ export class PlaylistsService {
     dto: CreatePlaylistDto,
     actorId: string,
   ): Promise<PlaylistWithItems> {
-    if (dto.id) {
-      const held = await this.prisma.playlist.findUnique({
-        where: { id: dto.id },
-        select: RETRIED_CREATE_SELECT,
-      });
-      if (isRetriedCreate(held, workspaceId, actorId)) {
-        return this.loadById(workspaceId, dto.id);
-      }
-    }
-    await this.assertReferencesValid(workspaceId, dto.items);
+    rejectNullFields(dto, ['id']);
     const playlistId = await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
         workspaceId,
+      );
+      if (dto.id) {
+        const held = await transaction.playlist.findUnique({
+          where: { id: dto.id },
+          select: RETRIED_CREATE_SELECT,
+        });
+        if (isRetriedCreate(held, workspaceId, actorId)) return dto.id;
+      }
+      const translationCodes = await assertReferencesValid(
+        transaction,
+        workspaceId,
+        dto.items,
       );
       const playlist = await transaction.playlist.create({
         data: {
@@ -81,7 +85,7 @@ export class PlaylistsService {
           updatedBy: actorId,
         },
       });
-      await writeItems(transaction, playlist.id, dto.items);
+      await writeItems(transaction, playlist.id, dto.items, translationCodes);
       return playlist.id;
     });
     return this.loadById(workspaceId, playlistId);
@@ -155,18 +159,19 @@ export class PlaylistsService {
     rejectNullFields(dto, ['name', 'items', 'expectedSyncVersion']);
     const existing = await this.findById(workspaceId, playlistId, ability);
     this.assertMayAct(ability, 'update', existing);
-    await this.assertReferencesValid(workspaceId, dto.items, existing.items);
+    const translationCodes = await assertReferencesValid(
+      this.prisma,
+      workspaceId,
+      dto.items,
+      existing.items,
+    );
     await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
         workspaceId,
       );
       // Under the counter's lock, so no other write can slip in between.
-      const current = await transaction.playlist.findFirst({
-        where: { id: playlistId, deletedAt: null },
-        select: { syncVersion: true },
-      });
-      if (!current) throw Errors.resourceNotFound('Playlist');
+      const current = await this.assertStillLive(transaction, playlistId);
       if (
         dto.expectedSyncVersion !== undefined &&
         dto.expectedSyncVersion !== current.syncVersion
@@ -179,16 +184,14 @@ export class PlaylistsService {
         where: { id: playlistId },
         data: {
           ...(dto.name !== undefined && { name: dto.name }),
-          ...(dto.serviceDate !== undefined && {
-            serviceDate: toDateOnly(dto.serviceDate),
-          }),
+          serviceDate: toDateOnly(dto.serviceDate),
           syncVersion,
           updatedBy: actorId,
         },
       });
       if (dto.items) {
         await transaction.playlistItem.deleteMany({ where: { playlistId } });
-        await writeItems(transaction, playlistId, dto.items);
+        await writeItems(transaction, playlistId, dto.items, translationCodes);
       }
     });
     return this.loadById(workspaceId, playlistId);
@@ -208,6 +211,7 @@ export class PlaylistsService {
         transaction,
         workspaceId,
       );
+      await this.assertStillLive(transaction, playlistId);
       await transaction.playlist.update({
         where: { id: playlistId },
         data: {
@@ -220,81 +224,18 @@ export class PlaylistsService {
     });
   }
 
-  // Each item's fields match its kind, and what it names exists: songs in
-  // THIS workspace (never another's), translations published.
-  //
-  // Except what the playlist already holds: a song or translation deleted
-  // after it was added stays in the playlist (laptops show it as not ready),
-  // so the playlist can still be saved with it. Only a reference new to the
-  // playlist must exist; a held one was checked when it was added.
-  private async assertReferencesValid(
-    workspaceId: string,
-    items: readonly PlaylistItemInputDto[] | undefined,
-    heldItems: readonly PlaylistItem[] = [],
-  ): Promise<void> {
-    const heldSongs = new Set(
-      heldItems.flatMap((held) => (held.songId ? [held.songId] : [])),
-    );
-    const heldTranslations = new Set(
-      heldItems.flatMap((held) =>
-        held.bibleTranslationId ? [held.bibleTranslationId] : [],
-      ),
-    );
-    const problems: Problem[] = [];
-    (items ?? []).forEach((playlistItem, index) =>
-      problems.push(...itemShapeProblems(playlistItem, index)),
-    );
-    if (problems.length > 0) throw Errors.validationFailed(problems);
-
-    const songIds = unique(
-      (items ?? []).flatMap((playlistItem) =>
-        playlistItem.songId ? [playlistItem.songId] : [],
-      ),
-    );
-    const translationIds = unique(
-      (items ?? []).flatMap((playlistItem) =>
-        playlistItem.bibleTranslationId
-          ? [playlistItem.bibleTranslationId]
-          : [],
-      ),
-    );
-    const [songs, translations] = await Promise.all([
-      this.prisma.scoped.song.findMany({
-        where: { workspaceId, id: { in: songIds } },
-        select: { id: true },
-      }),
-      this.prisma.bibleTranslation.findMany({
-        where: { id: { in: translationIds }, isPublished: true },
-        select: { id: true },
-      }),
-    ]);
-    const knownSongs = new Set(songs.map((song) => song.id));
-    const knownTranslations = new Set(
-      translations.map((translation) => translation.id),
-    );
-    (items ?? []).forEach((playlistItem, index) => {
-      if (
-        playlistItem.songId &&
-        !knownSongs.has(playlistItem.songId) &&
-        !heldSongs.has(playlistItem.songId)
-      ) {
-        problems.push({
-          field: `items[${index}].songId`,
-          constraints: ['no such song in this workspace'],
-        });
-      }
-      if (
-        playlistItem.bibleTranslationId &&
-        !knownTranslations.has(playlistItem.bibleTranslationId) &&
-        !heldTranslations.has(playlistItem.bibleTranslationId)
-      ) {
-        problems.push({
-          field: `items[${index}].bibleTranslationId`,
-          constraints: ['no such published Bible translation'],
-        });
-      }
+  // Under the counter's lock, which every playlist write takes: a playlist
+  // deleted since it was read is neither edited nor deleted again.
+  private async assertStillLive(
+    transaction: Prisma.TransactionClient,
+    playlistId: string,
+  ): Promise<{ syncVersion: number }> {
+    const live = await transaction.playlist.findFirst({
+      where: { id: playlistId, deletedAt: null },
+      select: { syncVersion: true },
     });
-    if (problems.length > 0) throw Errors.validationFailed(problems);
+    if (!live) throw Errors.resourceNotFound('Playlist');
+    return live;
   }
 
   private assertMayAct(
@@ -366,6 +307,7 @@ async function writeItems(
   transaction: Prisma.TransactionClient,
   playlistId: string,
   items: readonly PlaylistItemInputDto[],
+  translationCodes: ReadonlyMap<string, string | null>,
 ): Promise<void> {
   await transaction.playlistItem.createMany({
     data: items.map((playlistItem, position) => ({
@@ -375,6 +317,9 @@ async function writeItems(
       songId: playlistItem.songId ?? null,
       arrangementName: playlistItem.arrangementName ?? null,
       bibleTranslationId: playlistItem.bibleTranslationId ?? null,
+      bibleTranslationCode: playlistItem.bibleTranslationId
+        ? (translationCodes.get(playlistItem.bibleTranslationId) ?? null)
+        : null,
       bookCode: playlistItem.bookCode ?? null,
       startChapter: playlistItem.startChapter ?? null,
       startVerse: playlistItem.startVerse ?? null,
@@ -384,8 +329,85 @@ async function writeItems(
   });
 }
 
-function toDateOnly(value: string | null | undefined): Date | null {
-  return value ? new Date(`${value}T00:00:00.000Z`) : null;
-}
-
 const unique = <Value>(values: readonly Value[]) => [...new Set(values)];
+
+// Each item's fields match its kind, and what it names exists: songs in
+// THIS workspace (never another's), translations published.
+//
+// Except what the playlist already holds: a song or translation deleted
+// after it was added stays in the playlist (laptops show it as not ready),
+// so the playlist can still be saved with it. Only a reference new to the
+// playlist must exist; a held one was checked when it was added.
+//
+// Returns the code of every translation the items name, by id.
+async function assertReferencesValid(
+  database: Prisma.TransactionClient,
+  workspaceId: string,
+  items: readonly PlaylistItemInputDto[] | undefined,
+  heldItems: readonly PlaylistItem[] = [],
+): Promise<ReadonlyMap<string, string | null>> {
+  const heldSongs = new Set(
+    heldItems.flatMap((held) => (held.songId ? [held.songId] : [])),
+  );
+  const heldTranslations = new Map(
+    heldItems.flatMap((held) =>
+      held.bibleTranslationId
+        ? [[held.bibleTranslationId, held.bibleTranslationCode] as const]
+        : [],
+    ),
+  );
+  const problems: Problem[] = [];
+  (items ?? []).forEach((playlistItem, index) =>
+    problems.push(...itemShapeProblems(playlistItem, index)),
+  );
+  if (problems.length > 0) throw Errors.validationFailed(problems);
+
+  const songIds = unique(
+    (items ?? []).flatMap((playlistItem) =>
+      playlistItem.songId ? [playlistItem.songId] : [],
+    ),
+  );
+  const translationIds = unique(
+    (items ?? []).flatMap((playlistItem) =>
+      playlistItem.bibleTranslationId ? [playlistItem.bibleTranslationId] : [],
+    ),
+  );
+  const [songs, translations] = await Promise.all([
+    database.song.findMany({
+      where: { workspaceId, id: { in: songIds }, deletedAt: null },
+      select: { id: true },
+    }),
+    database.bibleTranslation.findMany({
+      where: { id: { in: translationIds }, isPublished: true },
+      select: { id: true, code: true },
+    }),
+  ]);
+  const knownSongs = new Set(songs.map((song) => song.id));
+  const knownTranslations = new Map(
+    translations.map((translation) => [translation.id, translation.code]),
+  );
+  (items ?? []).forEach((playlistItem, index) => {
+    if (
+      playlistItem.songId &&
+      !knownSongs.has(playlistItem.songId) &&
+      !heldSongs.has(playlistItem.songId)
+    ) {
+      problems.push({
+        field: `items[${index}].songId`,
+        constraints: ['no such song in this workspace'],
+      });
+    }
+    if (
+      playlistItem.bibleTranslationId &&
+      !knownTranslations.has(playlistItem.bibleTranslationId) &&
+      !heldTranslations.has(playlistItem.bibleTranslationId)
+    ) {
+      problems.push({
+        field: `items[${index}].bibleTranslationId`,
+        constraints: ['no such published Bible translation'],
+      });
+    }
+  });
+  if (problems.length > 0) throw Errors.validationFailed(problems);
+  return new Map([...heldTranslations, ...knownTranslations]);
+}

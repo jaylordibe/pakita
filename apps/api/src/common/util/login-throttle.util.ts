@@ -63,6 +63,9 @@ export const SIGN_IN_ADDRESS_THROTTLER = 'sign-in-address';
 /** Route metadata `@ThrottleSignIn()` sets; the address throttler counts only these. */
 export const IS_SIGN_IN_ATTEMPT_KEY = 'isSignInAttempt';
 
+/** Password sign-in attempts one address may make (see below). */
+export const SIGN_IN_ADDRESS_THROTTLE = { limit: 30, ttl: 60_000 } as const;
+
 /**
  * Password sign-in attempts per address, across every identifier and both
  * sign-in forms: 30 a minute. The per-identifier key stops one account being
@@ -83,8 +86,7 @@ export const IS_SIGN_IN_ATTEMPT_KEY = 'isSignInAttempt';
 export function signInAddressThrottler(isTest: boolean): ThrottlerOptions {
   return {
     name: SIGN_IN_ADDRESS_THROTTLER,
-    limit: 30,
-    ttl: 60_000,
+    ...SIGN_IN_ADDRESS_THROTTLE,
     generateKey: passwordSignInThrottleKey,
     // A named throttler's own skipIf REPLACES the module-wide one, so the
     // test-run skip is repeated here.

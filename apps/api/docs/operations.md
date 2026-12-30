@@ -1,7 +1,7 @@
 # Operational readiness
 
 **What this document is.** An honest inventory of which operational controls
-this template actually implements and which it merely gives you a place to put.
+Pakita actually implements and which it merely gives you a place to put.
 The distinction matters more than the list: a control that exists only as prose
 is a control nobody is running, and a checklist that does not say which is which
 converts documentation into a false sense of coverage.
@@ -25,15 +25,18 @@ down. Where the answer is "you have to do this", it says so.
 
 | Control | Status | Where |
 |---|---|---|
-| Daily Postgres dump | ❌ Operator-owned | Not in this repository. Your platform's managed backups, or a scheduled `pg_dump` you run. |
-| Backup **scheduling** | ❌ Operator-owned | Until you schedule one, **there are no backups.** |
-| Off-site copy | ❌ Operator-owned | A dump kept on the same host as the database is lost with that host. |
+| Database and file backup | ⚙️ Scaffolded | `deploy/backup.sh` copies both, with checksums and the version that made them. |
+| Backup **scheduling** | ❌ Operator-owned | `update.sh` takes one before every update. Beyond that, until you schedule `backup.sh`, **there are no regular backups.** |
+| Off-site copy | ❌ Operator-owned | A backup kept on the same host as the database is lost with that host. |
 | Backup **encryption** | ❌ Operator-owned | A plain dump contains every user's PII and bcrypt hashes in plaintext-at-rest. |
-| Restore **verification** | ❌ Operator-owned | Nothing in this repository exercises a restore. An unverified backup is a hypothesis, not a recovery plan. |
-| Managed PITR | ❌ Operator-owned | On the production checklist in the root `README.md`. Strongly preferred over plain dumps — it is the only option here that gives a real RPO. |
-| Redis durability | ❌ Operator-owned | Enable AOF (`appendonly yes` on persistent storage) or use a managed Redis with persistence. **Queued jobs are exactly as durable as the Redis they live in**, and there is deliberately no in-memory fallback. |
+| Restore **verification** | ✅ Implemented for the kit | Every run of the API workflow, releases included, backs up, updates and restores a server from the built images (`.github/scripts/deploy-round-trip.sh`). Your own backups are only proven by restoring one. |
+| Managed PITR | ❌ Operator-owned | Strongly preferred over plain dumps where a managed database is used — it is the only option here that gives a real RPO. |
+| Redis durability | ✅ In the deploy kit | `deploy/compose.yaml` runs Redis with AOF on a volume. Elsewhere, enable it or use a managed Redis with persistence. **Queued jobs are exactly as durable as the Redis they live in**, and there is deliberately no in-memory fallback. |
 
 ### After any restore: rotate every workspace's sync epoch
+
+`deploy/restore.sh` does this, and ends every sign-in from before the restore.
+A database restored any other way needs it done by hand:
 
 Pakita's desktops keep an offline copy of each workspace and ask only for
 changes after the version they last saw. A restored database reuses version
@@ -52,20 +55,10 @@ was ahead of the restored point can silently miss changes.
 
 ### RPO / RTO
 
-This template **does not set** an RPO or RTO, because neither is a property of
-code — both are consequences of infrastructure you choose.
-
-What the shipped configuration implies, if you install the cron line and change
-nothing else:
-
-- **RPO ≈ 24 hours.** One dump per day, 14 days kept on the same disk.
-  Everything since the last dump is lost.
-- **RTO = unbounded.** No restore has been rehearsed, and the only copy is on
-  the host that failed.
-
-Both are unacceptable for anything holding real user data. Managed Postgres with
-PITR moves RPO to minutes and RTO to a documented restore; that is the intended
-path, and the dump script is a stopgap for a single-box deployment.
+Neither is set here, because neither is a property of code. With the deploy
+kit, the RPO is the time since the last `backup.sh` you ran and copied off the
+machine, and the RTO is a restore (`deploy/README.md`, "Back up and restore").
+Managed Postgres with PITR moves RPO to minutes.
 
 ---
 
@@ -103,7 +96,8 @@ cannot, without work.
 
 | Control | Status | Where |
 |---|---|---|
-| Migration-vs-data safety gate | ❌ Not implemented | CI applies migrations to an empty database only (e2e). Whether a migration applies to populated data, and whether the released build can serve on the new schema during the swap window, is a review-time check — see "A release that is not backwards-compatible" in `docs/deployment/README.md`. |
+| Migrations match the schema | ✅ Implemented | CI applies every migration to an empty database and compares the result with `schema.prisma`. |
+| Migration-vs-data safety gate | ❌ Not implemented | CI applies migrations to an empty database only. Whether a migration applies to populated data, and whether the released build can serve on the new schema during the swap window, is a review-time check — see "A release that is not backwards-compatible" in `docs/deployment/README.md`. |
 | Connection-pool sizing | ✅ Implemented (sizing operator-owned) | Explicit pg pool: `DATABASE_POOL_MAX` (default 10) with a bounded acquire timeout (`DATABASE_CONNECTION_TIMEOUT_MS`). Every API and worker process holds its own pool — keep (instances × `DATABASE_POOL_MAX`) under `max_connections`; see `docs/deployment/README.md` §3. |
 
 ### Expand/contract policy
@@ -164,19 +158,13 @@ checklist and is not included.
 
 ## Rollback
 
-⚙️ **Partially scaffolded.**
+✅ **Implemented in the deploy kit, by restore.**
 
-The deploy stops the old container and starts the new one, waiting on its
-healthcheck; a failed healthcheck fails the workflow. But the image is built
-**on the server** rather than in CI, there is no registry, no immutable tag, and
-therefore **no previous image to roll back to** — recovery means redeploying an
-earlier commit and rebuilding.
+Every release is an immutable pair of images under its version tag. An update
+takes a backup first, and restoring that backup brings back the version that
+made it. Nothing rolls back on its own: `update.sh` says when the new version
+is not healthy, and a person decides.
 
-Immutable images, commit-SHA tags, digest-pinned deploys, SBOM generation,
-signing, and automated rollback to the previous healthy digest are deliberately
-**out of scope** for this template and require a registry decision. See the
-deployment docs.
-
-Database rollback is separate and harder: migrations are forward-only, so a
-schema change is reversed by restoring a backup, not by re-running a deploy.
-That is another reason the backup gaps at the top of this document matter.
+Database rollback is that same restore: migrations are forward-only, so a
+schema change is undone by a backup, never by running an older version on the
+migrated database.

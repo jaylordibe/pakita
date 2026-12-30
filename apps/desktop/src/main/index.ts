@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } from 'electron';
 import { join } from 'node:path';
 import { z } from 'zod';
 
@@ -9,6 +9,7 @@ import {
   themeFontValues,
   themeTextAlignValues,
   backgroundKindValues,
+  songSectionKindValues,
 } from '../shared/api/enums';
 import {
   type ClipboardCopy,
@@ -27,7 +28,9 @@ import { APP_VERSION } from './app-version';
 import { showDevelopmentDockIcon, windowIcon } from './app-icon';
 import { keepTestWindowsOffScreen } from './off-screen-for-tests';
 import { bibleTranslationInputSchema } from './bible/bible-translation-input';
+import { applicationMenuTemplate } from './application-menu';
 import { registerIpcHandler } from './ipc-registry';
+import { RepeatLimit } from './repeat-limit';
 import {
   installWebContentsGuards,
   registerAppSchemePrivileges,
@@ -72,6 +75,8 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 let operatorWindow: BrowserWindow | null = null;
+/** The operator window holds edits that quitting would lose. */
+let hasUnsavedChanges = false;
 
 function pageUrl(page: 'index' | 'projector'): string {
   return developmentServerUrl
@@ -118,61 +123,72 @@ const churchName = z
   .max(churchNameLimits.maxLength);
 const invitationLimits = apiConstraints.CreateWorkspaceInvitationDto;
 const invitationCodeLimits = apiConstraints.AcceptWorkspaceInvitationDto.token;
+const songLimits = apiConstraints.CreateSongDto;
+const sectionLimits = apiConstraints.SongSectionInputDto;
+const arrangementLimits = apiConstraints.SongArrangementInputDto;
+const sectionKey = z.string().regex(new RegExp(sectionLimits.key.pattern));
+const expectedSyncVersion = z
+  .number()
+  .int()
+  .min(apiConstraints.UpdateSongDto.expectedSyncVersion.minimum)
+  .optional();
 const songInputSchema = z
   .object({
-    title: z.string().min(1).max(200),
-    artist: z.string().max(200).nullable(),
+    title: z
+      .string()
+      .min(songLimits.title.minLength)
+      .max(songLimits.title.maxLength),
+    artist: z.string().max(songLimits.artist.maxLength).nullable(),
     styleId: uuid.nullable().optional(),
     sections: z
       .array(
         z
           .object({
-            key: z.string().min(1).max(40),
-            kind: z.enum([
-              'verse',
-              'chorus',
-              'bridge',
-              'intro',
-              'outro',
-              'custom',
-            ]),
-            label: z.string().min(1).max(60),
-            lyrics: z.string().min(1).max(10_000),
+            key: sectionKey,
+            kind: z.enum(songSectionKindValues),
+            label: z
+              .string()
+              .min(sectionLimits.label.minLength)
+              .max(sectionLimits.label.maxLength),
+            lyrics: z
+              .string()
+              .min(sectionLimits.lyrics.minLength)
+              .max(sectionLimits.lyrics.maxLength),
             // How each slide looks where it differs from the song's style; null: as it.
             slideStyles: z
               .array(slideStyleSchema.nullable())
-              .max(
-                apiConstraints.SongSectionInputDto.slideStyles.maxItems ??
-                  Infinity,
-              )
+              .max(sectionLimits.slideStyles.maxItems)
               .optional(),
             // Each slide's shortcut key; null: none.
             slideShortcutKeys: z
               .array(z.string().regex(SHORTCUT_KEY).nullable())
-              .max(
-                apiConstraints.SongSectionInputDto.slideShortcutKeys.maxItems ??
-                  Infinity,
-              )
+              .max(sectionLimits.slideShortcutKeys.maxItems)
               .optional(),
           })
           .strict(),
       )
-      .min(1)
-      .max(100),
+      .min(songLimits.sections.minItems)
+      .max(songLimits.sections.maxItems),
     arrangements: z
       .array(
         z
           .object({
-            name: z.string().min(1).max(60),
+            name: z
+              .string()
+              .min(arrangementLimits.name.minLength)
+              .max(arrangementLimits.name.maxLength),
             isDefault: z.boolean(),
-            sectionKeys: z.array(z.string().max(40)).min(1).max(200),
+            sectionKeys: z
+              .array(sectionKey)
+              .min(arrangementLimits.sectionKeys.minItems)
+              .max(arrangementLimits.sectionKeys.maxItems),
           })
           .strict(),
       )
-      .min(1)
-      .max(20)
+      .min(songLimits.arrangements.minItems)
+      .max(songLimits.arrangements.maxItems)
       .optional(),
-    expectedSyncVersion: z.number().int().positive().optional(),
+    expectedSyncVersion,
   })
   .strict();
 
@@ -181,12 +197,17 @@ const chapterNumber = z.number().int().min(1).max(200);
 const verseNumber = z.number().int().min(1).max(200);
 
 const hexColour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const textScaleLimits = apiConstraints.CreateStyleDto.textScale;
 const styleInputSchema = z
   .object({
     name: z.string().trim().min(1).max(60),
     textColor: hexColour,
     font: z.enum(themeFontValues),
-    textScale: z.number().int().min(50).max(200),
+    textScale: z
+      .number()
+      .int()
+      .min(textScaleLimits.minimum)
+      .max(textScaleLimits.maximum),
     textAlign: z.enum(themeTextAlignValues),
     textBox: textBoxSchema,
     // Only ever chosen: another style is made the default instead.
@@ -194,9 +215,14 @@ const styleInputSchema = z
     isBibleDefault: z.literal(true).optional(),
   })
   .strict();
+const backgroundNameLimits = apiConstraints.CreateBackgroundDto.name;
 const backgroundInputSchema = z
   .object({
-    name: z.string().trim().min(1).max(60),
+    name: z
+      .string()
+      .trim()
+      .min(backgroundNameLimits.minLength)
+      .max(backgroundNameLimits.maxLength),
     kind: z.enum(backgroundKindValues),
     color: hexColour,
     gradient: z.enum(themeBackgroundValues).nullable().optional(),
@@ -204,12 +230,25 @@ const backgroundInputSchema = z
   })
   .strict();
 
+const mediaLimits = apiConstraints.CreateMediaDto;
+const mediaName = z
+  .string()
+  .trim()
+  .min(mediaLimits.name.minLength)
+  .max(mediaLimits.name.maxLength);
+const wholeNumberIn = (range: { minimum: number; maximum: number }) =>
+  z.number().int().min(range.minimum).max(range.maximum);
+
 const playlistItemInputSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('song'),
       songId: uuid,
-      arrangementName: z.string().min(1).max(60).optional(),
+      arrangementName: z
+        .string()
+        .min(arrangementLimits.name.minLength)
+        .max(arrangementLimits.name.maxLength)
+        .optional(),
     })
     .strict(),
   z
@@ -225,12 +264,17 @@ const playlistItemInputSchema = z.discriminatedUnion('kind', [
     .strict(),
 ]);
 
+const playlistLimits = apiConstraints.CreatePlaylistDto;
 const playlistInputSchema = z
   .object({
-    name: z.string().trim().min(1).max(120),
+    name: z
+      .string()
+      .trim()
+      .min(playlistLimits.name.minLength)
+      .max(playlistLimits.name.maxLength),
     serviceDate: z.iso.date().nullable(),
-    items: z.array(playlistItemInputSchema).max(100),
-    expectedSyncVersion: z.number().int().positive().optional(),
+    items: z.array(playlistItemInputSchema).max(playlistLimits.items.maxItems),
+    expectedSyncVersion,
   })
   .strict();
 
@@ -250,16 +294,30 @@ async function start(): Promise<void> {
   controller.initialize();
   controller.startUpdateChecks();
 
-  // Close the database cleanly before the process exits: hold the quit once,
-  // let the worker finish its statement and close, then quit for real.
+  // Every way out (quitting, closing the operator window) comes through here
+  // once. Unsaved edits are asked about first, while everything, the
+  // projector included, still runs; then the database closes cleanly before
+  // the process exits: the worker finishes its statement, and the app quits
+  // for real.
+  let isQuitting = false;
   let isShutDown = false;
   app.on('before-quit', (event) => {
     if (isShutDown) return;
     event.preventDefault();
-    void controller.shutdown().finally(() => {
-      isShutDown = true;
-      app.quit();
-    });
+    if (isQuitting) return;
+    isQuitting = true;
+    void (async () => {
+      if (!(await mayLoseChanges())) {
+        isQuitting = false;
+        return;
+      }
+      try {
+        await controller.shutdown();
+      } finally {
+        isShutDown = true;
+        app.quit();
+      }
+    })();
   });
 
   // Every channel belongs to the operator window, except reading the live
@@ -317,6 +375,9 @@ async function start(): Promise<void> {
       return { text, html: html.length > MAX_PASTE_HTML_LENGTH ? '' : html };
     },
   );
+  handle(IpcChannel.appSetUnsavedChanges, z.boolean(), (hasChanges) => {
+    hasUnsavedChanges = hasChanges;
+  });
   handle(IpcChannel.databaseGetHealth, noPayload, () =>
     controller.getDatabaseHealth(),
   );
@@ -552,7 +613,7 @@ async function start(): Promise<void> {
   handle(IpcChannel.mediaPickImage, noPayload, () => controller.pickImage());
   handle(
     IpcChannel.mediaUploadImage,
-    z.object({ token: uuid, name: z.string().trim().min(1).max(80) }).strict(),
+    z.object({ token: uuid, name: mediaName }).strict(),
     ({ token, name }) => controller.uploadImage(token, name),
   );
   handle(
@@ -560,24 +621,13 @@ async function start(): Promise<void> {
     z
       .object({
         token: uuid,
-        name: z.string().trim().min(1).max(80),
-        width: z.number().int().min(1).max(1920),
-        height: z.number().int().min(1).max(1920),
-        durationMs: z
-          .number()
-          .int()
-          .min(1)
-          .max(60 * 60 * 1000),
+        name: mediaName,
+        width: wholeNumberIn(mediaLimits.width),
+        height: wholeNumberIn(mediaLimits.height),
+        durationMs: wholeNumberIn(mediaLimits.durationMs),
       })
       .strict(),
     (input) => controller.uploadMedia(input),
-  );
-  handle(
-    IpcChannel.mediaRename,
-    z
-      .object({ mediaId: uuid, name: z.string().trim().min(1).max(80) })
-      .strict(),
-    ({ mediaId, name }) => controller.renameMedia(mediaId, name),
   );
   handle(IpcChannel.mediaDelete, uuid, (mediaId) =>
     controller.deleteMedia(mediaId),
@@ -741,10 +791,32 @@ async function start(): Promise<void> {
     }
   });
 
-  operatorWindow = createOperatorWindow();
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(
+      applicationMenuTemplate({
+        isMac: process.platform === 'darwin',
+        isDevelopment: !app.isPackaged,
+      }),
+    ),
+  );
+  operatorWindow = createOperatorWindow(() => isShutDown);
 }
 
-function createOperatorWindow(): BrowserWindow {
+/** Asked without blocking this process: the projector carries on meanwhile. */
+async function mayLoseChanges(): Promise<boolean> {
+  if (!hasUnsavedChanges || !operatorWindow) return true;
+  const { response } = await dialog.showMessageBox(operatorWindow, {
+    type: 'warning',
+    message: 'Quit without saving?',
+    detail: 'Your unsaved changes will be lost.',
+    buttons: ['Keep editing', 'Quit without saving'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  return response === 1;
+}
+
+function createOperatorWindow(isShutDown: () => boolean): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -761,9 +833,33 @@ function createOperatorWindow(): BrowserWindow {
     ),
   });
   window.once('ready-to-show', () => window.show());
+  // The page crashed (out of memory, a graphics fault): load it again, so the
+  // operator can carry on. The presentation lives here and in the projector
+  // window, untouched. A page that keeps crashing is not reloaded forever.
+  const reloads = new RepeatLimit(3, 60_000);
+  window.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit' || window.isDestroyed()) return;
+    // They went with the page.
+    hasUnsavedChanges = false;
+    console.error(`The operator window stopped: ${details.reason}`);
+    if (reloads.isAllowed(Date.now())) {
+      window.webContents.reload();
+      return;
+    }
+    dialog.showErrorBox(
+      'Pakita’s window keeps stopping',
+      'What is on the projector is not affected. When the service allows, quit Pakita and open it again.',
+    );
+  });
+  // The operator window is the app: closing it quits, presentation and all,
+  // so it closes only once quitting has been through `before-quit`.
+  window.on('close', (event) => {
+    if (isShutDown()) return;
+    event.preventDefault();
+    app.quit();
+  });
   window.on('closed', () => {
     operatorWindow = null;
-    // The operator window is the app: closing it ends the presentation too.
     app.quit();
   });
   void window.loadURL(pageUrl('index'));

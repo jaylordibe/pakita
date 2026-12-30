@@ -23,24 +23,3 @@ export function nameForKind(
   const name = label.trim();
   return name === '' || name === kindName(from) ? kindName(to) : label;
 }
-
-/**
- * The song's sections in the order `sequence` (an arrangement's section keys)
- * first sings them, then any it does not sing, in their existing order. Each
- * section appears once, however often it is sung.
- */
-export function sectionsInSungOrder<Section extends { readonly key: string }>(
-  sections: readonly Section[],
-  sequence: readonly string[],
-): Section[] {
-  const byKey = new Map(sections.map((section) => [section.key, section]));
-  const ordered = new Map<string, Section>();
-  for (const key of sequence) {
-    const section = byKey.get(key);
-    if (section) ordered.set(key, section);
-  }
-  for (const section of sections) {
-    if (!ordered.has(section.key)) ordered.set(section.key, section);
-  }
-  return [...ordered.values()];
-}

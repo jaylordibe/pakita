@@ -31,6 +31,8 @@ const pakita: PakitaApi = {
     readClipboard: () => invoke(IpcChannel.appReadClipboard),
     getLinesPerSlide: () => invoke(IpcChannel.appGetLinesPerSlide),
     setLinesPerSlide: (size) => invoke(IpcChannel.appSetLinesPerSlide, size),
+    setUnsavedChanges: (hasChanges) =>
+      invoke(IpcChannel.appSetUnsavedChanges, hasChanges),
     onUpdateAvailable: (listener) =>
       subscribe(IpcEvent.updateAvailable, listener),
   },
@@ -155,8 +157,6 @@ const pakita: PakitaApi = {
     pickImage: () => invoke(IpcChannel.mediaPickImage),
     uploadImage: (token, name) =>
       invoke(IpcChannel.mediaUploadImage, { token, name }),
-    rename: (mediaId, name) =>
-      invoke(IpcChannel.mediaRename, { mediaId, name }),
     delete: (mediaId) => invoke(IpcChannel.mediaDelete, mediaId),
     savePoster: (sha256, webp) =>
       invoke(IpcChannel.mediaSavePoster, { sha256, webp }),

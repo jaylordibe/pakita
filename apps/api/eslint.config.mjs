@@ -47,11 +47,13 @@ const COMMON_LAYER_IMPORT_RESTRICTION = {
     'src/common/ must not import from src/modules/ — common is the leaf layer that modules build on. Move code that needs a service into src/modules/.',
 };
 
-// The only files allowed to import `@casl/prisma`.
+// The only files allowed to import `@casl/prisma`; the one in the leaf layer
+// keeps the layering rule (its own block below).
+const CASL_PRISMA_COMMON_FILE = 'src/common/authorization/app-ability.ts';
 const CASL_PRISMA_ALLOWED_FILES = [
   'src/modules/authorization/ability-scoped-query.service.ts',
   'src/modules/authorization/ability.factory.ts',
-  'src/common/authorization/app-ability.ts',
+  CASL_PRISMA_COMMON_FILE,
 ];
 
 function restrictedImports({ paths = [], patterns = [] }) {
@@ -176,8 +178,8 @@ export default tseslint.config(
         // extension's own header warns about. That warning was a comment, and a
         // comment does not fail a build.
         //
-        // `user` and `workspace` are the relation names pointing at the two
-        // models in SOFT_DELETE_MODELS. **Add the relation name here whenever a
+        // The names are every relation field in schema.prisma that points at a
+        // model in SOFT_DELETE_MODELS. **Add the relation names here whenever a
         // model gains a `deletedAt`** — the rule cannot read schema.prisma.
         //
         // Scope, stated honestly: this catches the bare `user: true` form, which
@@ -189,7 +191,7 @@ export default tseslint.config(
         // week, and then it would catch nothing at all.
         {
           selector:
-            "Property[key.name=/^(include|select)$/] > ObjectExpression > Property[key.name=/^(user|workspace)$/][value.raw='true']",
+            "Property[key.name=/^(include|select)$/] > ObjectExpression > Property[key.name=/^(user|uploader|inviter|invitedUser|profileImageFor|workspace|songs?|media|backgrounds?|playlists?)$/][value.raw='true']",
           message:
             'Including a soft-deletable relation unfiltered returns deleted rows: `prisma.scoped` only filters top-level reads, never nested ones. Filter it explicitly — `{ where: { deletedAt: null } }` for a to-many relation, or filter the PARENT rows for a to-one (Prisma has no `where` on a to-one include). See src/prisma/prisma-soft-delete.extension.ts.',
         },
@@ -245,6 +247,18 @@ export default tseslint.config(
       'no-restricted-imports': restrictedImports({
         paths: [IN_PROCESS_SCHEDULER_IMPORT_RESTRICTION],
         patterns: [CLOUD_SDK_IMPORT_RESTRICTION],
+      }),
+    },
+  },
+  {
+    files: [CASL_PRISMA_COMMON_FILE],
+    rules: {
+      'no-restricted-imports': restrictedImports({
+        paths: [IN_PROCESS_SCHEDULER_IMPORT_RESTRICTION],
+        patterns: [
+          COMMON_LAYER_IMPORT_RESTRICTION,
+          CLOUD_SDK_IMPORT_RESTRICTION,
+        ],
       }),
     },
   },

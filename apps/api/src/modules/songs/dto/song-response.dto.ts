@@ -22,6 +22,7 @@ export type SongWithContent = Song & {
 @ApiExtraModels(SlideStyleDto)
 export class SongSectionResponseDto {
   id!: string;
+  @ApiProperty({ enum: SongSectionKind, enumName: 'SongSectionKind' })
   kind!: SongSectionKind;
   label!: string;
   lyrics!: string;

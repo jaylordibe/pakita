@@ -27,6 +27,12 @@ export async function launchApp(
       ELECTRON_RENDERER_URL: '',
     },
   });
+  // A test that ends with something unsaved must still close: quitting
+  // answers its own question with "Quit without saving".
+  await application.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () =>
+      Promise.resolve({ response: 1, checkboxChecked: false });
+  });
   const operator = await application.firstWindow();
   await operator.waitForLoadState('domcontentloaded');
   return { application, operator };

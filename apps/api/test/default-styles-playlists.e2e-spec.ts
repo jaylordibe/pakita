@@ -4,6 +4,8 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { SeededRoleName } from '../src/common/enums/seeded-role-name.enum';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { SyncVersionService } from '../src/modules/sync/sync-version.service';
+import { pauseBefore, runRace } from './setup/barrier';
 import { truncateAll } from './setup/db';
 import {
   addMembership,
@@ -151,8 +153,10 @@ describe('Default styles and playlists (e2e)', () => {
     return response.body as { id: string };
   }
 
-  async function publishTranslation(): Promise<string> {
-    const admin = await createPlatformAdmin(app);
+  async function publishTranslation(
+    adminEmail = 'admin@example.com',
+  ): Promise<string> {
+    const admin = await createPlatformAdmin(app, adminEmail);
     const draft = (
       await as(admin)
         .post('/api/bible-translations', {
@@ -511,6 +515,94 @@ describe('Default styles and playlists (e2e)', () => {
       await as(owner)
         .patch(`${url('playlists')}/${id}`, { id: randomUUID() })
         .expect(400);
+    });
+
+    it('points passages at a corrected translation once it is published again', async () => {
+      const song = await createSong();
+      const translationId = await publishTranslation();
+      const passage = {
+        kind: 'passage',
+        bibleTranslationId: translationId,
+        bookCode: 'JHN',
+        startChapter: 3,
+        startVerse: 16,
+        endChapter: 3,
+        endVerse: 16,
+      };
+      const plan = async (name: string, items: object[]) =>
+        (await as(owner).post(url('playlists'), { name, items }).expect(201))
+          .body as PlaylistBody;
+      const withPassage = await plan('Sunday', [
+        { kind: 'song', songId: song.id },
+        passage,
+      ]);
+      const withoutPassage = await plan('Songs', [
+        { kind: 'song', songId: song.id },
+      ]);
+      const deleted = await plan('Deleted', [passage]);
+      await as(owner)
+        .delete(`${url('playlists')}/${deleted.id}`)
+        .expect(204);
+      const admin = await createPlatformAdmin(app, 'remover@example.com');
+      await as(admin)
+        .delete(`/api/bible-translations/${translationId}`)
+        .expect(204);
+      // Saved again while its translation is gone: the code must survive.
+      const resaved = (
+        await as(owner)
+          .patch(`${url('playlists')}/${withPassage.id}`, {
+            items: [{ kind: 'song', songId: song.id }, passage],
+          })
+          .expect(200)
+      ).body as PlaylistBody;
+
+      const correctedId = await publishTranslation('importer@example.com');
+
+      expect(correctedId).not.toBe(translationId);
+      const changes = (
+        await as(staff)
+          .get(`${url('sync/changes')}?cursor=${resaved.syncVersion}`)
+          .expect(200)
+      ).body as {
+        playlists: Array<{ id: string; playlist: PlaylistBody | null }>;
+      };
+      // Only that playlist changed, so only it reaches the laptops again.
+      expect(changes.playlists.map(({ id }) => id)).toEqual([withPassage.id]);
+      expect(changes.playlists[0]?.playlist?.items).toEqual([
+        expect.objectContaining({ songId: song.id, bibleTranslationId: null }),
+        expect.objectContaining({ bibleTranslationId: correctedId }),
+      ]);
+      expect(withoutPassage.syncVersion).toBeLessThan(resaved.syncVersion);
+    });
+
+    it('does not edit a playlist deleted while the edit waited', async () => {
+      const playlist = (
+        await as(owner).post(url('playlists'), { name: 'x', items: [] })
+      ).body as PlaylistBody;
+      const { paused: edit } = await runRace(
+        as(owner).patch(`${url('playlists')}/${playlist.id}`, { name: 'y' }),
+        pauseBefore(app.get(SyncVersionService), 'claimNextVersion'),
+        async () =>
+          as(owner)
+            .delete(`${url('playlists')}/${playlist.id}`)
+            .expect(204),
+      );
+      expect(edit).toMatchObject({
+        status: 'fulfilled',
+        value: { status: 404 },
+      });
+      const row = await app
+        .get(PrismaService)
+        .playlist.findUniqueOrThrow({ where: { id: playlist.id } });
+      expect(row.name).toBe('x');
+    });
+
+    it('refuses a service date that is not a day of the calendar', async () => {
+      for (const serviceDate of ['2026', '2026-W01-1', '2026-02-30']) {
+        await as(owner)
+          .post(url('playlists'), { name: 'x', serviceDate, items: [] })
+          .expect(400);
+      }
     });
 
     it('refuses a playlist edit made from an older copy (409)', async () => {

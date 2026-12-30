@@ -19,6 +19,7 @@ import {
 } from '../../../shared/theme-look';
 import { messageOf } from '../errors';
 import { matchesName } from '../name-search';
+import { leave, useUnsavedChanges } from '../unsaved-changes';
 import AppIcon from './AppIcon.vue';
 import UnsentMark from './UnsentMark.vue';
 import MediaPicker from './MediaPicker.vue';
@@ -66,6 +67,17 @@ const blank = (): BackgroundForm => ({
 const form = reactive(blank());
 watch(form, () => (isSaved.value = false), { deep: true });
 const mediaItems = ref<MediaItem[]>([]);
+
+/** The form as it was opened or last saved. */
+const asSaved = ref('');
+/** The background's file is being uploaded. */
+const isUploading = ref(false);
+useUnsavedChanges(
+  () =>
+    isEditing.value &&
+    (isUploading.value || JSON.stringify(form) !== asSaved.value),
+  'Leaving loses the changes to this background.',
+);
 
 const isMedia = computed(() => form.kind === 'image' || form.kind === 'video');
 const chosenMedia = computed(
@@ -124,6 +136,8 @@ function onUploaded(media: { id: string; name: string }): void {
 }
 
 function chooseKind(kind: BackgroundKind): void {
+  // The picker goes with its kind, and with it the upload it was running.
+  if (kind !== form.kind) isUploading.value = false;
   form.kind = kind;
   if (chosenMedia.value && chosenMedia.value.kind !== kind) {
     form.mediaId = null;
@@ -138,23 +152,25 @@ async function load(): Promise<void> {
 }
 
 // Which background the form holds; bumped whenever another one is opened, so
-// a save or delete that finishes afterwards never retargets the form.
-let opened = 0;
+// a save, delete or upload that finishes afterwards never retargets the form.
+const opened = ref(0);
 
 function startNew(): void {
-  opened += 1;
+  opened.value += 1;
   discardUnsavedUpload();
   isNameTyped.value = false;
   uploadedName.value = null;
   Object.assign(form, blank());
   form.name = suggestedName.value;
+  asSaved.value = JSON.stringify(form);
+  isUploading.value = false;
   backgroundId.value = null;
   isEditing.value = true;
   errorMessage.value = null;
 }
 
 function open(item: BackgroundItem): void {
-  opened += 1;
+  opened.value += 1;
   discardUnsavedUpload();
   // An existing background keeps the name it was given.
   isNameTyped.value = true;
@@ -170,6 +186,8 @@ function open(item: BackgroundItem): void {
         : GRADIENTS[0]!,
     mediaId: item.mediaId,
   });
+  asSaved.value = JSON.stringify(form);
+  isUploading.value = false;
   backgroundId.value = item.id;
   isEditing.value = true;
 }
@@ -183,7 +201,8 @@ async function save(): Promise<void> {
     return;
   }
   isSaving.value = true;
-  const saving = opened;
+  const saving = opened.value;
+  const formSaved = JSON.stringify(form);
   try {
     const input: BackgroundInput = {
       name: form.name.trim(),
@@ -202,13 +221,14 @@ async function save(): Promise<void> {
       if (input.mediaId === upload) unsavedUpload = null;
       else discardUnsavedUpload();
     }
-    if (saving === opened) {
+    if (saving === opened.value) {
       backgroundId.value = saved.id;
-      isSaved.value = true;
+      asSaved.value = formSaved;
+      isSaved.value = JSON.stringify(form) === formSaved;
     }
     await load();
   } catch (error) {
-    if (saving === opened) errorMessage.value = messageOf(error);
+    if (saving === opened.value) errorMessage.value = messageOf(error);
   } finally {
     isSaving.value = false;
   }
@@ -217,16 +237,16 @@ async function save(): Promise<void> {
 async function remove(): Promise<void> {
   if (!backgroundId.value) return;
   errorMessage.value = null;
-  const removing = opened;
+  const removing = opened.value;
   try {
     await window.pakita.backgrounds.delete(backgroundId.value);
-    if (removing === opened) {
+    if (removing === opened.value) {
       isEditing.value = false;
       backgroundId.value = null;
     }
     await load();
   } catch (error) {
-    if (removing === opened) errorMessage.value = messageOf(error);
+    if (removing === opened.value) errorMessage.value = messageOf(error);
   }
 }
 
@@ -258,7 +278,7 @@ const shownBackgrounds = computed(() =>
           class="ghost icon-only"
           data-testid="background-new"
           aria-label="New background"
-          @click="startNew"
+          @click="leave(startNew)"
         >
           <AppIcon name="plus" />
         </button>
@@ -279,7 +299,7 @@ const shownBackgrounds = computed(() =>
             class="list-item background-item"
             :aria-current="item.id === backgroundId ? 'true' : undefined"
             :data-testid="`background-${item.name}`"
-            @click="open(item)"
+            @click="leave(() => open(item))"
           >
             <span
               class="swatch"
@@ -396,11 +416,15 @@ const shownBackgrounds = computed(() =>
               v-if="form.kind === 'image' || form.kind === 'video'"
               class="wide"
             >
+              <!-- One picker per background and kind: an upload still
+                   running when another is opened never lands in it. -->
               <MediaPicker
+                :key="`${opened}-${form.kind}`"
                 v-model="form.mediaId"
                 :kind="form.kind"
                 @changed="mediaItems = $event"
                 @uploaded="onUploaded"
+                @busy="isUploading = $event"
               />
             </div>
             <label v-if="form.kind !== 'gradient'" class="wide">

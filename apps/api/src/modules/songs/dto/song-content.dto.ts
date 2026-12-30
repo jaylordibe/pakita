@@ -1,5 +1,6 @@
 import {
   ApiExtraModels,
+  ApiProperty,
   ApiPropertyOptional,
   getSchemaPath,
 } from '@nestjs/swagger';
@@ -48,6 +49,7 @@ export class SongSectionInputDto {
   })
   key!: string;
 
+  @ApiProperty({ enum: SongSectionKind, enumName: 'SongSectionKind' })
   @IsEnum(SongSectionKind)
   kind!: SongSectionKind;
 
@@ -120,6 +122,7 @@ export class SongArrangementInputDto {
   isDefault!: boolean;
 
   /** Section keys in presentation order; a key may repeat. */
+  @ApiProperty({ maxItems: MAX_ARRANGEMENT_ITEMS })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(MAX_ARRANGEMENT_ITEMS)
@@ -134,6 +137,7 @@ export class SongArrangementInputDto {
  * section once, in order.
  */
 export class SongContentDto {
+  @ApiProperty({ maxItems: MAX_SONG_SECTIONS })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(MAX_SONG_SECTIONS)
@@ -141,6 +145,7 @@ export class SongContentDto {
   @Type(() => SongSectionInputDto)
   sections!: SongSectionInputDto[];
 
+  @ApiPropertyOptional({ maxItems: MAX_SONG_ARRANGEMENTS })
   @IsOptional()
   @IsArray()
   @ArrayMinSize(1)

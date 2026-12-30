@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { Gender } from '../enums/gender.enum';
+import { toDateOnly } from './date-only.util';
 import { hashPassword } from './password-hashing.util';
 
 /** What an administrator supplies for a new person's account. */
@@ -12,7 +13,7 @@ export interface NewAccountFields {
   middleName?: string;
   lastName: string;
   gender?: Gender;
-  birthday?: Date;
+  birthday?: string;
   timezone?: string;
 }
 
@@ -39,7 +40,7 @@ export async function buildNewAccountData(
     middleName: fields.middleName,
     lastName: fields.lastName,
     gender: fields.gender,
-    birthday: fields.birthday,
+    birthday: toDateOnly(fields.birthday),
     timezone: fields.timezone,
     createdBy: actorId,
     updatedBy: actorId,

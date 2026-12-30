@@ -98,16 +98,16 @@ export class QueueAdminService {
     jobId: string,
     actorId: string,
   ): Promise<void> {
-    const { isCancelled, state } = await this.queueInspectionService.cancelJob(
-      queueName,
-      jobId,
-    );
+    const { isCancelled, state, isScheduled } =
+      await this.queueInspectionService.cancelJob(queueName, jobId);
     if (state === null) {
       throw Errors.resourceNotFound('Queue job');
     }
     if (!isCancelled) {
       throw Errors.resourceConflict(
-        'That job is currently running and cannot be cancelled',
+        isScheduled
+          ? 'That job is the next run of a recurring schedule and cannot be cancelled'
+          : `Only a job waiting to run can be cancelled; this one is "${state}"`,
       );
     }
 

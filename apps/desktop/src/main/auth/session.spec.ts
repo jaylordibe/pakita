@@ -28,13 +28,16 @@ const tokens = (generation: number) => ({
   refreshToken: `refresh-${generation}`,
   expiresIn: 900,
   user: {
-    id: 'user-1',
+    id: signedInUserId,
     email: 'operator@example.org',
     firstName: 'Ann',
     lastName: 'Operator',
     isPasswordChangeRequired: generation === 1 && isFirstPasswordChosen,
   },
 });
+
+/** Who the server's answers are about. */
+let signedInUserId = 'user-1';
 
 // Whether the account's first session is on a password an administrator chose.
 let isFirstPasswordChosen = false;
@@ -52,9 +55,15 @@ function fakeServer() {
     signIns: 0,
     /** When set, a refresh waits for it before answering. */
     refreshGate: null as Promise<void> | null,
+    /** When set, the protected route waits for it before answering. */
+    protectedGate: null as Promise<void> | null,
+    /** The access tokens the protected route was called with. */
+    protectedTokens: [] as string[],
     loggedOutTokens: [] as string[],
     /** When set, every sign-in is refused (a wrong password). */
     isLoginRefused: false,
+    /** Why an access token in `expiredAccessTokens` is refused. */
+    refusalCode: 'TOKEN_EXPIRED',
   };
   const fetchFunction = async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname;
@@ -97,8 +106,10 @@ function fakeServer() {
     }
     if (path === '/api/protected') {
       const token = headers.Authorization?.replace('Bearer ', '') ?? '';
+      state.protectedTokens.push(token);
+      if (state.protectedGate) await state.protectedGate;
       if (state.expiredAccessTokens.has(token)) {
-        return json(401, { errorCode: 'TOKEN_EXPIRED' });
+        return json(401, { errorCode: state.refusalCode });
       }
       return json(200, { token });
     }
@@ -157,6 +168,45 @@ describe('Session', () => {
 
     expect(server.state.presentedDeviceTokens).toEqual([[], ['device-1']]);
   });
+
+  it.each([
+    ['nothing arrived', () => Promise.reject(new Error('net::ERR_RESET'))],
+    [
+      'a proxy answered',
+      () => Promise.resolve(new Response('Bad gateway', { status: 502 })),
+    ],
+  ])(
+    'repeats a refresh on its own when %s, while the server still accepts it',
+    async (_case, fail) => {
+      vi.useFakeTimers();
+      try {
+        await session.signIn('operator', 'secret');
+        let refreshes = 0;
+        let isDown = true;
+        const restarted = await Session.restore(
+          new ApiClient('https://pakita.example.org', (url, init) => {
+            if (String(url).endsWith('/refresh')) refreshes += 1;
+            return isDown ? fail() : server.fetchFunction(url, init);
+          }),
+          store,
+          store.loadAccount(),
+        );
+        await expect(restarted.request(protectedRequest)).rejects.toThrow();
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(refreshes).toBe(2);
+
+        isDown = false;
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(refreshes).toBe(3);
+        // Answered: nothing is left to repeat.
+        await vi.advanceTimersByTimeAsync(60_000);
+        await restarted.request(protectedRequest);
+        expect(refreshes).toBe(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it('refreshes once for concurrent requests after a restart', async () => {
     await session.signIn('operator', 'secret');
@@ -329,5 +379,65 @@ describe('Session', () => {
         token: 'access-7',
       });
     });
+  });
+
+  it('leaves this laptop’s session as it was when who signed in is refused', async () => {
+    await session.signIn('operator', 'secret');
+    server.state.generation = 7;
+    await expect(
+      session.signIn('someone', 'secret', () => {
+        throw new Error('Stop presenting first.');
+      }),
+    ).rejects.toThrow('Stop presenting first.');
+
+    expect(server.state.loggedOutTokens).toEqual(['refresh-7']);
+    await expect(session.request(protectedRequest)).resolves.toEqual({
+      token: 'access-1',
+    });
+    await expect(store.loadRefreshToken()).resolves.toBe('refresh-1');
+  });
+
+  it('never sends a refused request again as someone who signed in meanwhile', async () => {
+    await session.signIn('operator', 'secret');
+    let release!: () => void;
+    server.state.protectedGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    server.state.refusalCode = 'SESSION_INVALIDATED';
+    server.state.expiredAccessTokens.add('access-1');
+    const request = session.request(protectedRequest);
+    await vi.waitFor(() =>
+      expect(server.state.protectedTokens).toEqual(['access-1']),
+    );
+
+    server.state.generation = 7;
+    signedInUserId = 'user-2';
+    try {
+      await session.signIn('second-operator', 'secret');
+    } finally {
+      signedInUserId = 'user-1';
+    }
+    release();
+
+    await expect(request).rejects.toBeInstanceOf(SignInRequiredError);
+    expect(server.state.protectedTokens).toEqual(['access-1']);
+  });
+
+  it('refreshes once whatever reason the server gives for refusing the token', async () => {
+    await session.signIn('operator', 'secret');
+    for (const errorCode of ['TOKEN_INVALID', 'SESSION_INVALIDATED']) {
+      server.state.refusalCode = errorCode;
+      server.state.expiredAccessTokens.add(`access-${server.state.generation}`);
+      const answered = await session.request(protectedRequest);
+      expect(answered.token).toBe(`access-${server.state.generation}`);
+    }
+    expect(server.state.refreshCalls).toBe(2);
+
+    // The session itself is over: the refresh says so.
+    server.state.expiredAccessTokens.add(`access-${server.state.generation}`);
+    server.state.isSessionRevoked = true;
+    await expect(session.request(protectedRequest)).rejects.toBeInstanceOf(
+      SignInRequiredError,
+    );
   });
 });

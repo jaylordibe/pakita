@@ -1,32 +1,55 @@
 import type { z } from 'zod';
 
+import type { components } from '../../shared/api/openapi';
 import { errorEnvelopeSchema, validationDetailsSchema } from './api-schemas';
 
 const REQUEST_TIMEOUT_MILLISECONDS = 15_000;
-/** Above any ordinary answer (a page of 50 long songs); larger is refused. */
+/** Above any ordinary answer (a page of 100 long songs); larger is refused. */
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
+/** Far above any error envelope; a proxy's error page is cut here. */
+const MAX_ERROR_BYTES = 256 * 1024;
 
 export type FetchFunction = (
   input: string,
   init?: RequestInit,
 ) => Promise<Response>;
 
-/** A request that reached the server and was refused. */
 const ANSWERED_ELSEWHERE =
   'The church server answered from another address. Ask its administrator for the address to use, and connect to that one.';
 /** How Electron's net.fetch rejects a redirect it was told not to follow. */
 const REDIRECT_CANCELLED = 'Redirect was cancelled';
 
+/** The codes this build knows. */
+export type ErrorCode = components['schemas']['ErrorCode'];
+
+/** A request that reached the server and was refused. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
-    readonly errorCode: string | null,
+    /** A newer server's code may be none of these, and then matches nothing. */
+    readonly errorCode: ErrorCode | null,
     message: string,
   ) {
     super(message);
     this.name = 'ApiError';
   }
 }
+
+/**
+ * The server answered with something this build does not understand: often a
+ * sign that the two need different versions of each other.
+ */
+export class UnexpectedResponseError extends ApiError {
+  constructor(status: number, message: string) {
+    super(status, null, message);
+    this.name = 'UnexpectedResponseError';
+  }
+}
+
+/** Whether a failure may mean that the app and server versions do not match. */
+export const isContractFailure = (error: unknown): boolean =>
+  error instanceof UnexpectedResponseError ||
+  (error instanceof ApiError && error.errorCode === 'VALIDATION_FAILED');
 
 /** The server could not be reached (offline, DNS, timeout, TLS). */
 export class ServerUnreachableError extends Error {
@@ -35,6 +58,26 @@ export class ServerUnreachableError extends Error {
     this.name = 'ServerUnreachableError';
   }
 }
+
+/**
+ * Whether the server may have done what was asked although its answer never
+ * came: nothing arrived, a proxy answered for it (502 while the server
+ * restarts), or what arrived could not be read.
+ */
+export const isOutcomeUnknown = (error: unknown): boolean =>
+  error instanceof ServerUnreachableError ||
+  error instanceof UnexpectedResponseError ||
+  (error instanceof ApiError && error.status >= 500);
+
+/**
+ * Whether the server considered the request and said no. Not when it never got
+ * that far: signed out (401), too many requests (429).
+ */
+export const isRefusal = (error: unknown): boolean =>
+  error instanceof ApiError &&
+  !isOutcomeUnknown(error) &&
+  error.status !== 401 &&
+  error.status !== 429;
 
 export interface ApiRequest<Result> {
   readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -117,9 +160,8 @@ export class ApiClient {
       return undefined as Result;
     }
     const maxBytes = request.maxResponseBytes ?? MAX_RESPONSE_BYTES;
-    const declaredLength = Number(response.headers.get('content-length'));
-    if (declaredLength > maxBytes) {
-      await response.body?.cancel();
+    const text = await readText(response, maxBytes);
+    if (text === null) {
       throw new ApiError(
         response.status,
         null,
@@ -128,23 +170,17 @@ export class ApiClient {
     }
     let body: unknown;
     try {
-      const text = await response.text();
-      if (Buffer.byteLength(text, 'utf8') > maxBytes) {
-        throw new Error('Response too large');
-      }
       body = JSON.parse(text);
     } catch {
-      throw new ApiError(
+      throw new UnexpectedResponseError(
         response.status,
-        null,
         'The server sent a response Pakita could not read.',
       );
     }
     const parsed = request.schema.safeParse(body);
     if (!parsed.success) {
-      throw new ApiError(
+      throw new UnexpectedResponseError(
         response.status,
-        null,
         'The server sent a response Pakita did not expect. Is it a compatible Pakita server?',
       );
     }
@@ -152,10 +188,41 @@ export class ApiClient {
   }
 }
 
+/**
+ * A body as text, or null once it exceeds `maxBytes`: read as it arrives, so
+ * an endless one is never held in memory. A connection lost partway is an
+ * unreachable server, not an unreadable answer.
+ */
+async function readText(
+  response: Response,
+  maxBytes: number,
+): Promise<string | null> {
+  if (!response.body) return '';
+  const chunks: Uint8Array[] = [];
+  let receivedBytes = 0;
+  const reader = response.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      receivedBytes += value.byteLength;
+      if (receivedBytes > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    throw new ServerUnreachableError(error);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
+  const text = await readText(response, MAX_ERROR_BYTES);
   let body: unknown = null;
   try {
-    body = await response.json();
+    body = JSON.parse(text ?? '');
   } catch {
     // Not JSON: a proxy's error page, for instance.
   }
@@ -180,7 +247,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     : [];
   return new ApiError(
     response.status,
-    envelope.data.errorCode,
+    envelope.data.errorCode as ErrorCode,
     reasons.length > 0 ? `${message}: ${reasons.join('; ')}.` : message,
   );
 }

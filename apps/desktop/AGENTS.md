@@ -9,17 +9,17 @@ electron-builder. Workspace rules are in the root [`AGENTS.md`](../../AGENTS.md)
 Run from `apps/desktop` (or `pnpm --filter @pakita/desktop <script>` from the
 root).
 
-| Purpose | Command | Notes |
-|---|---|---|
-| Run in development | `pnpm dev` | Renderer from the Vite dev server, with hot reload; a main-process or preload change rebuilds and restarts the app |
-| Build | `pnpm build` | Writes `out/` |
-| Type check | `pnpm typecheck` | Main + preload, renderer (`vue-tsc`), and the e2e tests |
-| Lint / format check | `pnpm lint` | Evidence is `lint`, never `lint:fix`; Prettier runs inside it |
-| Unit tests | `pnpm test` | Pure code only (vitest) |
-| App tests | `pnpm test:e2e` | Builds into `out-e2e/` (never `out/`, which a running `pnpm dev` loads from), then drives the real app with Playwright against a real API (see below) |
-| API types | `pnpm generate:api` | Regenerates `src/shared/api/openapi.ts`, `enums.ts` and `constraints.ts` from `apps/api/openapi.json`; CI fails when stale |
-| Package (unpacked) | `pnpm package:dir` | Proves packaging; publishes nothing, never signs |
-| Packaged smoke test | `pnpm smoke:package` | Launches the package from `package:dir` and waits for its database |
+| Purpose             | Command              | Notes                                                                                                                                                 |
+| ------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run in development  | `pnpm dev`           | Renderer from the Vite dev server, with hot reload; a main-process or preload change rebuilds and restarts the app                                    |
+| Build               | `pnpm build`         | Writes `out/`                                                                                                                                         |
+| Type check          | `pnpm typecheck`     | Main + preload, renderer (`vue-tsc`), and the e2e tests                                                                                               |
+| Lint / format check | `pnpm lint`          | Evidence is `lint`, never `lint:fix`; Prettier runs inside it                                                                                         |
+| Unit tests          | `pnpm test`          | Pure code only (vitest)                                                                                                                               |
+| App tests           | `pnpm test:e2e`      | Builds into `out-e2e/` (never `out/`, which a running `pnpm dev` loads from), then drives the real app with Playwright against a real API (see below) |
+| API types           | `pnpm generate:api`  | Regenerates `src/shared/api/openapi.ts`, `enums.ts` and `constraints.ts` from `apps/api/openapi.json`; CI fails when stale                            |
+| Package (unpacked)  | `pnpm package:dir`   | Proves packaging; publishes nothing, never signs                                                                                                      |
+| Packaged smoke test | `pnpm smoke:package` | Launches the package from `package:dir` and waits for its database and its sign-in screen                                                             |
 
 Every change: `pnpm typecheck` + `pnpm lint` + `pnpm test` + `pnpm test:e2e`.
 
@@ -138,6 +138,11 @@ test/fixtures/ shared test data (a tiny USFM translation)
 
 ## Reliability rules
 
+- **Nothing leaves an editor with unsaved work without asking.** Every content
+  editor (songs, pasted lyrics, playlists, styles, backgrounds) registers
+  itself (`src/renderer/src/unsaved-changes.ts`), and every way out
+  (another item, another tab, Sign out, Change church, closing the window,
+  Quit) goes through that one guard. A new editor or exit uses it too.
 - **Presentation never waits on the network.** A presentation's slides are
   copied from the local database once, when it starts
   (`LiveSession`), and held in main-process memory; synchronisation writes
@@ -199,7 +204,7 @@ test/fixtures/ shared test data (a tiny USFM translation)
   calls are synchronous, and a long write there would freeze the operator's
   controls.
 - **A crashed database worker is reopened**, at most once a minute
-  (`AppController.reopenDatabase`); a presentation continues meanwhile from
+  (`src/main/open-account.ts`); a presentation continues meanwhile from
   memory. **"Re-download all"** (`rebuildLocalCopy`) is the operator's repair:
   a full resynchronisation that keeps the current copy until it completes.
 - **Migrations are append-only** (`src/main/database/migrations.ts`): laptops

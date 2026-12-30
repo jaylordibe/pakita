@@ -411,10 +411,12 @@ describe('Ownership promotion races (e2e)', () => {
       const [firstOutcome, secondOutcome] = await Promise.allSettled([
         request(app.getHttpServer())
           .delete('/api/users/me')
-          .set('Authorization', `Bearer ${first.token}`),
+          .set('Authorization', `Bearer ${first.token}`)
+          .send({ currentPassword: TEST_PASSWORD }),
         request(app.getHttpServer())
           .delete('/api/users/me')
-          .set('Authorization', `Bearer ${second.token}`),
+          .set('Authorization', `Bearer ${second.token}`)
+          .send({ currentPassword: TEST_PASSWORD }),
       ]);
 
       const statuses = [firstOutcome, secondOutcome].map((outcome) =>
@@ -496,7 +498,8 @@ describe('Ownership promotion races (e2e)', () => {
       await Promise.allSettled([
         request(app.getHttpServer())
           .delete('/api/users/me')
-          .set('Authorization', `Bearer ${leaving.token}`),
+          .set('Authorization', `Bearer ${leaving.token}`)
+          .send({ currentPassword: TEST_PASSWORD }),
         request(app.getHttpServer())
           .patch(
             `/api/workspaces/${workspace.id}/memberships/${stayingMembershipId}/role`,

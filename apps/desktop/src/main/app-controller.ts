@@ -6,9 +6,10 @@ import {
   shell,
   safeStorage,
   screen,
+  session as electronSession,
 } from 'electron';
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { z } from 'zod';
@@ -85,10 +86,15 @@ import {
   lookOf,
   styleOfSong,
 } from '../shared/theme-look';
-import { ApiClient, ApiError } from './api/api-client';
+import {
+  ApiClient,
+  type FetchFunction,
+  isContractFailure,
+} from './api/api-client';
+import { retryWhenRateLimited } from './api/rate-limit';
+import { UploadReleases } from './media/upload-releases';
 import {
   acceptedInvitationSchema,
-  bibleContentSchema,
   bibleTranslationListSchema,
   bibleTranslationSchema,
   serverBibleTranslationListSchema,
@@ -96,7 +102,6 @@ import {
   type invitationSchema,
   issuedInvitationSchema,
   type Media,
-  mediaDownloadSchema,
   mediaSchema,
   mediaUploadSchema,
   uploadedFileSchema,
@@ -106,7 +111,6 @@ import {
   rolePageSchema,
   serverInfoSchema,
   songSchema,
-  syncChangesSchema,
   backgroundSchema,
   styleSchema,
   userPageSchema,
@@ -137,16 +141,19 @@ import {
   isMediaType,
   MEDIA_EXTENSIONS,
   MEDIA_FILE_NAME,
-  MediaFolder,
   TYPE_BY_EXTENSION,
 } from './media/media-folder';
-import { MediaSync } from './media/media-sync';
 import {
   PickedFiles,
   PickedImages,
   uploadPickedVideo,
 } from './media/media-upload';
 import { putFile } from './media/put-file';
+import {
+  accountDirectoryOf,
+  finishRemovals,
+  OpenAccount,
+} from './open-account';
 import { LiveSession } from './presentation/live-session';
 import {
   buildDeck,
@@ -157,53 +164,42 @@ import {
 import { Projector } from './presentation/projector';
 import { AppSettingsStore } from './storage/app-settings';
 import { slugOf } from './slug';
-import { syncBibleTranslations } from './sync/bible-sync';
 import {
   type AvailableUpdate,
   findUpdate,
   isReleasePage,
 } from './updates/update-check';
-import { uploadUnsent } from './sync/change-uploader';
 import {
   composeBackground,
   composePlaylist,
   composeSong,
   composeStyle,
 } from './sync/local-content';
-import { SyncEngine } from './sync/sync-engine';
 
-/** How often a signed-in laptop checks for changes in the background. */
-const BACKGROUND_SYNC_INTERVAL_MILLISECONDS = 2 * 60_000;
-const DATABASE_REOPEN_INTERVAL_MILLISECONDS = 60_000;
 const UPDATE_CHECK_DELAY_MILLISECONDS = 30_000;
 const UPDATE_CHECK_INTERVAL_MILLISECONDS = 12 * 60 * 60_000;
-/** A whole translation is a few megabytes; allow a slow church connection. */
-const BIBLE_DOWNLOAD_TIMEOUT_MILLISECONDS = 5 * 60_000;
-/** Ten times a complete Bible with every verse at a typical length. */
-const MAX_BIBLE_DOWNLOAD_BYTES = 64 * 1024 * 1024;
 /** Publishing hashes the whole translation on the server. */
 const PUBLISH_TIMEOUT_MILLISECONDS = 2 * 60_000;
-/** What the server answers to an upload of each kind. */
-const UPLOADED_SCHEMAS = {
-  song: songSchema,
-  playlist: playlistSchema,
-  background: backgroundSchema,
-  style: styleSchema,
-} satisfies Record<UnsentKind, z.ZodType<{ syncVersion: number }>>;
 /** How long signing out waits for unsent changes to upload, before asking. */
 const SIGN_OUT_UPLOAD_MILLISECONDS = 10_000;
-/** A chapter refused for rate limiting is retried this often, this late. */
 /** How many rows a page of a server-searched list holds. */
 const SERVER_LIST_PAGE_SIZE = 50;
 /** How many accounts an owner picker suggests at once. */
 const POSSIBLE_OWNER_SUGGESTIONS = 8;
-const RATE_LIMIT_RETRIES = 5;
-const RATE_LIMIT_DELAY_MILLISECONDS = 15_000;
+/** An image is sent through the API, not straight to storage: allow 20 MB. */
+const IMAGE_UPLOAD_TIMEOUT_MILLISECONDS = 5 * 60_000;
 /** Verses in a chapter are at most this many (Psalm 119 has 176). */
 const MAX_CHAPTER_VERSE = 200;
 // A bound on paging an administrative list: 100 pages of 100 rows, far beyond
 // any church server, so a server that miscounts cannot keep the loop going.
 const MAX_LIST_PAGES = 100;
+
+/**
+ * Every request the app makes. Nothing it receives is written to the browser
+ * cache on disk: signing out must leave no church content or token behind.
+ */
+const fetchWithoutCache: FetchFunction = (input, init) =>
+  net.fetch(input, { ...init, cache: 'no-store' });
 
 export interface AppControllerOptions {
   readonly userDataDirectory: string;
@@ -225,34 +221,36 @@ export class AppController {
   private readonly credentials: CredentialStore;
   private api: ApiClient | null = null;
   private session: Session | null = null;
-  private database: DatabaseClient | null = null;
-  private syncEngine: SyncEngine | null = null;
+  /** The account this laptop holds open: its content and synchronisation. */
+  private opened: OpenAccount | null = null;
   private readonly live = new LiveSession();
   private readonly projector: Projector;
-  private backgroundSyncTimer: NodeJS.Timeout | null = null;
   /** The USFM folder read by `chooseBibleImportFolder`, awaiting import. */
   private pendingBibleImport: UsfmFolder | null = null;
   private isImportingBible = false;
-  private lastDatabaseReopen = 0;
   private availableUpdate: AvailableUpdate | null = null;
   private updateCheckTimer: NodeJS.Timeout | null = null;
-  private databaseReopenTimer: NodeJS.Timeout | null = null;
-  /** Bible downloads that failed verification (see bible-sync). */
-  private readonly rejectedBibleContent = new Set<string>();
-  /** This account's downloaded videos (see MediaFolder). */
-  private mediaFolder: MediaFolder | null = null;
-  private mediaSync: MediaSync | null = null;
   private readonly pickedFiles: PickedFiles;
   private readonly pickedImages = new PickedImages();
+  private readonly uploadReleases = new UploadReleases((fileId) =>
+    this.requireSession().request({
+      method: 'DELETE',
+      path: `/api/files/${fileId}`,
+    }),
+  );
   /** Settles once the remembered session (and its token) is loaded. */
   private sessionReady: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: AppControllerOptions) {
     this.settings = new AppSettingsStore(options.userDataDirectory);
     // Normalised copies of picked videos, kept only while they upload; a
-    // previous run's leftovers go now.
-    const conversions = join(app.getPath('temp'), 'pakita-videos');
-    rmSync(conversions, { recursive: true, force: true });
+    // previous run's leftovers go now, and never stop the app from starting.
+    const conversions = join(options.userDataDirectory, 'video-conversions');
+    try {
+      rmSync(conversions, { recursive: true, force: true });
+    } catch (error) {
+      console.error('Deleting leftover video conversions failed:', error);
+    }
     this.pickedFiles = new PickedFiles(conversions);
     this.credentials = new CredentialStore(
       options.userDataDirectory,
@@ -276,12 +274,13 @@ export class AppController {
    * token) is still answering. The session follows in the background.
    */
   initialize(): void {
+    finishRemovals(this.accountsDirectory);
     const { serverOrigin } = this.settings.get();
     const account = this.credentials.loadAccount();
     const isAccountOnServer =
       account !== null && account.origin === serverOrigin;
     if (account && isAccountOnServer) {
-      this.openDatabase(account);
+      this.openAccount(account);
     }
     if (serverOrigin) {
       this.sessionReady = this.useServer(
@@ -296,9 +295,7 @@ export class AppController {
   // ── State ─────────────────────────────────────────────────────────────
 
   getState(): AppState {
-    const account =
-      this.session?.getAccount() ??
-      (this.database ? this.credentials.loadAccount() : null);
+    const account = this.session?.getAccount() ?? this.opened?.account ?? null;
     return {
       serverOrigin: this.settings.get().serverOrigin,
       account: account ? this.summarise(account) : null,
@@ -313,9 +310,7 @@ export class AppController {
   startUpdateChecks(): void {
     if (!app.isPackaged || this.updateCheckTimer) return;
     const check = async () => {
-      const update = await findUpdate(APP_VERSION, (input, init) =>
-        net.fetch(input, init),
-      );
+      const update = await findUpdate(APP_VERSION, fetchWithoutCache);
       if (update && update.version !== this.availableUpdate?.version) {
         this.availableUpdate = update;
         this.send(IpcEvent.updateAvailable, update);
@@ -351,7 +346,7 @@ export class AppController {
   }
 
   async getDatabaseHealth(): Promise<DatabaseHealth | null> {
-    return this.database ? this.database.getHealth() : null;
+    return this.opened ? this.opened.database.getHealth() : null;
   }
 
   // ── Server and account (online) ───────────────────────────────────────
@@ -366,34 +361,23 @@ export class AppController {
     if (account && account.origin !== parsed.origin) {
       throw new Error('Sign out before connecting to a different server.');
     }
-    const client = new ApiClient(parsed.origin, (input, init) =>
-      net.fetch(input, init),
-    );
+    const client = new ApiClient(parsed.origin, fetchWithoutCache);
     const info = await client.request({
       method: 'GET',
       path: '/api/public/server-info',
       schema: serverInfoSchema,
     });
     const compatibility = checkCompatibility(info, APP_VERSION);
-    this.settings.update({ serverOrigin: parsed.origin });
-    await this.useServer(parsed.origin, account);
+    // Only a server this app can work with replaces the one in use.
+    if (compatibility.status === 'compatible') {
+      this.settings.update({ serverOrigin: parsed.origin });
+      await this.useServer(parsed.origin, account);
+    }
     return {
       origin: parsed.origin,
       serverVersion: info.serverVersion,
       compatibility,
     };
-  }
-
-  private async assertCompatibleServer(): Promise<void> {
-    const info = await this.requireServer().api.request({
-      method: 'GET',
-      path: '/api/public/server-info',
-      schema: serverInfoSchema,
-    });
-    const compatibility = checkCompatibility(info, APP_VERSION);
-    if (compatibility.status !== 'compatible') {
-      throw new Error(compatibility.message ?? 'Incompatible server.');
-    }
   }
 
   /**
@@ -407,42 +391,36 @@ export class AppController {
     isLosingChanges: boolean,
   ): Promise<AccountSummary | UnsentWarning> {
     await this.sessionReady;
-    const { session } = this.requireServer();
-    await this.assertCompatibleServer();
-    const previous = session.getAccount();
+    const { api, session } = this.requireServer();
+    const incompatibility = await findIncompatibility(api);
+    if (incompatibility) throw new Error(incompatibility);
     const unsentCount = isLosingChanges ? 0 : await this.countAllUnsent();
     const account = await session.signIn(
       identifier,
       password,
-      async (userId) =>
-        !previous || previous.userId === userId || unsentCount === 0,
+      async (userId) => {
+        const previous = this.opened?.account;
+        if (!previous || previous.userId === userId) return true;
+        if (this.live.isLive) {
+          throw new Error('Stop presenting before signing in as someone else.');
+        }
+        return unsentCount === 0;
+      },
     );
     if (!account) return { unsentCount };
-    if (previous && previous.userId !== account.userId) {
+    if (this.opened && this.opened.account.userId !== account.userId) {
       // Someone else signed in on this laptop: the previous account's content
       // and church choice go, exactly as on sign-out.
-      this.cancelDatabaseReopen();
-      this.stopBackgroundSync();
-      await this.database?.close();
-      this.database = null;
-      this.syncEngine = null;
-      this.stopMedia();
-      rmSync(this.accountDirectory(previous), { recursive: true, force: true });
-      this.settings.update({ workspaceId: null, biblePlace: null });
+      await this.closeAccount();
     }
-    // Signing in again as the same person keeps the database already open.
-    if (!this.database) {
-      this.openDatabase(account);
+    // Signing in again as the same person keeps what is already open.
+    if (!this.opened) {
+      this.openAccount(account);
     }
     // On a password an administrator chose, the server answers nothing else
     // until it is replaced (`changePassword` starts synchronising then).
     if (account.isPasswordChangeRequired) {
-      // Signed in again after an administrator's reset: whatever was
-      // synchronising before stops until the new password is chosen.
-      this.stopBackgroundSync();
-      this.syncEngine = null;
-      this.mediaSync?.stop();
-      this.mediaSync = null;
+      this.opened?.stopSync();
     } else {
       this.startSync();
     }
@@ -536,7 +514,7 @@ export class AppController {
 
   /**
    * An administrator corrects someone's name, email or username. A changed
-   * email is what they sign in with from then on; the server keeps their
+   * email is what they sign in with from then on; the server ends their
    * sessions, and records the change. It cannot remove a username, so `null`
    * leaves the current one.
    */
@@ -647,11 +625,12 @@ export class AppController {
    */
   async signOut(isLosingChanges: boolean): Promise<UnsentWarning | null> {
     await this.sessionReady;
+    this.assertMaySignOut();
     if (!isLosingChanges) {
       let unsentCount = await this.countAllUnsent();
       if (unsentCount) {
         await Promise.race([
-          this.uploadAllUnsent(),
+          this.opened?.uploadAllUnsent(),
           new Promise((resolve) =>
             setTimeout(resolve, SIGN_OUT_UPLOAD_MILLISECONDS),
           ),
@@ -659,20 +638,29 @@ export class AppController {
         unsentCount = await this.countAllUnsent();
       }
       if (unsentCount !== 0) return { unsentCount };
+      // Presenting may have started while that waited.
+      this.assertMaySignOut();
     }
-    const account = this.session?.getAccount() ?? null;
-    this.cancelDatabaseReopen();
-    this.stopBackgroundSync();
     this.session?.signOut();
-    await this.database?.close();
-    this.database = null;
-    this.syncEngine = null;
-    this.stopMedia();
-    if (account) {
-      rmSync(this.accountDirectory(account), { recursive: true, force: true });
-    }
-    this.settings.update({ workspaceId: null, biblePlace: null });
+    await this.closeAccount();
     return null;
+  }
+
+  private assertMaySignOut(): void {
+    if (this.live.isLive) {
+      throw new Error('Stop presenting before signing out.');
+    }
+  }
+
+  /** Closes the open account and deletes its content, church and place. */
+  private async closeAccount(): Promise<void> {
+    const { opened } = this;
+    this.opened = null;
+    this.settings.update({ workspaceId: null, biblePlace: null });
+    this.live.forgetBackground();
+    await opened?.close({ deletesContent: true });
+    // What a version before `fetchWithoutCache` left there.
+    await electronSession.defaultSession.clearCache();
   }
 
   /**
@@ -680,16 +668,10 @@ export class AppController {
    * not have; null when its database cannot be read, so nobody can say.
    */
   private async countAllUnsent(): Promise<number | null> {
-    if (!this.session?.getAccount()) return 0;
-    const counts = await this.database?.countUnsent().catch(() => null);
+    if (!this.opened) return 0;
+    const counts = await this.opened.database.countUnsent().catch(() => null);
     if (!counts) return null;
     return counts.reduce((sum, count) => sum + count.unsentCount, 0);
-  }
-
-  private async uploadAllUnsent(): Promise<void> {
-    const [first] = (await this.database?.countUnsent()) ?? [];
-    const workspaceId = this.settings.get().workspaceId ?? first?.workspaceId;
-    if (workspaceId) await this.syncEngine?.syncWorkspace(workspaceId);
   }
 
   /** Every church on the server, for its staff: searched and paged there. */
@@ -852,8 +834,10 @@ export class AppController {
   }
 
   async selectWorkspace(workspaceId: string): Promise<void> {
+    if (workspaceId !== this.settings.get().workspaceId) {
+      this.live.forgetBackground();
+    }
     this.settings.update({ workspaceId });
-    this.startBackgroundSync();
     await this.syncNow();
   }
 
@@ -861,10 +845,10 @@ export class AppController {
 
   async getSyncStatus(): Promise<SyncStatus> {
     const { workspaceId } = this.settings.get();
-    const counts = await this.database?.countUnsent().catch(() => []);
+    const counts = await this.opened?.database.countUnsent().catch(() => []);
     const own = counts?.find((count) => count.workspaceId === workspaceId);
     return {
-      ...(this.syncEngine?.getStatus() ?? {
+      ...(this.opened?.getSyncStatus() ?? {
         state: 'idle',
         lastSyncedAt: null,
         message: null,
@@ -885,8 +869,8 @@ export class AppController {
   /** The open church's changes the server does not have yet. */
   async listUnsent(): Promise<UnsentChange[]> {
     const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return [];
-    return this.database.listUnsent(workspaceId);
+    if (!this.opened || !workspaceId) return [];
+    return this.opened.database.listUnsent(workspaceId);
   }
 
   async resolveUnsent(
@@ -916,14 +900,7 @@ export class AppController {
 
   async syncNow(): Promise<SyncStatus> {
     await this.sessionReady;
-    const { workspaceId } = this.settings.get();
-    if (!this.syncEngine || !workspaceId) {
-      return this.getSyncStatus();
-    }
-    const status = await this.syncEngine.syncWorkspace(workspaceId);
-    // Videos download after the rows that name them, in the background:
-    // a large one never holds up the next synchronisation.
-    if (status.state === 'idle') void this.mediaSync?.run();
+    await this.opened?.syncNow();
     return this.getSyncStatus();
   }
 
@@ -936,10 +913,7 @@ export class AppController {
   async rebuildLocalCopy(): Promise<SyncStatus> {
     await this.sessionReady;
     const workspaceId = this.requireWorkspace();
-    if (!this.syncEngine) return this.getSyncStatus();
-    this.rejectedBibleContent.clear();
-    this.mediaSync?.forgetRejections();
-    await this.syncEngine.rebuildWorkspace(workspaceId);
+    await this.opened?.rebuild(workspaceId);
     return this.getSyncStatus();
   }
 
@@ -947,8 +921,8 @@ export class AppController {
 
   async listSongs(search: string, isArchived: boolean): Promise<SongSummary[]> {
     const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return [];
-    return this.database.listSongs(workspaceId, search, isArchived);
+    if (!this.opened || !workspaceId) return [];
+    return this.opened.database.listSongs(workspaceId, search, isArchived);
   }
 
   async getSong(songId: string): Promise<Song | null> {
@@ -964,8 +938,8 @@ export class AppController {
     | { status: 'unreadable' }
   > {
     const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return { status: 'missing' };
-    const stored = await this.database.getSong(workspaceId, songId);
+    if (!this.opened || !workspaceId) return { status: 'missing' };
+    const stored = await this.opened.database.getSong(workspaceId, songId);
     if (stored === null) return { status: 'missing' };
     const parsed = songSchema.safeParse(stored);
     return parsed.success
@@ -1041,8 +1015,8 @@ export class AppController {
   // ── Bible (offline) and importing (online) ────────────────────────────
 
   async listBibleTranslations(): Promise<BibleTranslation[]> {
-    if (!this.database) return [];
-    return (await this.database.listBibleTranslations()).map(
+    if (!this.opened) return [];
+    return (await this.opened.database.listBibleTranslations()).map(
       ({ id, code, name, languageCode, attribution, verseCount }) => ({
         id,
         code,
@@ -1055,8 +1029,8 @@ export class AppController {
   }
 
   async listBibleBooks(translationId: string): Promise<BibleBook[]> {
-    if (!this.database) return [];
-    return (await this.database.listBibleBooks(translationId)).map(
+    if (!this.opened) return [];
+    return (await this.opened.database.listBibleBooks(translationId)).map(
       ({ code, name, chapterCount }) => ({ code, name, chapterCount }),
     );
   }
@@ -1066,8 +1040,8 @@ export class AppController {
     bookCode: string,
     chapter: number,
   ): Promise<BibleVerse[]> {
-    if (!this.database) return [];
-    return this.database.getBiblePassage(
+    if (!this.opened) return [];
+    return this.opened.database.getBiblePassage(
       translationId,
       bookCode,
       { chapter, verse: 1 },
@@ -1079,8 +1053,8 @@ export class AppController {
     translationId: string,
     search: string,
   ): Promise<BibleSearchHit[]> {
-    if (!this.database) return [];
-    return this.database.searchBible(translationId, search);
+    if (!this.opened) return [];
+    return this.opened.database.searchBible(translationId, search);
   }
 
   getLastBiblePlace(): BiblePlace | null {
@@ -1328,13 +1302,10 @@ export class AppController {
 
   /** The workspace's videos, with what this laptop holds of each. */
   async listMedia(): Promise<MediaItem[]> {
-    const folder = this.mediaFolder;
+    const folder = this.opened?.mediaFolder;
     if (!folder) return [];
     const states = new Map(
-      (this.mediaSync?.getStates() ?? []).map((state) => [
-        state.mediaId,
-        state,
-      ]),
+      (this.opened?.mediaStates() ?? []).map((state) => [state.mediaId, state]),
     );
     return Promise.all(
       (await this.loadMedia()).map(async (media) => {
@@ -1403,15 +1374,17 @@ export class AppController {
   async uploadMedia(input: MediaUploadInput): Promise<MediaItem> {
     await this.sessionReady;
     const picked = this.pickedFiles.get(input.token);
-    const folder = this.mediaFolder;
+    const folder = this.opened?.mediaFolder;
     if (!picked || !folder) {
       throw new Error('Choose the video again.');
     }
     const workspaceId = this.requireWorkspace();
     const session = this.requireSession();
     const base = `/api/workspaces/${workspaceId}/media`;
+    await this.uploadReleases.retry();
     const media = await uploadPickedVideo(picked, input, {
       folder,
+      isFolderInUse: () => this.opened?.mediaFolder === folder,
       startUpload: (body) =>
         session.request({
           method: 'POST',
@@ -1419,6 +1392,7 @@ export class AppController {
           schema: mediaUploadSchema,
           body,
         }),
+      releaseUpload: (fileId) => this.uploadReleases.release(fileId),
       putFile,
       createMedia: (body) =>
         session.request({
@@ -1429,8 +1403,10 @@ export class AppController {
         }),
       onProgress: (progress) =>
         this.send(IpcEvent.mediaUploadProgress, progress),
-    });
-    await this.pickedFiles.forget(input.token);
+    }).finally(() =>
+      // Sent or not, a converted copy is not kept: a new try converts again.
+      this.pickedFiles.forget(input.token),
+    );
     await this.syncNow();
     const listed = (await this.listMedia()).find(
       (item) => item.id === media.id,
@@ -1501,27 +1477,34 @@ export class AppController {
       new Blob([await readFile(picked.path)], { type: picked.contentType }),
       picked.fileName,
     );
+    await this.uploadReleases.retry();
     const uploaded = await session.request({
       method: 'POST',
       path: '/api/files',
       schema: uploadedFileSchema,
       formData: form,
+      timeoutMilliseconds: IMAGE_UPLOAD_TIMEOUT_MILLISECONDS,
     });
-    const media = await session.request({
-      method: 'POST',
-      path: `/api/workspaces/${workspaceId}/media`,
-      schema: mediaSchema,
-      body: { fileId: uploaded.id, name },
-    });
+    const media = await session
+      .request({
+        method: 'POST',
+        path: `/api/workspaces/${workspaceId}/media`,
+        schema: mediaSchema,
+        body: { fileId: uploaded.id, name },
+      })
+      .catch(async (error: unknown) => {
+        await this.uploadReleases.release(uploaded.id);
+        throw error;
+      });
     this.pickedImages.forget(token);
     await this.syncNow();
     // The server stored a re-encoded copy, so even this laptop needs it from
     // storage. Fetch it now, as the last step of the operator's own upload —
     // a presentation in progress does not hold it back, as it holds back
     // background downloads. If this fails, synchronisation tries again.
-    const folder = this.mediaFolder;
-    if (folder && isMediaType(media.contentType)) {
-      await folder
+    const { opened } = this;
+    if (opened && isMediaType(media.contentType)) {
+      await opened.mediaFolder
         .download(
           {
             sha256: media.sha256,
@@ -1529,8 +1512,8 @@ export class AppController {
             contentType: media.contentType,
             name: media.name,
           },
-          () => this.mediaDownloadUrl(session, media.id),
-          (input, init) => net.fetch(input, init),
+          () => opened.mediaDownloadUrl(media.id),
+          fetchWithoutCache,
         )
         .catch((error: unknown) => {
           console.error('Fetching the uploaded image failed:', error);
@@ -1543,17 +1526,13 @@ export class AppController {
     return listed;
   }
 
-  async renameMedia(mediaId: string, name: string): Promise<void> {
-    await this.writeOnline('PATCH', `media/${mediaId}`, mediaSchema, { name });
-  }
-
   async deleteMedia(mediaId: string): Promise<void> {
     await this.writeOnline('DELETE', `media/${mediaId}`);
   }
 
   /** Keeps a still frame the operator window drew from a downloaded video. */
   async saveMediaPoster(sha256: string, webp: Uint8Array): Promise<void> {
-    const folder = this.mediaFolder;
+    const folder = this.opened?.mediaFolder;
     const isKnown = (await this.loadMedia()).some(
       (media) => media.sha256 === sha256,
     );
@@ -1568,11 +1547,11 @@ export class AppController {
    */
   resolveMediaFile(url: URL): { path: string; contentType: string } | null {
     const name = url.pathname.replace(/^\//, '');
-    if (url.hostname === 'files' && this.mediaFolder) {
+    if (url.hostname === 'files' && this.opened) {
       const file = MEDIA_FILE_NAME.exec(name);
       return file
         ? {
-            path: this.mediaFolder.pathOf(name),
+            path: this.opened.mediaFolder.pathOf(name),
             contentType: TYPE_BY_EXTENSION[file[2]!]!,
           }
         : null;
@@ -1595,53 +1574,13 @@ export class AppController {
 
   /** The current workspace's videos, as stored (each validated). */
   private async loadMedia(): Promise<Media[]> {
-    const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return [];
-    return (await this.database.listMedia(workspaceId)).flatMap((stored) => {
-      const parsed = mediaSchema.safeParse(stored);
-      return parsed.success ? [parsed.data] : [];
-    });
-  }
-
-  private startMedia(database: DatabaseClient, session: Session): void {
-    const folder = this.mediaFolder;
-    this.mediaSync?.stop();
-    if (!folder) return;
-    this.mediaSync = new MediaSync({
-      folder,
-      listMedia: () => this.loadMedia(),
-      listAllHashes: () => database.listMediaHashes(),
-      downloadUrl: (mediaId) => this.mediaDownloadUrl(session, mediaId),
-      fetchFunction: (input, init) => net.fetch(input, init),
-      isLive: () => this.live.isLive,
-      onChange: (states) => this.send(IpcEvent.mediaFiles, states),
-    });
-  }
-
-  /** A fresh signed URL for one background's stored bytes. */
-  private async mediaDownloadUrl(
-    session: Session,
-    mediaId: string,
-  ): Promise<string> {
-    const workspaceId = this.requireWorkspace();
-    const download = await session.request({
-      method: 'GET',
-      path: `/api/workspaces/${workspaceId}/media/${mediaId}/download`,
-      schema: mediaDownloadSchema,
-    });
-    return download.url;
-  }
-
-  private stopMedia(): void {
-    this.mediaSync?.stop();
-    this.mediaSync = null;
-    this.mediaFolder = null;
+    return (await this.opened?.listMedia()) ?? [];
   }
 
   async listPlaylists(): Promise<PlaylistSummary[]> {
     const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return [];
-    return this.database.listPlaylists(workspaceId);
+    if (!this.opened || !workspaceId) return [];
+    return this.opened.database.listPlaylists(workspaceId);
   }
 
   /** The playlist with each entry's readiness on this laptop. */
@@ -1721,14 +1660,31 @@ export class AppController {
   listDisplays(): DisplayInfo[] {
     const primaryId = screen.getPrimaryDisplay().id;
     const chosenId = this.settings.get().projectorDisplayId;
-    return screen.getAllDisplays().map((display, index) => ({
+    const connected = screen.getAllDisplays().map((display, index) => ({
       id: display.id,
       label: display.label || `Display ${index + 1}`,
       width: display.size.width,
       height: display.size.height,
       isPrimary: display.id === primaryId,
       isChosen: display.id === chosenId,
+      isConnected: true,
     }));
+    if (chosenId === null || connected.some((display) => display.isChosen)) {
+      return connected;
+    }
+    // Unplugged, it is still the choice: "Automatic" would be untrue.
+    return [
+      ...connected,
+      {
+        id: chosenId,
+        label: 'Disconnected display',
+        width: 0,
+        height: 0,
+        isPrimary: false,
+        isChosen: true,
+        isConnected: false,
+      },
+    ];
   }
 
   /** `null` returns to automatic placement. */
@@ -1909,7 +1865,7 @@ export class AppController {
     this.projector.close();
     const state = this.broadcastLiveState();
     // Videos waited while presenting; carry on.
-    void this.mediaSync?.run();
+    this.opened?.resumeMedia();
     return state;
   }
 
@@ -1923,10 +1879,8 @@ export class AppController {
 
   async shutdown(): Promise<void> {
     if (this.updateCheckTimer) clearTimeout(this.updateCheckTimer);
-    this.cancelDatabaseReopen();
-    this.stopBackgroundSync();
     this.projector.close();
-    await this.database?.close();
+    await this.opened?.close({ deletesContent: false });
   }
 
   // ── Internals ─────────────────────────────────────────────────────────
@@ -1936,143 +1890,56 @@ export class AppController {
     account: StoredAccount | null,
   ): Promise<void> {
     if (this.api?.origin === origin) return;
-    this.api = new ApiClient(origin, (input, init) => net.fetch(input, init));
+    this.api = new ApiClient(origin, fetchWithoutCache);
     this.session = await Session.restore(this.api, this.credentials, account);
   }
 
-  private openDatabase(account: StoredAccount): void {
-    const directory = this.accountDirectory(account);
-    mkdirSync(directory, { recursive: true });
-    const client: DatabaseClient = new DatabaseClient(
-      this.options.databaseWorkerPath,
-      join(directory, 'pakita.sqlite'),
-      console.error,
-      () => this.reopenDatabase(client, account),
-    );
-    this.database = client;
-    this.mediaFolder = new MediaFolder(join(directory, 'media'));
+  private openAccount(account: StoredAccount): void {
+    this.opened = new OpenAccount({
+      account,
+      directory: accountDirectoryOf(this.accountsDirectory, account),
+      openDatabase: (path, onUnexpectedStop) =>
+        new DatabaseClient(
+          this.options.databaseWorkerPath,
+          path,
+          console.error,
+          onUnexpectedStop,
+        ),
+      session: () => this.requireSession(),
+      findIncompatibility: () => findIncompatibility(this.requireServer().api),
+      workspaceId: () => this.settings.get().workspaceId,
+      fetchFunction: fetchWithoutCache,
+      isLive: () => this.live.isLive,
+      hashesInUse: () => this.backgroundHashesInUse(),
+      onSyncStatus: () => void this.publishSyncStatus(),
+      onMediaFiles: (states) => this.send(IpcEvent.mediaFiles, states),
+    });
+  }
+
+  private get accountsDirectory(): string {
+    return join(this.options.userDataDirectory, 'accounts');
   }
 
   /**
-   * The database worker stopped by itself (it crashed): open it again, at
-   * most once a minute, so a fault that repeats cannot spin, but always
-   * eventually. A presentation is
-   * unaffected meanwhile — its slides are in memory.
+   * The background chosen in the live column, kept through Stop: its file
+   * stays on the laptop even if the church deletes it meanwhile.
    */
-  private reopenDatabase(
-    stopped: DatabaseClient,
-    account: StoredAccount,
-  ): void {
-    if (this.databaseReopenTimer) return;
-    const delay = Math.max(
-      1_000,
-      this.lastDatabaseReopen +
-        DATABASE_REOPEN_INTERVAL_MILLISECONDS -
-        Date.now(),
-    );
-    this.databaseReopenTimer = setTimeout(() => {
-      this.databaseReopenTimer = null;
-      // Signed out, replaced or shut down in the meantime: nothing to reopen.
-      if (this.database !== stopped) return;
-      this.lastDatabaseReopen = Date.now();
-      this.openDatabase(account);
-      if (this.syncEngine) this.startSync();
-    }, delay);
-    this.databaseReopenTimer.unref();
+  private backgroundHashesInUse(): string[] {
+    const { imageUrl, videoUrl } = this.liveState().background;
+    return [imageUrl, videoUrl].flatMap((url) => {
+      const fileName = url ? basename(new URL(url).pathname) : '';
+      const hash = MEDIA_FILE_NAME.exec(fileName)?.[1];
+      return hash ? [hash] : [];
+    });
   }
 
-  private cancelDatabaseReopen(): void {
-    if (this.databaseReopenTimer) clearTimeout(this.databaseReopenTimer);
-    this.databaseReopenTimer = null;
-  }
-
-  /** Wires synchronisation to the open database and current session. */
+  /** Starts synchronising the open account with the current session. */
   private startSync(): void {
-    const { database, session } = this;
-    const account = session?.getAccount();
+    const account = this.session?.getAccount();
     // Until a password an administrator chose is replaced, the server answers
     // nothing a synchronisation needs.
-    if (!database || !session || !account || account.isPasswordChangeRequired)
-      return;
-    const engine: SyncEngine = new SyncEngine(
-      {
-        fetchChanges: async (workspaceId, cursor, limit) => {
-          try {
-            return await session.request({
-              method: 'GET',
-              path: `/api/workspaces/${workspaceId}/sync/changes?cursor=${cursor}&limit=${limit}`,
-              schema: syncChangesSchema,
-            });
-          } catch (error) {
-            // An older server's page lacks what this app reads: say which
-            // side to update rather than that the answer was unexpected.
-            if (error instanceof ApiError && error.status === 200) {
-              await this.assertCompatibleServer();
-            }
-            throw error;
-          }
-        },
-        database,
-        uploadUnsent: (workspaceId, refused) =>
-          uploadUnsent(
-            workspaceId,
-            {
-              database,
-              checkServer: () => this.assertCompatibleServer(),
-              send: async ({ method, path, kind, body }) => {
-                const saved = await session.request<{
-                  syncVersion: number;
-                } | void>({
-                  method,
-                  path: `/api/workspaces/${workspaceId}/${path}`,
-                  body,
-                  schema:
-                    method === 'DELETE' ? undefined : UPLOADED_SCHEMAS[kind],
-                });
-                return saved?.syncVersion ?? null;
-              },
-            },
-            refused,
-          ),
-        // Parsing and checking a whole translation takes the main process a
-        // moment; never during a presentation (checked before each one, and
-        // again before it is stored). The next run catches up.
-        syncBibleTranslations: async () => {
-          await syncBibleTranslations({
-            isLive: () => this.live.isLive,
-            listTranslations: () =>
-              session.request({
-                method: 'GET',
-                path: '/api/bible-translations',
-                schema: bibleTranslationListSchema,
-              }),
-            downloadContent: (translationId) =>
-              session.request({
-                method: 'GET',
-                path: `/api/bible-translations/${translationId}/content`,
-                schema: bibleContentSchema,
-                timeoutMilliseconds: BIBLE_DOWNLOAD_TIMEOUT_MILLISECONDS,
-                maxResponseBytes: MAX_BIBLE_DOWNLOAD_BYTES,
-              }),
-            database,
-            rejectedContent: this.rejectedBibleContent,
-          });
-        },
-        now: () => new Date(),
-      },
-      // An engine replaced since (sign-out, another account, a reopened
-      // database) finishes its run quietly: its status is no longer this
-      // laptop's.
-      () => {
-        if (this.syncEngine === engine) void this.publishSyncStatus();
-      },
-    );
-    this.syncEngine = engine;
-    this.startMedia(database, session);
-    if (this.settings.get().workspaceId) {
-      this.startBackgroundSync();
-      void this.syncNow();
-    }
+    if (!account || account.isPasswordChangeRequired) return;
+    this.opened?.startSync();
   }
 
   /**
@@ -2087,21 +1954,30 @@ export class AppController {
   ): Promise<Result> {
     await this.sessionReady;
     const workspaceId = this.requireWorkspace();
-    const result = await this.requireSession().request({
-      method,
-      path: `/api/workspaces/${workspaceId}/${path}`,
-      schema,
-      body,
-    });
+    const { api } = this.requireServer();
+    const result = await this.requireSession()
+      .request({
+        method,
+        path: `/api/workspaces/${workspaceId}/${path}`,
+        schema,
+        body,
+      })
+      .catch(async (error: unknown) => {
+        // A server updated since this app was: say that, not what it refused.
+        const incompatibility = isContractFailure(error)
+          ? await findIncompatibility(api).catch(() => null)
+          : null;
+        throw incompatibility ? new Error(incompatibility) : error;
+      });
     await this.syncNow();
     return result;
   }
 
   private async loadPlaylist(playlistId: string) {
     const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return null;
+    if (!this.opened || !workspaceId) return null;
     const parsed = playlistSchema.safeParse(
-      await this.database.getPlaylist(workspaceId, playlistId),
+      await this.opened.database.getPlaylist(workspaceId, playlistId),
     );
     return parsed.success ? parsed.data : null;
   }
@@ -2111,8 +1987,9 @@ export class AppController {
     Array<Omit<StoredStyle, 'style'> & { readonly style: Style }>
   > {
     const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return [];
-    return (await this.database.listStyles(workspaceId)).flatMap((stored) => {
+    if (!this.opened || !workspaceId) return [];
+    const stored = await this.opened.database.listStyles(workspaceId);
+    return stored.flatMap((stored) => {
       const parsed = styleSchema.safeParse(stored.style);
       return parsed.success ? [{ ...stored, style: parsed.data }] : [];
     });
@@ -2165,8 +2042,8 @@ export class AppController {
     Array<{ background: Background; unsent: UnsentState | null }>
   > {
     const { workspaceId } = this.settings.get();
-    if (!this.database || !workspaceId) return [];
-    return (await this.database.listBackgrounds(workspaceId)).flatMap(
+    if (!this.opened || !workspaceId) return [];
+    return (await this.opened.database.listBackgrounds(workspaceId)).flatMap(
       ({ background, unsent }) => {
         const parsed = backgroundSchema.safeParse(background);
         return parsed.success ? [{ background: parsed.data, unsent }] : [];
@@ -2181,7 +2058,7 @@ export class AppController {
   private async localMediaOf(
     mediaId: string | null,
   ): Promise<LocalMedia | null> {
-    const folder = this.mediaFolder;
+    const folder = this.opened?.mediaFolder;
     if (!mediaId || !folder) return null;
     const media = (await this.loadMedia()).find(
       (candidate) => candidate.id === mediaId,
@@ -2201,17 +2078,17 @@ export class AppController {
     readonly start: { readonly chapter: number; readonly verse: number };
     readonly end: { readonly chapter: number; readonly verse: number };
   }) {
-    if (!this.database) return null;
-    const translation = (await this.database.listBibleTranslations()).find(
-      (candidate) => candidate.id === range.translationId,
-    );
+    if (!this.opened) return null;
+    const translation = (
+      await this.opened.database.listBibleTranslations()
+    ).find((candidate) => candidate.id === range.translationId);
     const book = translation
-      ? (await this.database.listBibleBooks(translation.id)).find(
+      ? (await this.opened.database.listBibleBooks(translation.id)).find(
           (candidate) => candidate.code === range.bookCode,
         )
       : undefined;
     if (!translation || !book) return null;
-    const verses = await this.database.getBiblePassage(
+    const verses = await this.opened.database.getBiblePassage(
       translation.id,
       book.code,
       range.start,
@@ -2318,32 +2195,9 @@ export class AppController {
     };
   }
 
-  // One folder per (server, account): two accounts on one laptop, or one
-  // account on two servers, never share content.
-  private accountDirectory(account: StoredAccount): string {
-    const key = createHash('sha256')
-      .update(`${account.origin}\n${account.userId}`)
-      .digest('hex')
-      .slice(0, 24);
-    return join(this.options.userDataDirectory, 'accounts', key);
-  }
-
-  private startBackgroundSync(): void {
-    this.stopBackgroundSync();
-    this.backgroundSyncTimer = setInterval(
-      () => void this.syncNow(),
-      BACKGROUND_SYNC_INTERVAL_MILLISECONDS,
-    );
-  }
-
-  private stopBackgroundSync(): void {
-    if (this.backgroundSyncTimer) clearInterval(this.backgroundSyncTimer);
-    this.backgroundSyncTimer = null;
-  }
-
   private broadcastLiveState(): LiveState {
     // Nothing downloads during a presentation (its partial file resumes).
-    if (this.live.isLive) this.mediaSync?.stop();
+    if (this.live.isLive) this.opened?.pauseMedia();
     const state = this.liveState();
     this.send(IpcEvent.liveState, state);
     this.projector.send(state);
@@ -2364,6 +2218,7 @@ export class AppController {
   private summarise(account: StoredAccount): AccountSummary {
     return {
       origin: account.origin,
+      userId: account.userId,
       email: account.email,
       displayName: account.displayName,
       isSignedIn: this.session?.isSignedIn ?? false,
@@ -2371,7 +2226,6 @@ export class AppController {
     };
   }
 
-  /** Every row of a list endpoint, page by page (the API caps a page at 100). */
   /** One page of a server list, searched by `query.search` on the server. */
   private async requestListPage<Row>(
     path: string,
@@ -2431,8 +2285,8 @@ export class AppController {
   }
 
   private requireDatabase(): DatabaseClient {
-    if (!this.database) throw new SignInRequiredError();
-    return this.database;
+    if (!this.opened) throw new SignInRequiredError();
+    return this.opened.database;
   }
 
   private requireWorkspace(): string {
@@ -2444,20 +2298,14 @@ export class AppController {
   }
 }
 
-async function retryWhenRateLimited<Result>(
-  send: () => Promise<Result>,
-): Promise<Result> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await send();
-    } catch (error) {
-      const isRateLimited = error instanceof ApiError && error.status === 429;
-      if (!isRateLimited || attempt >= RATE_LIMIT_RETRIES) throw error;
-      await new Promise((resolve) =>
-        setTimeout(resolve, RATE_LIMIT_DELAY_MILLISECONDS),
-      );
-    }
-  }
+/** Which side must be updated before the two can work together, if either. */
+async function findIncompatibility(api: ApiClient): Promise<string | null> {
+  const info = await api.request({
+    method: 'GET',
+    path: '/api/public/server-info',
+    schema: serverInfoSchema,
+  });
+  return checkCompatibility(info, APP_VERSION).message;
 }
 
 function toListedAccount(

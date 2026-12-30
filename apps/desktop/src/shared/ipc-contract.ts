@@ -26,6 +26,7 @@ export const IpcChannel = {
   appReadClipboard: 'app:read-clipboard',
   appGetLinesPerSlide: 'app:get-lines-per-slide',
   appSetLinesPerSlide: 'app:set-lines-per-slide',
+  appSetUnsavedChanges: 'app:set-unsaved-changes',
   databaseGetHealth: 'database:get-health',
   serverConnect: 'server:connect',
   accountSignIn: 'account:sign-in',
@@ -86,7 +87,6 @@ export const IpcChannel = {
   mediaPickImage: 'media:pick-image',
   mediaUploadImage: 'media:upload-image',
   mediaUpload: 'media:upload',
-  mediaRename: 'media:rename',
   mediaDelete: 'media:delete',
   mediaSavePoster: 'media:save-poster',
   mediaBeginNormalized: 'media:begin-normalized',
@@ -145,6 +145,7 @@ export interface ServerConnection {
 
 export interface AccountSummary {
   readonly origin: string;
+  readonly userId: string;
   readonly email: string;
   readonly displayName: string;
   /** False when the laptop holds the account's content but must sign in again. */
@@ -307,7 +308,14 @@ export interface WorkspaceSummary {
 }
 
 export interface SyncStatus {
-  readonly state: 'idle' | 'syncing' | 'offline' | 'sign-in-required' | 'error';
+  readonly state:
+    | 'idle'
+    | 'syncing'
+    | 'offline'
+    | 'sign-in-required'
+    /** This app or the server must be updated first; `message` says which. */
+    | 'update-required'
+    | 'error';
   readonly lastSyncedAt: string | null;
   readonly message: string | null;
   /** The open church's changes saved on this laptop and not uploaded yet. */
@@ -418,11 +426,6 @@ export interface BibleSearchHit extends BibleVerse {
   readonly bookName: string;
 }
 
-export interface VersePosition {
-  readonly chapter: number;
-  readonly verse: number;
-}
-
 /**
  * Verses chosen in one chapter, to present together on one slide (the rest of
  * the chapter follows in steps of as many verses).
@@ -488,7 +491,11 @@ export interface StyleItem extends Style {
   readonly unsent: UnsentState | null;
 }
 export type Background = components['schemas']['BackgroundResponseDto'];
-export type BackgroundInput = components['schemas']['CreateBackgroundDto'];
+/** The main process gives a create its `id`. */
+export type BackgroundInput = Omit<
+  components['schemas']['CreateBackgroundDto'],
+  'id'
+>;
 
 /** A saved background, with how this laptop can draw it now. */
 export interface BackgroundItem extends Background {
@@ -623,6 +630,9 @@ export interface AvailableUpdate {
   readonly url: string;
 }
 
+/** The most songs the library shows at once; a search finds the others. */
+export const LIBRARY_LIST_LIMIT = 1000;
+
 export interface DisplayInfo {
   readonly id: number;
   readonly label: string;
@@ -630,6 +640,8 @@ export interface DisplayInfo {
   readonly height: number;
   readonly isPrimary: boolean;
   readonly isChosen: boolean;
+  /** False for the chosen display while it is unplugged. */
+  readonly isConnected: boolean;
 }
 
 /**
@@ -710,6 +722,8 @@ export interface PakitaApi {
     /** Lines per slide for pasted lyrics, as last chosen on this laptop. */
     getLinesPerSlide(): Promise<LinesPerSlide>;
     setLinesPerSlide(size: LinesPerSlide): Promise<void>;
+    /** Whether closing the app now would lose edits: it asks first if so. */
+    setUnsavedChanges(hasChanges: boolean): Promise<void>;
     onUpdateAvailable(listener: (update: AvailableUpdate) => void): () => void;
   };
   readonly database: {
@@ -809,6 +823,10 @@ export interface PakitaApi {
     ): Promise<void>;
   };
   readonly library: {
+    /**
+     * By title. At most `LIBRARY_LIST_LIMIT` songs, and one more when there
+     * are others.
+     */
     listSongs(search: string, isArchived: boolean): Promise<SongSummary[]>;
     getSong(songId: string): Promise<Song | null>;
   };
@@ -885,7 +903,6 @@ export interface PakitaApi {
       contentType: 'video/mp4' | 'video/webm',
     ): Promise<PickedVideo>;
     discardNormalized(outputToken: string): Promise<void>;
-    rename(mediaId: string, name: string): Promise<void>;
     /** Refused (MEDIA_IN_USE) while a saved background shows the video. */
     delete(mediaId: string): Promise<void>;
     /** Keeps a still frame (WebP) drawn from a downloaded video. */

@@ -1,7 +1,10 @@
 import type Database from 'better-sqlite3';
 import type { z } from 'zod';
 
-import type { UnsentState } from '../../shared/ipc-contract';
+import {
+  LIBRARY_LIST_LIMIT,
+  type UnsentState,
+} from '../../shared/ipc-contract';
 import { UnsentStore } from './unsent-store';
 
 import type {
@@ -310,10 +313,13 @@ export class ContentStore {
 
   /**
    * Completes a resynchronisation: removes what the new history does not
-   * contain, in the same transaction that ends resync mode.
+   * contain, in the same transaction that ends resync mode. Outside resync
+   * mode it does nothing: no list of what was seen exists then, and every row
+   * would count as missing from it.
    */
   finishResync(workspaceId: string): void {
     this.database.transaction(() => {
+      if (!this.getSyncState(workspaceId)?.isResyncing) return;
       this.replaceStandInStyles(workspaceId);
       for (const [table, kind] of [
         ['songs', 'song'],
@@ -394,12 +400,14 @@ export class ContentStore {
          WHERE workspace_id = ? AND is_archived = ?
            AND search_text LIKE ? ESCAPE '\\'
          ORDER BY title COLLATE NOCASE
-         LIMIT 1000`,
+         LIMIT ?`,
       )
       .all(
         workspaceId,
         isArchived ? 1 : 0,
         `%${escapeLike(search.trim().toLowerCase())}%`,
+        // One more than is shown tells the library that there are others.
+        LIBRARY_LIST_LIMIT + 1,
       ) as Array<Pick<SongSummary, 'id' | 'title' | 'artist'>>;
     const overlay = this.unsent.overlay(workspaceId, 'song');
     const synced = rows
@@ -416,9 +424,9 @@ export class ContentStore {
         searchTextOf(title, artist).includes(term);
       return isListed ? [{ id, title, artist, isArchived, unsent }] : [];
     });
-    return [...synced, ...changed].sort((first, second) =>
-      compareNoCase(first.title, second.title),
-    );
+    return [...synced, ...changed]
+      .sort((first, second) => compareNoCase(first.title, second.title))
+      .slice(0, LIBRARY_LIST_LIMIT + 1);
   }
 
   /** The song as this laptop has it, or null if it does not. */

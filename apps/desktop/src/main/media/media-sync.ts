@@ -13,13 +13,19 @@ export interface MediaSyncDependencies {
   readonly folder: MediaFolder;
   /** The current workspace's videos (validated), or [] with none. */
   listMedia(): Promise<Media[]>;
-  /** Every workspace's video hashes on this laptop: what the folder keeps. */
-  listAllHashes(): Promise<string[]>;
+  /**
+   * What the folder keeps: every workspace's hashes on this laptop, and any
+   * file on screen or chosen for it, even once its row is gone.
+   */
+  listKeptHashes(): Promise<string[]>;
   /** A fresh signed URL for one video's bytes. */
   downloadUrl(mediaId: string): Promise<string>;
   readonly fetchFunction: FetchFunction;
-  /** Downloads never run during a presentation. */
-  isLive(): boolean;
+  /**
+   * True during a presentation, and once synchronising has stopped: nothing
+   * is downloaded or deleted then.
+   */
+  isPaused(): boolean;
   onChange(states: readonly MediaFileState[]): void;
 }
 
@@ -74,7 +80,7 @@ export class MediaSync {
     do {
       this.isRerunRequested = false;
       await this.runOnce();
-    } while (this.isRerunRequested && !this.dependencies.isLive());
+    } while (this.isRerunRequested && !this.dependencies.isPaused());
   }
 
   private async runOnce(): Promise<void> {
@@ -82,9 +88,8 @@ export class MediaSync {
     const media = (await this.dependencies.listMedia()).filter((video) =>
       isMediaType(video.contentType),
     );
-    await folder.removeAllExcept(
-      new Set(await this.dependencies.listAllHashes()),
-    );
+    const kept = new Set(await this.dependencies.listKeptHashes());
+    if (!this.dependencies.isPaused()) await folder.removeAllExcept(kept);
 
     const next = new Map<string, MediaFileState>();
     for (const video of media) {
@@ -103,7 +108,7 @@ export class MediaSync {
     this.publish();
 
     for (const video of media) {
-      if (this.dependencies.isLive()) return;
+      if (this.dependencies.isPaused()) return;
       const current = this.states.get(video.id);
       const rejection = `${video.id}:${video.sha256}`;
       if (current?.state === 'ready' || this.rejected.has(rejection)) continue;

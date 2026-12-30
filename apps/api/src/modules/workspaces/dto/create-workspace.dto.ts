@@ -37,6 +37,11 @@ export class CreateWorkspaceDto {
   @MaxLength(1000)
   description?: string;
 
+  /**
+   * `false` withdraws every member's access while keeping the workspace and
+   * its roster. Changing it takes the authority to delete the workspace, and
+   * only a platform administrator can then make it active again.
+   */
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;

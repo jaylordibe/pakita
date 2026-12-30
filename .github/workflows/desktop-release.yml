@@ -6,8 +6,8 @@ name: Desktop release
 # reviews the draft and publishes it by hand.
 #
 # Only the release job can write to the repository, and it runs no project
-# or dependency code: the builds (which do) hold a read-only token. Every
-# action is pinned by commit SHA, as in publish-image.yml.
+# or dependency code: the builds (which do) hold a read-only token, and read no
+# cache another workflow run wrote.
 #
 # Installers are not code-signed yet; CSC_IDENTITY_AUTO_DISCOVERY stays off so
 # a runner's stray identity can never sign a release.
@@ -73,8 +73,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

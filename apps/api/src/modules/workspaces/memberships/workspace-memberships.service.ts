@@ -23,53 +23,9 @@ import { AddWorkspaceMembershipDto } from './dto/add-workspace-membership.dto';
 import { CreateWorkspaceAccountDto } from './dto/create-workspace-account.dto';
 import { WorkspaceMembershipQueryDto } from './dto/workspace-membership-query.dto';
 import type { WorkspaceMembershipRow } from './dto/workspace-membership-response.dto';
+import { joinWorkspace, MEMBERSHIP_INCLUDE } from './workspace-join';
 import { ChangeMembershipRoleDto } from './dto/change-membership-role.dto';
 import { UpdateWorkspaceMembershipDto } from './dto/update-workspace-membership.dto';
-
-const MEMBERSHIP_INCLUDE = {
-  user: { select: { id: true, email: true, firstName: true, lastName: true } },
-  role: { select: { id: true, name: true, description: true, rank: true } },
-} as const;
-
-/**
- * What the membership row said about a tenure, just before it was overwritten.
- *
- * The index signature is what makes this assignable to Prisma's
- * `InputJsonObject` — an interface without one is not, and this value's only
- * destination is `audit_logs.metadata`.
- */
-export interface MembershipTenureSnapshot {
-  [field: string]: string | null;
-  status: string;
-  roleName: string;
-  joinedAt: string;
-  endedAt: string | null;
-}
-
-/**
- * Freezes the tenure a re-join is about to overwrite, for the audit trail.
- *
- * `WorkspaceMembership` holds ONE row per (workspace, user) forever, so re-joining
- * rewrites `joinedAt`, `endedAt`, `status`, and `roleId` in place. That is the
- * deliberate model — see the note on the model in `schema.prisma` — and it means
- * the row is current state, never a ledger. `audit_logs` is the ledger, and this
- * is what it needs from the row before the update lands.
- *
- * Dates become ISO strings because the value goes into a `Json` column.
- */
-export function describeTenure(previous: {
-  status: string;
-  joinedAt: Date;
-  endedAt: Date | null;
-  role: { name: string };
-}): MembershipTenureSnapshot {
-  return {
-    status: previous.status,
-    roleName: previous.role.name,
-    joinedAt: previous.joinedAt.toISOString(),
-    endedAt: previous.endedAt?.toISOString() ?? null,
-  };
-}
 
 // `User` is soft-deletable, and the `prisma.scoped` extension only filters
 // TOP-LEVEL reads — a nested `include` of a soft-deleted user would still
@@ -112,9 +68,7 @@ export class WorkspaceMembershipsService {
    * out — a guard sees a subject type, not a role id — so the escalation
    * ceiling is enforced here.
    *
-   * Re-joining is an UPDATE, never an INSERT. `@@unique([workspaceId, userId])`
-   * is unconditional, so someone who previously left already owns a row; the
-   * lifecycle moves it back to ACTIVE rather than creating a second one.
+   * Someone who left before re-joins (`joinWorkspace`).
    */
   async add(
     workspaceId: string,
@@ -141,7 +95,7 @@ export class WorkspaceMembershipsService {
       actorId,
       targetRole,
       ability,
-      targetUser.id,
+      { targetUserId: targetUser.id },
     );
 
     // `notes` is a staff annotation. Accepting it from a caller who may create
@@ -180,11 +134,12 @@ export class WorkspaceMembershipsService {
           workspaceId,
         );
 
-        return this.joinWithRole(transaction, {
+        return joinWorkspace(transaction, {
           workspaceId,
           userId: targetUser.id,
           roleId: targetRole.id,
           notes: mayAnnotate ? dto.notes : undefined,
+          invitedBy: actorId,
           actorId,
           now,
         });
@@ -638,17 +593,16 @@ export class WorkspaceMembershipsService {
 
         // Already an active member: promote that membership. Otherwise the
         // incoming owner joins (or re-joins, after leaving) as owner first.
-        let joinedNow: Awaited<ReturnType<typeof this.joinWithRole>> | null =
-          null;
+        let joinedNow: Awaited<ReturnType<typeof joinWorkspace>> | null = null;
         let membershipId: string;
         if (existing && existingStatus === WorkspaceMembershipStatus.ACTIVE) {
           membershipId = existing.id;
         } else {
-          joinedNow = await this.joinWithRole(transaction, {
+          joinedNow = await joinWorkspace(transaction, {
             workspaceId,
             userId: incoming.id,
             roleId: ownerRole.id,
-            notes: undefined,
+            invitedBy: actorId,
             actorId,
             now,
           });
@@ -748,11 +702,11 @@ export class WorkspaceMembershipsService {
         transaction,
         workspaceId,
       );
-      const { membership: created } = await this.joinWithRole(transaction, {
+      const { membership: created } = await joinWorkspace(transaction, {
         workspaceId,
         userId: user.id,
         roleId: targetRole.id,
-        notes: undefined,
+        invitedBy: actorId,
         actorId,
         now,
       });
@@ -838,93 +792,6 @@ export class WorkspaceMembershipsService {
       promoted,
       demotedUserIds: outgoingOwners.map((outgoing) => outgoing.userId),
     };
-  }
-
-  /**
-   * Joins (or re-joins, after leaving) one account to a workspace with a role.
-   *
-   * The caller must already have passed
-   * `WorkspaceOwnershipPolicy.assertUserMayHoldActiveMembership` and locked the
-   * workspace, in that order, inside `transaction`. Refuses an account that
-   * already holds an active or suspended membership here.
-   */
-  private async joinWithRole(
-    transaction: Prisma.TransactionClient,
-    {
-      workspaceId,
-      userId,
-      roleId,
-      notes,
-      actorId,
-      now,
-    }: {
-      workspaceId: string;
-      userId: string;
-      roleId: string;
-      notes: string | undefined;
-      actorId: string;
-      now: Date;
-    },
-  ): Promise<{
-    membership: WorkspaceMembershipRow;
-    previousTenure: MembershipTenureSnapshot | null;
-  }> {
-    const existing = await transaction.workspaceMembership.findUnique({
-      where: { workspaceId_userId: { workspaceId, userId } },
-      select: {
-        id: true,
-        status: true,
-        joinedAt: true,
-        endedAt: true,
-        role: { select: { name: true } },
-      },
-    });
-
-    if (existing) {
-      const existingStatus = existing.status as WorkspaceMembershipStatus;
-      if (existingStatus !== WorkspaceMembershipStatus.LEFT) {
-        throw Errors.resourceConflict(
-          'That person already has a membership in this workspace',
-        );
-      }
-      // Re-joining after leaving. `joinedAt` is reset because it records the
-      // start of the CURRENT tenure — preserving the original would claim a
-      // continuity of membership that did not happen. The tenure being
-      // overwritten is captured below and audited, because the audit trail is
-      // where this template keeps membership history.
-      const rejoined = await transaction.workspaceMembership.update({
-        where: { id: existing.id },
-        data: {
-          roleId,
-          status: WorkspaceMembershipStatus.ACTIVE,
-          joinedAt: now,
-          endedAt: null,
-          notes,
-          updatedBy: actorId,
-        },
-        include: MEMBERSHIP_INCLUDE,
-      });
-      return {
-        membership: rejoined,
-        previousTenure: describeTenure(existing),
-      };
-    }
-
-    const created = await transaction.workspaceMembership.create({
-      data: {
-        workspaceId,
-        userId,
-        roleId,
-        status: WorkspaceMembershipStatus.ACTIVE,
-        joinedAt: now,
-        invitedBy: actorId,
-        notes,
-        createdBy: actorId,
-        updatedBy: actorId,
-      },
-      include: MEMBERSHIP_INCLUDE,
-    });
-    return { membership: created, previousTenure: null };
   }
 
   /**
@@ -1065,17 +932,6 @@ export class WorkspaceMembershipsService {
       select: { id: true, name: true, rank: true },
     });
   }
-
-  /**
-   * You may grant, or act upon, a role AT OR BELOW your own rank — never above.
-   *
-   * At-or-below rather than strictly-below is deliberate: a lateral grant is
-   * not an escalation (an admin appointing a peer admin gains nothing it did
-   * not already have), and strictly-below would make appointing a co-owner
-   * impossible, which would in turn make the last-owner error's advice
-   * ("appoint another owner first") unreachable. What is forbidden is reaching
-   * UP: an admin can never mint an owner.
-   */
 
   /** Withdraws every pending invitation to this person in this workspace. */
   private async revokePendingInvitations(

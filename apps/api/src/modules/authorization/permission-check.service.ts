@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import {
   taggedSubject,
   type AppAbility,
@@ -24,6 +25,19 @@ export class PermissionCheckService {
   // for nothing.
   async createAbilityForUser(userId: string): Promise<AppAbility> {
     const grants = await this.permissionLoaderService.loadGrants(userId);
+    return this.abilityFactory.createForUser(userId, grants);
+  }
+
+  // The same inside a `$transaction` that holds the locks its answer depends
+  // on: the grants are read on that transaction's connection, never the cache.
+  async createAbilityForUserWithin(
+    transaction: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<AppAbility> {
+    const grants = await this.permissionLoaderService.loadGrantsFromDatabase(
+      userId,
+      transaction,
+    );
     return this.abilityFactory.createForUser(userId, grants);
   }
 

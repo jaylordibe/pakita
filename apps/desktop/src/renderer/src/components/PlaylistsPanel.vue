@@ -20,6 +20,7 @@ import { matchesName } from '../name-search';
 import AppIcon from './AppIcon.vue';
 import UnsentMark from './UnsentMark.vue';
 import { vTooltip } from '../tooltip';
+import { leave, useUnsavedChanges } from '../unsaved-changes';
 
 const playlists = ref<PlaylistSummary[]>([]);
 // Replaced whole, never changed in place: its entries stay plain objects,
@@ -40,11 +41,35 @@ const savedNote = ref<string | null>(null);
 let isConfirmRequested = false;
 watch(details, () => (savedNote.value = null), { deep: true });
 
+function hasUnsavedDetails(): boolean {
+  if (!playlist.value) return false;
+  return (
+    details.name.trim() !== playlist.value.name ||
+    details.serviceDate !== (playlist.value.serviceDate ?? '')
+  );
+}
+
+useUnsavedChanges(() => {
+  if (isCreating.value) {
+    return newPlaylist.name.trim() !== '' || newPlaylist.serviceDate !== '';
+  }
+  return hasUnsavedDetails();
+}, 'Leaving loses the changes to this playlist.');
+
 // Every change is saved on this laptop at once (and uploaded after), one
 // save at a time: a change made while a save is in flight (a second quick
 // move) stays on screen and goes in the next save, made from the version the
 // first one returned, so the operator's own changes never conflict.
 let hasUnsavedChange = false;
+/**
+ * The saves under way. Whatever replaces the playlist shown waits for them,
+ * so its last change is saved too.
+ */
+let saves: Promise<void> = Promise.resolve();
+const savesDone = () => saves.catch(() => undefined);
+// The playlist the operator last chose. An answer about any other one arrives
+// too late to show: a refresh would bring back the one just left.
+let chosenId: string | null = null;
 
 async function loadLists(): Promise<void> {
   playlists.value = await window.pakita.playlists.list();
@@ -64,14 +89,19 @@ function show(view: PlaylistView, keepsEdits = false): void {
   }
 }
 
+async function openChosen(playlistId: string): Promise<void> {
+  isCreating.value = false;
+  chosenId = playlistId;
+  // Before waiting: a save that fails meanwhile still says so.
+  errorMessage.value = null;
+  savedNote.value = null;
+  await savesDone();
+  await open(playlistId);
+}
+
 async function open(playlistId: string, keepsEdits = false): Promise<void> {
-  if (!keepsEdits) {
-    errorMessage.value = null;
-    savedNote.value = null;
-  }
-  // Another playlist: what was unsaved on the previous one is not saved here.
-  if (playlist.value?.id !== playlistId) hasUnsavedChange = false;
   const view = await window.pakita.playlists.get(playlistId);
+  if (chosenId !== playlistId) return;
   // A save begun meanwhile shows its own result; this copy is older.
   if (keepsEdits && isSaving.value) return;
   // Null: deleted elsewhere since.
@@ -79,20 +109,31 @@ async function open(playlistId: string, keepsEdits = false): Promise<void> {
   else playlist.value = null;
 }
 
-// Saves the playlist as shown.
+/** Saves the playlist as shown, now or straight after the save under way. */
 async function save(): Promise<void> {
   hasUnsavedChange = true;
-  if (isSaving.value || !playlist.value) return;
+  if (!isSaving.value) saves = saveShown();
+  await saves;
+}
+
+async function saveShown(): Promise<void> {
+  if (!playlist.value) return;
   const playlistId = playlist.value.id;
   errorMessage.value = null;
   isSaving.value = true;
   try {
     while (hasUnsavedChange && playlist.value?.id === playlistId) {
       hasUnsavedChange = false;
-      const shown = playlist.value;
-      const view = await window.pakita.playlists.update(playlistId, {
+      // On its way: only what is typed from here on is unsaved.
+      const shown: PlaylistView = {
+        ...playlist.value,
         name: details.name.trim(),
         serviceDate: details.serviceDate || null,
+      };
+      playlist.value = shown;
+      const view = await window.pakita.playlists.update(playlistId, {
+        name: shown.name,
+        serviceDate: shown.serviceDate,
         items: shown.entries.map((entry) => entry.input),
         expectedSyncVersion: shown.syncVersion,
       });
@@ -101,11 +142,12 @@ async function save(): Promise<void> {
         // Newer changes are on screen: keep them, take the new version.
         playlist.value = { ...playlist.value, syncVersion: view.syncVersion };
       } else {
-        show(view);
+        show(view, true);
       }
     }
   } catch (error) {
     hasUnsavedChange = false;
+    savedNote.value = null;
     errorMessage.value = messageOf(error);
     // Changed elsewhere: show the newer copy, keeping the message.
     const message = errorMessage.value;
@@ -117,14 +159,15 @@ async function save(): Promise<void> {
   // A change made while the lists reloaded, or while a failed save was
   // being replaced by the server's copy, still gets saved.
   if (hasUnsavedChange) {
-    await save();
+    await saveShown();
     return;
   }
   await loadLists();
   if (isConfirmRequested) {
     isConfirmRequested = false;
     await nextTick();
-    if (!errorMessage.value) savedNote.value ??= 'Playlist saved';
+    if (!errorMessage.value && !hasUnsavedDetails())
+      savedNote.value ??= 'Playlist saved';
   }
 }
 
@@ -137,8 +180,10 @@ async function saveDetails(): Promise<void> {
 
 const newNameField = ref<HTMLInputElement | null>(null);
 async function startNew(): Promise<void> {
-  Object.assign(newPlaylist, { name: '', serviceDate: '' });
   errorMessage.value = null;
+  await savesDone();
+  Object.assign(newPlaylist, { name: '', serviceDate: '' });
+  chosenId = null;
   playlist.value = null;
   isCreating.value = true;
   await nextTick();
@@ -159,6 +204,7 @@ async function create(): Promise<void> {
       items: [],
     });
     isCreating.value = false;
+    chosenId = created.id;
     show(created);
     await loadLists();
   } catch (error) {
@@ -173,6 +219,7 @@ async function remove(): Promise<void> {
   errorMessage.value = null;
   try {
     await window.pakita.playlists.delete(playlist.value.id);
+    chosenId = null;
     playlist.value = null;
     await loadLists();
   } catch (error) {
@@ -279,7 +326,7 @@ const shownPlaylists = computed(() =>
           class="ghost icon-only"
           data-testid="playlist-new"
           aria-label="New playlist"
-          @click="startNew"
+          @click="leave(() => void startNew())"
         >
           <AppIcon name="plus" />
         </button>
@@ -300,10 +347,7 @@ const shownPlaylists = computed(() =>
             class="list-item"
             :aria-current="summary.id === playlist?.id ? 'true' : undefined"
             :data-testid="`playlist-${summary.name}`"
-            @click="
-              isCreating = false;
-              open(summary.id);
-            "
+            @click="leave(() => void openChosen(summary.id))"
           >
             <span class="item-title">{{ summary.name }}</span>
             <span v-if="summary.serviceDate" class="item-sub">

@@ -2,6 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { SeededRoleName } from '../src/common/enums/seeded-role-name.enum';
+import { SyncVersionService } from '../src/modules/sync/sync-version.service';
+import { PrismaService } from '../src/prisma/prisma.service';
 import { truncateAll } from './setup/db';
 import {
   addMembership,
@@ -160,6 +162,25 @@ describe('Sync changes (e2e)', () => {
       1, 2, 3, 4, 5, 6, 7, 8,
     ]);
     expect(changes.latestVersion).toBe(8);
+  });
+
+  it('gives a version back when the change it was claimed for fails', async () => {
+    await createSong('First');
+    const prisma = app.get(PrismaService);
+    await expect(
+      prisma.$transaction(async (transaction) => {
+        await app
+          .get(SyncVersionService)
+          .claimNextVersion(transaction, workspace.id);
+        throw new Error('the change failed');
+      }),
+    ).rejects.toThrow('the change failed');
+
+    // No gap: a version nothing carries would read as a change that is missing.
+    expect((await fetchChanges()).latestVersion).toBe(1);
+    await createSong('Second');
+    const changes = await fetchChanges('?cursor=1');
+    expect(changes.songs.map((change) => change.syncVersion)).toEqual([2]);
   });
 
   it('answers a stranger to the workspace with 404', async () => {

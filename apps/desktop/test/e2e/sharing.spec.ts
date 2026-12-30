@@ -112,3 +112,35 @@ test('the church list offers no way to start a church', async () => {
   await expect(operator.getByTestId('workspace-create')).toHaveCount(0);
   await expect(operator.getByTestId('invitation-code')).toBeVisible();
 });
+
+test('someone else signing in waits for the presentation, then finds nothing of the last account', async () => {
+  const openLibraries = () =>
+    globSync(join(userDataDirectory, 'accounts/*/pakita.sqlite'));
+  const signInAsAdministrator = () =>
+    operator.evaluate(
+      ({ identifier, password }) =>
+        window.pakita.account.signIn(identifier, password).then(
+          () => 'signed in',
+          (error: Error) => error.message,
+        ),
+      api.administrator,
+    );
+  await operator.evaluate(async () => {
+    const [song] = await window.pakita.library.listSongs('', false);
+    await window.pakita.live.start(song!.id, null, 0);
+  });
+  expect(await signInAsAdministrator()).toContain(
+    'Stop presenting before signing in as someone else.',
+  );
+  const state = await operator.evaluate(() => window.pakita.live.getState());
+  expect(state.isLive).toBe(true);
+  const [ownersLibrary] = openLibraries();
+  expect(ownersLibrary).toBeDefined();
+
+  await operator.evaluate(() => window.pakita.live.stop());
+  expect(await signInAsAdministrator()).toBe('signed in');
+  expect(
+    await operator.evaluate(() => window.pakita.library.listSongs('', false)),
+  ).toEqual([]);
+  expect(openLibraries()).not.toContain(ownersLibrary);
+});

@@ -34,6 +34,7 @@ describe('MediaSync', () => {
   let bodies: Map<string, Buffer>;
   let media: Media[];
   let isLive: boolean;
+  let hashesInUse: string[];
   let downloads: string[];
   let published: MediaFileState[][];
 
@@ -41,8 +42,11 @@ describe('MediaSync', () => {
     new MediaSync({
       folder,
       listMedia: () => Promise.resolve(media),
-      listAllHashes: () =>
-        Promise.resolve(media.map((candidate) => candidate.sha256)),
+      listKeptHashes: () =>
+        Promise.resolve([
+          ...media.map((candidate) => candidate.sha256),
+          ...hashesInUse,
+        ]),
       downloadUrl: (mediaId) =>
         Promise.resolve(`https://storage.test/${mediaId}`),
       fetchFunction: (url) => {
@@ -52,7 +56,7 @@ describe('MediaSync', () => {
           new Response(new Uint8Array(bodies.get(mediaId)!)),
         );
       },
-      isLive: () => isLive,
+      isPaused: () => isLive,
       onChange: (states) => published.push([...states]),
     });
   const stateOf = (engine: MediaSync, mediaId: string) =>
@@ -70,6 +74,7 @@ describe('MediaSync', () => {
       video('two', bodies.get('two')!),
     ];
     isLive = false;
+    hashesInUse = [];
     downloads = [];
     published = [];
   });
@@ -127,6 +132,27 @@ describe('MediaSync', () => {
       false,
     );
     expect(engine.getStates().map((state) => state.mediaId)).toEqual(['one']);
+  });
+
+  it('deletes nothing during a presentation, nor a file still in use after it', async () => {
+    const engine = sync();
+    await engine.run();
+    const removed = media[1]!;
+    const isHeld = () => folder.has({ ...removed, contentType: 'video/mp4' });
+    media = [media[0]!];
+
+    isLive = true;
+    await engine.run();
+    expect(await isHeld()).toBe(true);
+
+    isLive = false;
+    hashesInUse = [removed.sha256];
+    await engine.run();
+    expect(await isHeld()).toBe(true);
+
+    hashesInUse = [];
+    await engine.run();
+    expect(await isHeld()).toBe(false);
   });
 
   it('downloads still images as it does videos', async () => {

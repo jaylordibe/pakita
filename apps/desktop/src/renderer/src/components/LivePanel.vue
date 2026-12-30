@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { DisplayInfo, LiveState } from '../../../shared/ipc-contract';
 import { lookOfSlide, shortcutKeysAround } from '../../../shared/slides';
 import { messageOf } from '../errors';
+import { presenterActionOf, takesTyping } from '../presenter-keys';
 import AppIcon from './AppIcon.vue';
 import MediaBin from './MediaBin.vue';
 import ThemePreview from './ThemePreview.vue';
@@ -62,32 +63,19 @@ function onKeydown(event: KeyboardEvent): void {
   if (!props.state.isLive) return;
   // A control that used the key itself (a menu's arrows) keeps it.
   if (event.defaultPrevented) return;
-  const target = event.target as HTMLElement | null;
-  if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) {
-    return;
-  }
-  const actions: Record<string, () => Promise<unknown>> = {
-    ArrowRight: () => window.pakita.live.next(),
-    ArrowDown: () => window.pakita.live.next(),
-    PageDown: () => window.pakita.live.next(),
-    ' ': () => window.pakita.live.next(),
-    ArrowLeft: () => window.pakita.live.previous(),
-    ArrowUp: () => window.pakita.live.previous(),
-    PageUp: () => window.pakita.live.previous(),
-    b: () => window.pakita.live.toggleBlackout(),
-    B: () => window.pakita.live.toggleBlackout(),
-    '.': () => window.pakita.live.toggleBlackout(),
-    t: () => window.pakita.live.toggleTextHidden(),
-    T: () => window.pakita.live.toggleTextHidden(),
-  };
+  const target = event.target;
+  if (target instanceof HTMLElement && takesTyping(target)) return;
+  const known = presenterActionOf(event);
   // A shortcut key, in any case (letters are kept in capitals).
   const section =
     event.metaKey || event.ctrlKey || event.altKey
       ? undefined
       : sectionKeys.value.byKey.get(event.key.toUpperCase());
-  const action =
-    actions[event.key] ??
-    (section === undefined ? undefined : () => live.goTo(section));
+  const action = known
+    ? () => live[known]()
+    : section === undefined
+      ? undefined
+      : () => live.goTo(section);
   if (action) {
     event.preventDefault();
     void run(action);
@@ -196,8 +184,11 @@ onUnmounted(() => {
             :value="display.id"
             :selected="display.isChosen"
           >
-            {{ display.label }} ({{ display.width }}×{{ display.height
-            }}{{ display.isPrimary ? ', this screen' : '' }})
+            <template v-if="display.isConnected">
+              {{ display.label }} ({{ display.width }}×{{ display.height
+              }}{{ display.isPrimary ? ', this screen' : '' }})
+            </template>
+            <template v-else>{{ display.label }}</template>
           </option>
         </select>
       </label>

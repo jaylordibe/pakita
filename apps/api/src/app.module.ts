@@ -238,6 +238,8 @@ import { UsersModule } from './modules/users/users.module';
             signInAddressThrottler(isTest),
           ],
           ipv6SubnetPrefix: THROTTLE_IPV6_SUBNET_PREFIX,
+          // Shown to people as it is.
+          errorMessage: 'Too many requests. Wait a minute and try again.',
           skipIf: () => isTest,
           // Test env keeps in-memory storage (the @nestjs/throttler default)
           // so e2e runs don't depend on a live Redis. Dev/staging/prod share

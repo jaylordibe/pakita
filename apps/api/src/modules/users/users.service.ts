@@ -12,6 +12,8 @@ import { hashPassword } from '../../common/util/password-hashing.util';
 import { buildNewAccountData } from '../../common/util/new-account.util';
 import { FilePurpose } from '../../common/enums/file-purpose.enum';
 import { lockUserRow } from '../../common/util/row-lock.util';
+import { toDateOnly } from '../../common/util/date-only.util';
+import { rejectNullFields } from '../../common/util/reject-null-fields.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import type {
   RefreshTokenContext,
@@ -304,35 +306,76 @@ export class UsersService {
     });
   }
 
+  /**
+   * An administrator's edit. Two of its fields are more than a field write:
+   *
+   * - Deactivation is refused when the account is somebody's last owner: an
+   *   inactive account cannot authenticate, so the workspace would be exactly as
+   *   unadministrable as if its owner were deleted. A platform admin is not
+   *   exempt: their authority is AUTHORIZATION, not data integrity, and nobody
+   *   would find the stranded workspace to repair it.
+   * - A new email changes what the person signs in with.
+   *
+   * Both end every session the account holds, in the same transaction. A deleted
+   * or erased account is not found: writing to it would put personal data back
+   * into a row that was cleared of it.
+   */
   async update(id: string, dto: UpdateUserDto, actorId: string): Promise<User> {
-    const existing = await this.findById(id);
-    const newEmail = dto.email?.toLowerCase();
-    const isEmailChanged =
-      newEmail !== undefined && newEmail !== existing.email;
-
+    rejectNullFields(dto, [
+      'email',
+      'username',
+      'firstName',
+      'lastName',
+      'isActive',
+    ]);
     const updateData: Prisma.UserUpdateInput = {
-      email: newEmail,
+      email: dto.email?.toLowerCase(),
       username: dto.username?.toLowerCase(),
       firstName: dto.firstName,
       middleName: dto.middleName,
       lastName: dto.lastName,
       gender: dto.gender,
-      birthday: dto.birthday,
+      birthday: toDateOnly(dto.birthday),
       timezone: dto.timezone,
       isActive: dto.isActive,
       updatedBy: actorId,
     };
 
-    // Deactivation is not an ordinary field write. An inactive account cannot
-    // authenticate — `JwtStrategy` refuses it on every request — so a workspace
-    // whose only owner is deactivated is exactly as unadministrable as one whose
-    // owner was deleted, and it needs the same refusal. It also has to end the
-    // account's sessions: leaving live refresh rows behind means a later
-    // reactivation silently resurrects every session that existed before.
-    const updated =
-      dto.isActive === false && existing.isActive
-        ? await this.deactivate(id, updateData, actorId)
-        : await this.prisma.user.update({ where: { id }, data: updateData });
+    const { before, updated } = await this.prisma.$transaction(
+      async (transaction) => {
+        // User row first, then workspaces — the order in `row-lock.util.ts`.
+        const current = await this.lockLive(transaction, id);
+        const isDeactivated = dto.isActive === false && current.isActive;
+        const isEmailChanged =
+          updateData.email !== undefined && updateData.email !== current.email;
+        if (isDeactivated) {
+          await this.workspaceOwnershipPolicy.assertUserIsNotASoleOwner(
+            transaction,
+            id,
+          );
+        }
+        return {
+          before: current,
+          updated:
+            isDeactivated || isEmailChanged
+              ? await this.refreshTokenService.endAllSessionsInTransaction(
+                  transaction,
+                  id,
+                  actorId,
+                  updateData,
+                )
+              : await transaction.user.update({
+                  where: { id },
+                  data: updateData,
+                }),
+        };
+      },
+    );
+    const isActiveChanged = updated.isActive !== before.isActive;
+    const isEmailChanged = updated.email !== before.email;
+    if (isActiveChanged) {
+      await this.invalidateGrantsFor([id]);
+    }
 
     if (actorId !== id) {
       await this.auditService.record({
@@ -342,48 +385,33 @@ export class UsersService {
         metadata: {
           // Role changes no longer travel through this endpoint — they have
           // their own audited routes (`POST/DELETE /users/:userId/roles`).
-          isActiveChanged: dto.isActive !== undefined,
+          isActiveChanged,
           isEmailChanged,
         },
       });
     }
     if (isEmailChanged) {
-      await this.recordEmailChange(existing, newEmail, actorId);
+      await this.recordEmailChange(before, updated.email, actorId);
     }
     return updated;
   }
 
   /**
-   * Active → inactive, with the ownership invariant and the session end that a
-   * bare field write would skip.
-   *
-   * Refused when the account is somebody's last owner. A platform admin is not
-   * exempt: their authority is AUTHORIZATION, not data integrity, and the
-   * unadministrable workspace it would leave behind is invisible to every roster
-   * read — so nobody would find it to repair it.
+   * The account as it is now, under its own lock: an erasure that committed
+   * while this request waited must not have its cleared row written over.
    */
-  private async deactivate(
+  private async lockLive(
+    transaction: Prisma.TransactionClient,
     userId: string,
-    updateData: Prisma.UserUpdateInput,
-    actorId: string,
   ): Promise<User> {
-    const deactivated = await this.prisma.$transaction(async (transaction) => {
-      // User row first, then workspaces — the order in `row-lock.util.ts`.
-      await this.refreshTokenService.lockSessions(transaction, userId);
-      await this.workspaceOwnershipPolicy.assertUserIsNotASoleOwner(
-        transaction,
-        userId,
-      );
-      return this.refreshTokenService.endAllSessionsInTransaction(
-        transaction,
-        userId,
-        actorId,
-        updateData,
-      );
+    await lockUserRow(transaction, userId);
+    const user = await transaction.user.findFirst({
+      where: { id: userId, deletedAt: null },
     });
-    // Their workspace-scoped grants are gone the instant the row says inactive.
-    await this.invalidateGrantsFor([userId]);
-    return deactivated;
+    if (!user) {
+      throw Errors.resourceNotFound('User');
+    }
+    return user;
   }
 
   async remove(id: string, actorId: string | null): Promise<void> {
@@ -426,7 +454,7 @@ export class UsersService {
     );
 
     // Erasure does NOT refuse on sole ownership, and that asymmetry with
-    // `softDelete` is the whole point: a right-to-be-forgotten request answers a
+    // `closeOwnAccount` is the whole point: a right-to-be-forgotten request answers a
     // legal obligation, so it cannot be declined because of a commercial
     // relationship. The workspaces are closed in the same transaction instead —
     // never left ownerless, never left live.
@@ -437,6 +465,9 @@ export class UsersService {
         // what every membership mutation takes, so the two sides of the
         // ownership invariant would deadlock against each other.
         await this.refreshTokenService.lockSessions(transaction, userId);
+        await assertPasswordUnchangedWithin(transaction, userId, {
+          passwordHash: user.password,
+        });
         const closed =
           await this.workspaceOwnershipPolicy.closeSolelyOwnedWorkspaces(
             transaction,
@@ -461,6 +492,10 @@ export class UsersService {
           ]);
         }
         await this.filesService.markUnattachedDeleting(transaction, userId);
+        // The person's devices, and their address wherever the audit trail
+        // names it.
+        await transaction.deviceToken.deleteMany({ where: { userId } });
+        await this.auditService.erasePersonalDetails(transaction, userId);
 
         // The anonymisation rides INSIDE the session-ending mutation, so the
         // erased row and the dead sessions are one row version. There is no
@@ -516,6 +551,7 @@ export class UsersService {
   private async deleteAccount(
     userId: string,
     actorId: string | null,
+    proof: CurrentPasswordProof | null = null,
   ): Promise<void> {
     await this.prisma.$transaction(async (transaction) => {
       // User row first, then workspaces — see `row-lock.util.ts`. This is also
@@ -523,6 +559,9 @@ export class UsersService {
       // contends on the SAME user row, so it either loses and finds the account
       // gone, or wins and is counted here.
       await this.refreshTokenService.lockSessions(transaction, userId);
+      if (proof) {
+        await assertPasswordUnchangedWithin(transaction, userId, proof);
+      }
       await this.workspaceOwnershipPolicy.assertUserIsNotASoleOwner(
         transaction,
         userId,
@@ -553,18 +592,9 @@ export class UsersService {
     dto: UpdateAuthUserInfoDto,
     actorId: string,
   ): Promise<User> {
-    await this.findById(userId);
+    rejectNullFields(dto, ['firstName', 'lastName']);
     return this.prisma.$transaction(async (transaction) => {
-      // Lock, then re-read: an erasure that committed while this request
-      // waited must not have its anonymised row written back over.
-      await lockUserRow(transaction, userId);
-      const lockedUser = await transaction.user.findFirst({
-        where: { id: userId, deletedAt: null },
-        select: { id: true },
-      });
-      if (!lockedUser) {
-        throw Errors.resourceNotFound('User');
-      }
+      await this.lockLive(transaction, userId);
       return transaction.user.update({
         where: { id: userId },
         data: {
@@ -572,7 +602,7 @@ export class UsersService {
           middleName: dto.middleName,
           lastName: dto.lastName,
           gender: dto.gender,
-          birthday: dto.birthday,
+          birthday: toDateOnly(dto.birthday),
           timezone: dto.timezone,
           updatedBy: actorId,
         },
@@ -596,15 +626,8 @@ export class UsersService {
     return this.prisma.$transaction(async (transaction) => {
       // The user row first (`row-lock.util.ts` order): two concurrent changes
       // must not both read the same "current" file — the loser's replacement
-      // would never be released. Then re-read under the lock: an erasure that
-      // committed while this request waited must not get a picture attached.
-      await lockUserRow(transaction, userId);
-      const lockedUser = await transaction.user.findFirst({
-        where: { id: userId, deletedAt: null },
-      });
-      if (!lockedUser) {
-        throw Errors.resourceNotFound('User');
-      }
+      // would never be released.
+      const lockedUser = await this.lockLive(transaction, userId);
       const currentFileId = lockedUser.profileImageFileAssetId;
       // Postgres returns a uuid in lower case; a client may send it in any.
       const requestedFileId = fileId?.toLowerCase() ?? null;
@@ -686,8 +709,18 @@ export class UsersService {
     );
   }
 
-  async softDelete(userId: string, actorId: string): Promise<void> {
-    await this.findById(userId);
+  async closeOwnAccount(
+    userId: string,
+    currentPassword: string,
+  ): Promise<void> {
+    const user = await this.findById(userId);
+    const passwordMatches = await bcrypt.compare(
+      currentPassword,
+      user.password,
+    );
+    if (!passwordMatches) {
+      throw Errors.currentPasswordIncorrect();
+    }
     // Self-close: mark the row deleted. The scoped Prisma client and the
     // auth hot paths both reject rows with deletedAt set, so the user
     // can't log back in. `isActive` is untouched — that flag exists for
@@ -700,10 +733,10 @@ export class UsersService {
     // workspace) is entirely in the caller's hands. `POST /users/me/gdpr-erase`
     // is the path that cannot be refused, and it closes those workspaces
     // instead.
-    await this.deleteAccount(userId, actorId);
+    await this.deleteAccount(userId, userId, { passwordHash: user.password });
     await this.auditService.record({
       action: 'user.self_deleted',
-      actorId,
+      actorId: userId,
       targetUserId: userId,
     });
   }
@@ -713,10 +746,12 @@ export class UsersService {
     username: string,
     actorId: string,
   ): Promise<User> {
-    await this.findById(userId);
-    return this.prisma.user.update({
-      where: { id: userId },
-      data: { username: username.toLowerCase(), updatedBy: actorId },
+    return this.prisma.$transaction(async (transaction) => {
+      await this.lockLive(transaction, userId);
+      return transaction.user.update({
+        where: { id: userId },
+        data: { username: username.toLowerCase(), updatedBy: actorId },
+      });
     });
   }
 

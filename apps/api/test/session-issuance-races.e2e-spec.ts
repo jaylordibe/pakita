@@ -443,6 +443,11 @@ describe('Session issuance races (e2e)', () => {
         .expect(200);
       const child = rotated.body as TokenPair;
 
+      // Later than a client retrying a lost reply would be.
+      await prisma.refreshToken.updateMany({
+        where: { consumedAt: { not: null } },
+        data: { consumedAt: new Date(Date.now() - 61_000) },
+      });
       // Re-presenting the consumed parent is RFC 9700 §4.14.2 reuse.
       await request(app.getHttpServer())
         .post('/api/auth/refresh')

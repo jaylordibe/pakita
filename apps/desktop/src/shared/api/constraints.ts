@@ -22,6 +22,7 @@ export const apiConstraints = {
     number: { minimum: 1, maximum: 200 },
     text: { minLength: 1, maxLength: 8000 },
   },
+  CloseAccountDto: { currentPassword: { minLength: 8, maxLength: 72 } },
   CreateAppVersionDto: {
     version: { minLength: 1, maxLength: 50 },
     description: { maxLength: 2000 },
@@ -55,38 +56,39 @@ export const apiConstraints = {
     sha256: { pattern: '^[0-9a-f]{64}$' },
   },
   CreatePlaylistDto: {
+    items: { maxItems: 100 },
     name: { minLength: 1, maxLength: 120 },
     serviceDate: { maxLength: 10 },
   },
   CreateSongDto: {
+    sections: { minItems: 1, maxItems: 100 },
+    arrangements: { minItems: 1, maxItems: 20 },
     title: { minLength: 1, maxLength: 200 },
     artist: { maxLength: 200 },
-    sections: { minItems: 1 },
-    arrangements: { minItems: 1 },
   },
   CreateStyleDto: {
     name: { minLength: 1, maxLength: 60 },
     textScale: { minimum: 50, maximum: 200 },
   },
   CreateUserDto: {
+    username: { minLength: 3, maxLength: 30, pattern: '^[a-zA-Z0-9._-]+$' },
     password: {
       minLength: 8,
       maxLength: 72,
       pattern: '^(?=.*[A-Za-z])(?=.*\\d).+$',
     },
-    username: { minLength: 3, maxLength: 30, pattern: '^[a-zA-Z0-9._-]+$' },
     firstName: { minLength: 1, maxLength: 100 },
     middleName: { maxLength: 100 },
     lastName: { minLength: 1, maxLength: 100 },
     timezone: { maxLength: 64 },
   },
   CreateWorkspaceAccountDto: {
+    username: { minLength: 3, maxLength: 30, pattern: '^[a-zA-Z0-9._-]+$' },
     password: {
       minLength: 8,
       maxLength: 72,
       pattern: '^(?=.*[A-Za-z])(?=.*\\d).+$',
     },
-    username: { minLength: 3, maxLength: 30, pattern: '^[a-zA-Z0-9._-]+$' },
     firstName: { minLength: 1, maxLength: 100 },
     middleName: { maxLength: 100 },
     lastName: { minLength: 1, maxLength: 100 },
@@ -121,8 +123,8 @@ export const apiConstraints = {
   RefreshTokenDto: { refreshToken: { minLength: 20, maxLength: 512 } },
   SlideStyleDto: { textScale: { minimum: 50, maximum: 200 } },
   SongArrangementInputDto: {
+    sectionKeys: { minItems: 1, maxItems: 200 },
     name: { minLength: 1, maxLength: 60 },
-    sectionKeys: { minItems: 1 },
   },
   SongSectionInputDto: {
     slideStyles: { maxItems: 200 },
@@ -175,6 +177,7 @@ export const apiConstraints = {
     },
   },
   UpdatePlaylistDto: {
+    items: { maxItems: 100 },
     name: { minLength: 1, maxLength: 120 },
     serviceDate: { maxLength: 10 },
     expectedSyncVersion: { minimum: 1 },

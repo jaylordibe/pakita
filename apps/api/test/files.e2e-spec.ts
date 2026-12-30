@@ -284,7 +284,7 @@ describe('Files (e2e)', () => {
         .field('purpose', 'profile_image')
         .attach('file', await buildPng(), 'a.png')
         .expect(401)
-        .expect((res) => expect(res.body.errorCode).toBe('TOKEN_INVALID'));
+        .expect((res) => expect(res.body.errorCode).toBe('TOKEN_MISSING'));
     });
 
     // Browsers send the name as UTF-8; it must not come back as latin1 mojibake.

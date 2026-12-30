@@ -31,10 +31,24 @@ if [ "${#problems[@]}" -gt 0 ]; then
   exit 1
 fi
 
+# An installed server changes version only through update.sh, which backs up
+# first: the new version migrates the database as it starts.
+installed_image="$(compose ps -a --format '{{.Image}}' api 2>/dev/null || true)"
+version="$(env_value PAKITA_VERSION)"
+if [ -n "$installed_image" ] && [ "${installed_image##*:}" != "$version" ]; then
+  fail "this server runs Pakita ${installed_image##*:}, and .env says $version. Set PAKITA_VERSION back to ${installed_image##*:}, then run ./update.sh $version: it takes a backup first."
+fi
+
+# Its containers were removed but its data was not: nothing here says which
+# version that data belongs to, and a newer one would migrate it unasked.
+if [ -z "$installed_image" ] && docker volume inspect "$POSTGRES_VOLUME" >/dev/null 2>&1; then
+  fail "this machine already holds a Pakita database, but no server is running on it. If PAKITA_VERSION in .env ($version) is the version it last ran, start it with 'docker compose up -d'. Then update.sh changes the version."
+fi
+
 # Pakita's own Caddy serves the domain, unless another reverse proxy on this
 # machine does instead (shared-server.md).
 bundled_proxy=false
-compose config --services | grep -qx caddy && bundled_proxy=true
+grep -qx caddy <<<"$(compose config --services)" && bundled_proxy=true
 
 # Ports 80 and 443, unless Pakita itself already holds them.
 if [ "$bundled_proxy" = true ] && [ -z "$(compose ps -q caddy 2>/dev/null)" ]; then

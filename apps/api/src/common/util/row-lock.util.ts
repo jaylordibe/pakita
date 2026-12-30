@@ -96,6 +96,10 @@ import type { Prisma } from '@prisma/client';
  * conditional statement at a time, so it never holds one while waiting on
  * another.
  *
+ * A workspace's sync counter (`SyncVersionService.claimNextVersion`) is taken
+ * after its workspace and user locks. Publishing a Bible translation is the one
+ * path that takes several, and it takes them **ascending by workspace id**.
+ *
  * The rule for anything new: take the workspace lock first, and if you touch both
  * child tables, invitations before memberships. `revoke` and `resend` are safe
  * today only because they are single-statement implicit transactions that hold

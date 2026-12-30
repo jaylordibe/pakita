@@ -1,6 +1,8 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import type { AppAbility } from '../../common/authorization/app-ability';
 import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
+import { CurrentAbility } from '../../common/decorators/current-ability.decorator';
 import {
   CurrentUser,
   type AuthenticatedUser,
@@ -43,10 +45,12 @@ export class RolesController {
   async findPaginated(
     @Query() query: RoleQueryDto,
     @CurrentUser() user: AuthenticatedUser,
+    @CurrentAbility() ability: AppAbility,
   ): Promise<PaginatedResponseDto<RoleResponseDto>> {
     const { data, meta } = await this.rolesService.findPaginated(
       query,
       user.id,
+      ability,
     );
     return { data: data.map((row) => new RoleResponseDto(row)), meta };
   }

@@ -1,7 +1,10 @@
 import Database from 'better-sqlite3';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ServerUnreachableError } from '../api/api-client';
+import {
+  ServerUnreachableError,
+  UnexpectedResponseError,
+} from '../api/api-client';
 import type { SyncChanges } from '../api/api-schemas';
 import { migrateDatabase } from '../database/migrations';
 import { ContentStore, type SyncPage } from '../database/content-store';
@@ -62,6 +65,9 @@ function fakeServer(epoch: string, changes: ReturnType<typeof song>[]) {
 describe('SyncEngine', () => {
   let store: ContentStore;
   let statuses: SyncStatus[];
+  let findIncompatibility: ReturnType<
+    typeof vi.fn<() => Promise<string | null>>
+  >;
 
   // The engine talks to the worker through DatabaseClient; here the same
   // ContentStore runs in-process.
@@ -81,7 +87,7 @@ describe('SyncEngine', () => {
 
   const engineFor = (
     fetchChanges: ReturnType<typeof fakeServer>['fetchChanges'],
-    syncBibleTranslations: () => Promise<void> = async () => undefined,
+    syncBibleTranslations: () => Promise<boolean> = async () => false,
   ) =>
     new SyncEngine(
       {
@@ -89,6 +95,7 @@ describe('SyncEngine', () => {
         database: database() as never,
         uploadUnsent: async () => false,
         syncBibleTranslations,
+        findIncompatibility,
         now: () => new Date('2026-11-13T10:00:00.000Z'),
       },
       (status) => statuses.push(status),
@@ -99,6 +106,7 @@ describe('SyncEngine', () => {
     migrateDatabase(sqlite);
     store = new ContentStore(sqlite);
     statuses = [];
+    findIncompatibility = vi.fn(async () => null);
   });
 
   it('records the songs as synchronised when only the Bible fails', async () => {
@@ -106,11 +114,15 @@ describe('SyncEngine', () => {
     const engine = engineFor(fetchChanges, async () => {
       throw new Error('checksum mismatch');
     });
-    await expect(engine.syncWorkspace('workspace')).resolves.toEqual({
+    await engine.syncWorkspace('workspace');
+    const failed = {
       state: 'idle',
       lastSyncedAt: '2026-11-13T10:00:00.000Z',
       message: 'Bible translations were not updated: checksum mismatch',
-    });
+    };
+    await vi.waitFor(() => expect(statuses.at(-1)).toEqual(failed));
+    // Still said after the next synchronisation, until a Bible run succeeds.
+    await expect(engine.syncWorkspace('workspace')).resolves.toEqual(failed);
     expect(store.listSongs('workspace', '', false)).toHaveLength(1);
   });
 
@@ -125,7 +137,7 @@ describe('SyncEngine', () => {
       state: 'idle',
       lastSyncedAt: '2026-11-13T10:00:00.000Z',
     });
-    expect(server.requests).toEqual([0, 50, 100]);
+    expect(server.requests).toEqual([0, 100]);
     expect(store.listSongs('workspace', '', false)).toHaveLength(120);
 
     server.changes.push(song('song-0', 121, 'Renamed'));
@@ -169,7 +181,7 @@ describe('SyncEngine', () => {
     await engine.syncWorkspace('workspace');
 
     server.epoch = 'epoch-2';
-    server.changes = Array.from({ length: 60 }, (_unused, index) =>
+    server.changes = Array.from({ length: 110 }, (_unused, index) =>
       song(`new-${index}`, index + 1, `New ${index}`),
     );
     // The connection drops after the first page of the new history.
@@ -187,11 +199,11 @@ describe('SyncEngine', () => {
     // Nothing presentable was lost: old songs and the first new page.
     expect(store.getSong('workspace', 'a')).not.toBeNull();
     expect(store.getSong('workspace', 'b')).not.toBeNull();
-    expect(store.listSongs('workspace', '', false)).toHaveLength(52);
+    expect(store.listSongs('workspace', '', false)).toHaveLength(102);
 
     // Online again: the resync resumes and completes.
     await engineFor(fetchChanges).syncWorkspace('workspace');
-    expect(store.listSongs('workspace', '', false)).toHaveLength(60);
+    expect(store.listSongs('workspace', '', false)).toHaveLength(110);
     expect(store.getSong('workspace', 'a')).toBeNull();
     expect(store.getSyncState('workspace')?.isResyncing).toBe(false);
   });
@@ -267,7 +279,7 @@ describe('SyncEngine', () => {
       .map((row) => row.title);
     expect(titles).toHaveLength(120);
     expect(titles).not.toContain('Stray');
-    expect(server.requests.at(-3)).toBe(0);
+    expect(server.requests.at(-2)).toBe(0);
   });
 
   it('pulls the church chosen while another is syncing, not the first again', async () => {
@@ -303,7 +315,8 @@ describe('SyncEngine', () => {
           },
         } as never,
         uploadUnsent: async () => false,
-        syncBibleTranslations: async () => undefined,
+        syncBibleTranslations: async () => false,
+        findIncompatibility,
         now: () => new Date('2026-11-13T10:00:00.000Z'),
       },
       () => undefined,
@@ -315,5 +328,95 @@ describe('SyncEngine', () => {
     await rebuilt;
 
     expect(resynced).toEqual(['workspace']);
+  });
+
+  it('does not wait for the Bible translations, and says when they arrive', async () => {
+    const { fetchChanges } = fakeServer('epoch-1', [song('song-1', 1, 'One')]);
+    let finish!: (hasChanged: boolean) => void;
+    const bible = vi.fn(
+      () => new Promise<boolean>((resolve) => (finish = resolve)),
+    );
+    const engine = engineFor(fetchChanges, bible);
+    await engine.syncWorkspace('workspace');
+    await engine.syncWorkspace('workspace');
+    // The first is still downloading: never two at once.
+    expect(bible).toHaveBeenCalledTimes(1);
+
+    const reported = statuses.length;
+    finish(true);
+    await vi.waitFor(() => expect(statuses).toHaveLength(reported + 1));
+    expect(statuses.at(-1)).toMatchObject({ state: 'idle', message: null });
+  });
+
+  it('says which side to update, and synchronises nothing until then', async () => {
+    const { server, fetchChanges } = fakeServer('epoch-1', [
+      song('song-1', 1, 'One'),
+    ]);
+    const engine = engineFor(fetchChanges);
+    findIncompatibility.mockResolvedValue('Update this app.');
+    await expect(engine.syncWorkspace('workspace')).resolves.toMatchObject({
+      state: 'update-required',
+      message: 'Update this app.',
+    });
+    expect(server.requests).toEqual([]);
+
+    findIncompatibility.mockResolvedValue(null);
+    await expect(engine.syncWorkspace('workspace')).resolves.toMatchObject({
+      state: 'idle',
+    });
+    // Known compatible: not asked before every synchronisation.
+    await engine.syncWorkspace('workspace');
+    expect(findIncompatibility).toHaveBeenCalledTimes(2);
+  });
+
+  it('explains an answer it cannot read by the versions, when they differ', async () => {
+    const { fetchChanges } = fakeServer('epoch-1', []);
+    let isUnreadable = false;
+    const engine = engineFor(async (...callArguments) => {
+      if (isUnreadable) throw new UnexpectedResponseError(200, 'Unexpected.');
+      return fetchChanges(...callArguments);
+    });
+    await engine.syncWorkspace('workspace');
+
+    isUnreadable = true;
+    await expect(engine.syncWorkspace('workspace')).resolves.toMatchObject({
+      state: 'error',
+      message: 'Unexpected.',
+    });
+    findIncompatibility.mockResolvedValue('Update this app.');
+    await expect(engine.syncWorkspace('workspace')).resolves.toMatchObject({
+      state: 'update-required',
+    });
+  });
+
+  it('forgets when it last synchronised once another church is open', async () => {
+    const { server, fetchChanges } = fakeServer('epoch-1', []);
+    const engine = engineFor(fetchChanges);
+    await engine.syncWorkspace('workspace');
+    server.isDown = true;
+    await expect(engine.syncWorkspace('workspace')).resolves.toMatchObject({
+      lastSyncedAt: '2026-11-13T10:00:00.000Z',
+    });
+    await expect(engine.syncWorkspace('another')).resolves.toMatchObject({
+      state: 'offline',
+      lastSyncedAt: null,
+    });
+  });
+
+  it('retries quietly while offline: the status changes only when it is back', async () => {
+    const { server, fetchChanges } = fakeServer('epoch-1', []);
+    const engine = engineFor(fetchChanges);
+    server.isDown = true;
+    await engine.syncWorkspace('workspace');
+    statuses = [];
+    await engine.syncWorkspace('workspace', { isQuiet: true });
+    expect(statuses.map((status) => status.state)).toEqual(['offline']);
+    // Asked for by the operator: shown.
+    await engine.syncWorkspace('workspace');
+    expect(statuses.map((status) => status.state)).toEqual([
+      'offline',
+      'syncing',
+      'offline',
+    ]);
   });
 });

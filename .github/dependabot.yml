@@ -1,7 +1,13 @@
-# Dependabot proposes each round of new action releases as ONE pull request that
-# bumps them all, so CI runs and you review once rather than once per action.
+# Dependabot proposes each round of new releases as ONE pull request per group,
+# so CI runs and you review once rather than once per action or image. None of
+# them merges itself (.github/workflows/dependabot-auto-merge.yml).
+#
 # Package dependencies get Dependabot security updates (enabled in the
 # repository settings), not routine version bumps.
+#
+# The 14-day cooldown is the same rule as `minimumReleaseAge` in
+# pnpm-workspace.yaml: a compromised release has time to be caught and pulled
+# before it reaches this repository. Security updates do not wait for it.
 version: 2
 
 updates:
@@ -9,7 +15,32 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     groups:
       github-actions:
         patterns:
           - "*"
+
+  # The images a church's server runs, and the same ones the development and
+  # test stacks run, moved together. The API image's own base (node:24-alpine)
+  # is not listed: its tag names no patch version to propose, and every release
+  # builds on the newest one.
+  - package-ecosystem: docker-compose
+    directories:
+      - /deploy
+      - /apps/api
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      server-images:
+        patterns:
+          - "*"
+    ignore:
+      # A new major cannot read the old one's data folder: moving to it is a
+      # migration, not an update.
+      - dependency-name: postgres
+        update-types:
+          - version-update:semver-major

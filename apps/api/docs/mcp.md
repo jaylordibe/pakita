@@ -61,7 +61,8 @@ authoritative list.
 | `MCP_OAUTH_REDIRECT_DOMAINS` | empty | Comma-separated https origins a client may register as its redirect (`https://claude.ai,https://n8n.example.com`). Empty allows any https origin. Loopback (`http://localhost`, `127.0.0.1`, `[::1]`, any port) is always allowed. |
 
 `API_BASE_URL` decides the issuer (its origin) and the protected resource
-(`<API_BASE_URL>/mcp`); it must be the public URL clients use.
+(`<API_BASE_URL>/mcp`); it must be the public URL clients use, ending
+in `/api`.
 
 ## 4. Authentication
 
@@ -125,6 +126,10 @@ again.
   **not** end issued MCP tokens (they are random values looked up by digest).
   To end every MCP connection at once, delete the `oauth_payloads` rows other
   than `Client`; to end one user's, use sign-out everywhere.
+
+- **Unused clients are forgotten:** a registration older than 30 days with no
+  live code or token left is deleted by the nightly
+  retention job. Such a client registers itself again when it next connects.
 
 ### Protections
 

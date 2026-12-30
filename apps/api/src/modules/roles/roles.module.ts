@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { WorkspacesModule } from '../workspaces/workspaces.module';
 import { PermissionsController } from './permissions.controller';
 import { PermissionsService } from './permissions.service';
 import { RolesController } from './roles.controller';
@@ -11,6 +12,8 @@ import { UserRolesService } from './user-roles.service';
 // is the PLATFORM-scope assignment between a user and a role. Workspace-scope
 // assignment lives in WorkspacesModule, on `workspace_memberships`.
 @Module({
+  // The assignment picker filters by the same policy the write path enforces.
+  imports: [WorkspacesModule],
   controllers: [RolesController, PermissionsController, UserRolesController],
   providers: [RolesService, PermissionsService, UserRolesService],
   exports: [RolesService, PermissionsService, UserRolesService],

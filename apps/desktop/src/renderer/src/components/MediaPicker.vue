@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import type {
   MediaItem,
@@ -22,6 +22,8 @@ const emit = defineEmits<{
   changed: [items: MediaItem[]];
   /** A file was uploaded for this background (not saved with it yet). */
   uploaded: [media: { id: string; name: string }];
+  /** A file is being uploaded, or no longer is. */
+  busy: [isBusy: boolean];
 }>();
 
 const items = ref<MediaItem[]>([]);
@@ -42,6 +44,24 @@ const upload = ref<{
   converting: number | null;
   progress: MediaUploadProgress | null;
 } | null>(null);
+
+watch(
+  () => upload.value !== null || isUploadingImage.value,
+  (isBusy) => emit('busy', isBusy),
+);
+
+// The background was left while its file was uploading: no background shows
+// the file, so it is deleted again.
+let isLeft = false;
+async function onAdded(added: { id: string }, name: string): Promise<void> {
+  if (isLeft) {
+    await window.pakita.media.delete(added.id).catch(() => undefined);
+    return;
+  }
+  selected.value = added.id;
+  emit('uploaded', { id: added.id, name });
+  await load();
+}
 
 // Several things reload the list (a synchronisation, a finished download, an
 // upload), and their answers can arrive out of order: only the latest one
@@ -152,9 +172,7 @@ async function uploadVideo(): Promise<void> {
       name,
       ...measured,
     });
-    selected.value = added.id;
-    emit('uploaded', { id: added.id, name });
-    await load();
+    await onAdded(added, name);
   } catch (error) {
     errorMessage.value = messageOf(error);
   } finally {
@@ -174,9 +192,7 @@ async function uploadImage(): Promise<void> {
         .slice(0, 80)
         .trim() || 'Image';
     const added = await window.pakita.media.uploadImage(picked.token, name);
-    selected.value = added.id;
-    emit('uploaded', { id: added.id, name });
-    await load();
+    await onAdded(added, name);
   } catch (error) {
     errorMessage.value = messageOf(error);
   } finally {
@@ -284,7 +300,10 @@ onMounted(async () => {
   isLive.value = (await window.pakita.live.getState()).isLive;
   await load();
 });
-onUnmounted(() => unsubscribers.forEach((unsubscribe) => unsubscribe()));
+onUnmounted(() => {
+  isLeft = true;
+  unsubscribers.forEach((unsubscribe) => unsubscribe());
+});
 </script>
 
 <template>

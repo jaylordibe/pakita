@@ -7,10 +7,7 @@ import type { TextBoxDto } from '../../common/dto/text-box.dto';
 import { DefaultStyleKind } from '../../common/enums/default-style-kind.enum';
 import { Errors } from '../../common/errors/errors';
 import { rejectNullFields } from '../../common/util/reject-null-fields.util';
-import {
-  isRetriedCreate,
-  RETRIED_CREATE_SELECT,
-} from '../../common/util/retried-create.util';
+import { isRetriedCreate } from '../../common/util/retried-create.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AbilityScopedQueryService } from '../authorization/ability-scoped-query.service';
 import { PermissionCheckService } from '../authorization/permission-check.service';
@@ -77,24 +74,17 @@ export class StylesService {
     actorId: string,
   ): Promise<Style> {
     // Omitted is allowed; `null` would pass `@IsOptional()`.
-    rejectNullFields(dto, ['isSongDefault', 'isBibleDefault']);
+    rejectNullFields(dto, ['id', 'isSongDefault', 'isBibleDefault']);
     const { id, textBox, ...settings } = dto;
-    if (id) {
-      const held = await this.prisma.style.findUnique({
-        where: { id },
-        select: RETRIED_CREATE_SELECT,
-      });
-      if (isRetriedCreate(held, workspaceId, actorId)) {
-        return this.prisma.scoped.style.findFirstOrThrow({
-          where: { id, workspaceId },
-        });
-      }
-    }
     return this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
         workspaceId,
       );
+      if (id) {
+        const held = await transaction.style.findUnique({ where: { id } });
+        if (isRetriedCreate(held, workspaceId, actorId)) return held;
+      }
       await this.releaseDefaults(transaction, workspaceId, dto, null, actorId);
       return transaction.style.create({
         data: {

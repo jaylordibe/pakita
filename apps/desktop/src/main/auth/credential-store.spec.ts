@@ -7,7 +7,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CredentialStore, type SecretEncryption } from './credential-store';
 
@@ -160,5 +160,25 @@ describe('CredentialStore', () => {
       new CredentialStore(directory, rotating).loadRefreshToken(),
     ).resolves.toBe('refresh-secret');
     expect(encryptions).toBe(1);
+  });
+
+  it('never writes a token the keychain finished encrypting after sign-out', async () => {
+    const encryption = keychain();
+    let finish!: () => void;
+    const slow = new CredentialStore(directory, {
+      ...encryption,
+      encryptStringAsync: async (plainText) => {
+        await new Promise<void>((resolve) => (finish = resolve));
+        return encryption.encryptStringAsync(plainText);
+      },
+    });
+    const saving = slow.save(account, 'refresh-secret');
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    slow.clear();
+    finish();
+    await saving;
+
+    expect(existsSync(join(directory, 'credentials.bin'))).toBe(false);
+    expect(slow.loadAccount()).toBeNull();
   });
 });

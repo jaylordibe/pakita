@@ -284,6 +284,31 @@ describe('Songs (e2e)', () => {
   });
 
   describe('read', () => {
+    it('lists by title from A to Z, unless asked for another order', async () => {
+      for (const title of ['Blessed Assurance', 'Cornerstone', 'Abide']) {
+        await createSong({ ...AMAZING_GRACE, title });
+      }
+      const titles = async (query: string) => {
+        const response = await request(app.getHttpServer())
+          .get(`${songsUrl()}${query}`)
+          .set('Authorization', `Bearer ${staff.token}`)
+          .expect(200);
+        return (response.body as PageBody<SongBody>).data.map(
+          ({ title }) => title,
+        );
+      };
+      expect(await titles('')).toEqual([
+        'Abide',
+        'Blessed Assurance',
+        'Cornerstone',
+      ]);
+      expect(await titles('?sortBy=title&sortOrder=desc')).toEqual([
+        'Cornerstone',
+        'Blessed Assurance',
+        'Abide',
+      ]);
+    });
+
     it('lists the active library, searchable, with archived songs on request', async () => {
       await createSong();
       const archived = await createSong({

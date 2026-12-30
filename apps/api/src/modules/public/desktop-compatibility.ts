@@ -7,6 +7,10 @@ import { resolve } from 'node:path';
  * - `API_LEVEL` rises by one whenever the API adds something a desktop may
  *   depend on. Changes within a level are backward compatible; a desktop
  *   built for level N works with any server at level N or above.
+ * - A value added to an enum the desktop reads raises the level, and also
+ *   `MINIMUM_DESKTOP_VERSION` unless every desktop still served can live
+ *   without the rows that carry it. Desktops after 0.5.2 skip a media kind they
+ *   do not know; 0.5.2 and older refuse the whole page.
  * - `MINIMUM_DESKTOP_VERSION` is the oldest desktop release this server still
  *   serves. Raise it only in a release whose notes say so.
  *

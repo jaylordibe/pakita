@@ -20,7 +20,7 @@ x-api-environment: &api-environment
   REDIS_PASSWORD: ${REDIS_PASSWORD:?run install.sh}
   REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
   JWT_SECRET: ${JWT_SECRET:?run install.sh}
-  API_BASE_URL: https://${PAKITA_DOMAIN:?set PAKITA_DOMAIN}
+  API_BASE_URL: https://${PAKITA_DOMAIN:?set PAKITA_DOMAIN}/api
   CORS_ORIGIN: https://${PAKITA_DOMAIN}
   # Caddy is the only hop in front of the API: trust exactly its address.
   TRUST_PROXY: ${PAKITA_PROXY_ADDRESS:-172.31.250.2}
@@ -38,12 +38,21 @@ x-api-environment: &api-environment
   AWS_ACCESS_KEY_ID: pakita
   AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?run install.sh}
 
+# Docker keeps a container's log forever unless told otherwise; on a small
+# server that fills the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
 x-pakita-image: &pakita-image ghcr.io/jaylordibe/pakita:${PAKITA_VERSION:?set PAKITA_VERSION}
 
 services:
   caddy:
     image: caddy:2.11.7
     restart: unless-stopped
+    logging: *logging
     environment:
       PAKITA_DOMAIN: ${PAKITA_DOMAIN}
     ports:
@@ -64,6 +73,7 @@ services:
   api:
     image: *pakita-image
     restart: unless-stopped
+    logging: *logging
     environment:
       <<: *api-environment
       QUEUE_WORKER_ENABLED: 'false'
@@ -94,10 +104,25 @@ services:
   worker:
     image: *pakita-image
     restart: unless-stopped
+    logging: *logging
     command: ['node', 'dist/worker.js']
     environment:
       <<: *api-environment
       QUEUE_WORKER_ENABLED: 'true'
+    # The worker has no HTTP server: the API reports how recently it last beat
+    # (it beats every 5 minutes, and is late after 15).
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://api:3000/api/health/workers').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 6m
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -109,6 +134,7 @@ services:
   migrate:
     image: ghcr.io/jaylordibe/pakita-migrate:${PAKITA_VERSION}
     restart: 'no'
+    logging: *logging
     environment:
       <<: *api-environment
     depends_on:
@@ -118,6 +144,7 @@ services:
   postgres:
     image: postgres:18.3
     restart: unless-stopped
+    logging: *logging
     shm_size: 256mb
     environment:
       POSTGRES_USER: pakita
@@ -135,6 +162,7 @@ services:
   redis:
     image: redis:8.6.2
     restart: unless-stopped
+    logging: *logging
     # The password goes into a config file, not the command line, so it never
     # shows in a process listing.
     entrypoint: ['sh', '-c']
@@ -158,6 +186,7 @@ services:
   storage:
     image: rustfs/rustfs:1.0.0
     restart: unless-stopped
+    logging: *logging
     environment:
       RUSTFS_ACCESS_KEY: pakita
       RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY}
@@ -177,6 +206,7 @@ services:
   storage-init:
     image: amazon/aws-cli:2.39.2
     restart: 'no'
+    logging: *logging
     environment:
       AWS_ACCESS_KEY_ID: pakita
       AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY}

@@ -23,7 +23,7 @@ What changes, and why:
 
 Nothing is built on this machine: it downloads the images GitHub builds for
 a release, so a release never slows the other services here, every server
-runs a version someone chose, and going back is `./update.sh <old version>`.
+runs a version someone chose.
 
 To release, on your own computer:
 

@@ -11,10 +11,15 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { OAuthPayloadRetentionPayloadDto } from './dto/oauth-payload-retention-payload.dto';
 
+const UNUSED_CLIENT_DAYS = 30;
+
 /**
  * Deletes MCP OAuth records past their expiry: authorization codes, access
  * and refresh tokens, grants, sign-in interactions and browser sessions.
- * Registered clients have no expiry and are kept.
+ * Registered clients have no expiry; one is deleted once nothing it was
+ * granted remains and it registered more than `UNUSED_CLIENT_DAYS` ago.
+ * Registration is open to anyone, so without this the table only ever grows.
+ * An app whose client is gone registers again when its user next signs in.
  *
  * An expired row already authorizes nothing (the adapter reads it as absent);
  * it still names a user and a client, so it goes. A recurring BullMQ job for
@@ -35,17 +40,36 @@ export class OAuthPayloadRetentionHandler implements QueueJobHandler<OAuthPayloa
     const deletedCount = await this.runOnce();
     return completedJob(
       deletedCount > 0
-        ? `purged ${deletedCount} expired MCP OAuth record(s)`
+        ? `purged ${deletedCount} MCP OAuth record(s)`
         : undefined,
     );
   }
 
   async runOnce(): Promise<number> {
-    const { count } = await this.prisma.oAuthPayload.deleteMany({
+    const { count: expiredCount } = await this.prisma.oAuthPayload.deleteMany({
       where: { expiresAt: { lt: new Date() } },
     });
+    // After the sweep above, so a client whose last grant just expired counts
+    // as unused.
+    const unusedClientCount = await this.prisma.$executeRaw`
+      DELETE FROM "oauth_payloads" AS "client"
+      WHERE "client"."model" = 'Client'
+        AND "client"."created_at" < now() - make_interval(days => ${UNUSED_CLIENT_DAYS}::int)
+        AND NOT EXISTS (
+          SELECT 1 FROM "oauth_payloads" AS "issued"
+          WHERE "issued"."model" <> 'Client'
+            -- A sign-in under way names its client in the request it came with.
+            AND "client"."id" IN (
+              "issued"."payload" ->> 'clientId',
+              "issued"."payload" #>> '{params,client_id}'
+            )
+        )
+    `;
+    const count = expiredCount + unusedClientCount;
     if (count > 0) {
-      this.logger.log(`Purged ${count} expired MCP OAuth record(s)`);
+      this.logger.log(
+        `Purged ${expiredCount} expired MCP OAuth record(s) and ${unusedClientCount} unused client(s)`,
+      );
     }
     return count;
   }

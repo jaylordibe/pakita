@@ -28,6 +28,13 @@ export interface InspectedJob {
   readonly payload: unknown;
 }
 
+/** A job in one of these has not started its next (or only) attempt. */
+const CANCELLABLE_STATES: ReadonlySet<string> = new Set([
+  'waiting',
+  'delayed',
+  'prioritized',
+]);
+
 /**
  * Operator-facing inspection and recovery for background jobs.
  *
@@ -111,24 +118,42 @@ export class QueueInspectionService {
   }
 
   /**
-   * Removes a job that has not started.
+   * Removes a job that is still waiting to run.
    *
-   * BullMQ cannot interrupt a running handler, and removing the row mid-flight
-   * leaves the worker writing against something that no longer exists — so an
-   * `active` job is refused rather than half-cancelled.
+   * Everything else is refused. BullMQ cannot interrupt a running handler. A
+   * completed or failed job has nothing left to cancel, and removing a failed
+   * one would destroy the record of the failure and the chance to retry it. A
+   * recurring schedule's next run belongs to its scheduler
+   * (`recurring-schedule-registry.ts`), which BullMQ does not let anyone remove
+   * a job from.
    */
   async cancelJob(
     queueName: QueueName,
     jobId: string,
-  ): Promise<{ isCancelled: boolean; state: string | null }> {
+  ): Promise<{
+    isCancelled: boolean;
+    state: string | null;
+    isScheduled: boolean;
+  }> {
     const job = await this.loadJob(queueName, jobId);
-    if (!job) return { isCancelled: false, state: null };
+    if (!job) return { isCancelled: false, state: null, isScheduled: false };
 
     const state = await job.getState();
-    if (state === 'active') return { isCancelled: false, state };
-
-    await job.remove();
-    return { isCancelled: true, state };
+    if (!CANCELLABLE_STATES.has(state)) {
+      return { isCancelled: false, state, isScheduled: false };
+    }
+    if (job.repeatJobKey !== undefined) {
+      return { isCancelled: false, state, isScheduled: true };
+    }
+    try {
+      await job.remove();
+    } catch (error) {
+      // A worker took it between the check and the removal.
+      const stateNow = await job.getState();
+      if (CANCELLABLE_STATES.has(stateNow)) throw error;
+      return { isCancelled: false, state: stateNow, isScheduled: false };
+    }
+    return { isCancelled: true, state, isScheduled: false };
   }
 
   private async loadJob(

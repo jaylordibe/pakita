@@ -1148,7 +1148,7 @@ export interface paths {
     /**
      * Starts uploading a video: returns where to `PUT` its bytes, straight to
      *     storage. 409 `MEDIA_QUOTA_EXCEEDED` when the workspace's videos cannot
-     *     hold it; 413 over 1 GiB; 429 `FILE_QUOTA_EXCEEDED` with too many uploads
+     *     hold it; 400 over 1 GiB; 429 `FILE_QUOTA_EXCEEDED` with too many uploads
      *     not yet added.
      */
     post: operations['MediaController_createUpload'];
@@ -1492,13 +1492,16 @@ export interface components {
       workspaceMemberships: components['schemas']['PermissionsWorkspaceMembershipDto'][];
     };
     UpdateAuthUserInfoDto: {
+      /**
+       * Format: date
+       * @description A calendar date, `YYYY-MM-DD`; a time after it is ignored.
+       */
+      birthday?: string;
       firstName?: string;
       middleName?: string;
       lastName?: string;
       /** @enum {string} */
       gender?: 'male' | 'female' | 'non_binary' | 'other' | 'prefer_not_to_say';
-      /** Format: date-time */
-      birthday?: string;
       timezone?: string;
     };
     SetProfileImageDto: {
@@ -1514,12 +1517,16 @@ export interface components {
        */
       fileId: string;
     };
+    CloseAccountDto: {
+      /** @description At least 8 characters and at most 72 bytes in UTF-8. */
+      currentPassword: string;
+    };
     GdprEraseDto: {
       /** @description At least 8 characters and at most 72 bytes in UTF-8. */
       currentPassword: string;
     };
     UpdateAuthUsernameDto: {
-      username?: string;
+      username: string;
     };
     UpdateAuthUserEmailDto: {
       /** @description At least 8 characters and at most 72 bytes in UTF-8. */
@@ -1534,18 +1541,21 @@ export interface components {
       newPassword: string;
     };
     CreateUserDto: {
+      username?: string;
       /** @description At least 8 characters and at most 72 bytes in UTF-8 (a character such as ñ takes 2, an emoji 4), with a letter and a digit. */
       password: string;
+      /**
+       * Format: date
+       * @description A calendar date, `YYYY-MM-DD`; a time after it is ignored.
+       */
+      birthday?: string;
       /** Format: email */
       email: string;
-      username?: string;
       firstName: string;
       middleName?: string;
       lastName: string;
       /** @enum {string} */
       gender?: 'male' | 'female' | 'non_binary' | 'other' | 'prefer_not_to_say';
-      /** Format: date-time */
-      birthday?: string;
       timezone?: string;
     };
     PaginationMeta: {
@@ -1606,16 +1616,19 @@ export interface components {
       timezone: string | null;
     };
     UpdateUserDto: {
+      username?: string;
+      /**
+       * Format: date
+       * @description A calendar date, `YYYY-MM-DD`; a time after it is ignored.
+       */
+      birthday?: string;
       /** Format: email */
       email?: string;
-      username?: string;
       firstName?: string;
       middleName?: string;
       lastName?: string;
       /** @enum {string} */
       gender?: 'male' | 'female' | 'non_binary' | 'other' | 'prefer_not_to_say';
-      /** Format: date-time */
-      birthday?: string;
       timezone?: string;
       isActive?: boolean;
     };
@@ -1627,6 +1640,11 @@ export interface components {
       name: string;
       slug: string;
       description?: string;
+      /**
+       * @description `false` withdraws every member's access while keeping the workspace and
+       *     its roster. Changing it takes the authority to delete the workspace, and
+       *     only a platform administrator can then make it active again.
+       */
       isActive?: boolean;
       /**
        * Format: email
@@ -1652,6 +1670,11 @@ export interface components {
       name?: string;
       slug?: string;
       description?: string;
+      /**
+       * @description `false` withdraws every member's access while keeping the workspace and
+       *     its roster. Changing it takes the authority to delete the workspace, and
+       *     only a platform administrator can then make it active again.
+       */
       isActive?: boolean;
     };
     AddWorkspaceMembershipDto: {
@@ -1710,8 +1733,14 @@ export interface components {
       email: string;
     };
     CreateWorkspaceAccountDto: {
+      username?: string;
       /** @description At least 8 characters and at most 72 bytes in UTF-8 (a character such as ñ takes 2, an emoji 4), with a letter and a digit. */
       password: string;
+      /**
+       * Format: date
+       * @description A calendar date, `YYYY-MM-DD`; a time after it is ignored.
+       */
+      birthday?: string;
       /**
        * Format: uuid
        * @description The workspace role the new account joins with. Bounded like adding a
@@ -1721,14 +1750,11 @@ export interface components {
       roleId: string;
       /** Format: email */
       email: string;
-      username?: string;
       firstName: string;
       middleName?: string;
       lastName: string;
       /** @enum {string} */
       gender?: 'male' | 'female' | 'non_binary' | 'other' | 'prefer_not_to_say';
-      /** Format: date-time */
-      birthday?: string;
       timezone?: string;
     };
     CreateWorkspaceInvitationDto: {
@@ -1940,7 +1966,16 @@ export interface components {
       /** @description Where the text is fitted, and where it sits in that box. */
       textBox?: components['schemas']['TextBoxDto'];
     };
+    /** @enum {string} */
+    SongSectionKind:
+      | 'verse'
+      | 'chorus'
+      | 'bridge'
+      | 'intro'
+      | 'outro'
+      | 'custom';
     SongSectionResponseDto: {
+      kind: components['schemas']['SongSectionKind'];
       /**
        * @description How each slide of `lyrics` looks where it differs from the song's
        *     style, by slide position (a blank line starts a slide); null, or no
@@ -1953,8 +1988,6 @@ export interface components {
        */
       slideShortcutKeys: (string | null)[];
       id: string;
-      /** @enum {string} */
-      kind: 'verse' | 'chorus' | 'bridge' | 'intro' | 'outro' | 'custom';
       label: string;
       lyrics: string;
       position: number;
@@ -2427,6 +2460,7 @@ export interface components {
       minimumDesktopVersion: string;
     };
     SongSectionInputDto: {
+      kind: components['schemas']['SongSectionKind'];
       /**
        * @description How each slide looks where it differs from the song's style,
        *     by slide position: any of a style's settings, or null to look as the
@@ -2449,21 +2483,21 @@ export interface components {
        *     arrangements use to refer to it. It is not stored: sections get ids.
        */
       key: string;
-      /** @enum {string} */
-      kind: 'verse' | 'chorus' | 'bridge' | 'intro' | 'outro' | 'custom';
       /** @description What the operator sees, e.g. "Verse 2". */
       label: string;
       /** @description The lyrics. A blank line starts a new slide. */
       lyrics: string;
     };
     SongArrangementInputDto: {
+      /** @description Section keys in presentation order; a key may repeat. */
+      sectionKeys: string[];
       name: string;
       /** @description Exactly one arrangement per song is the default. */
       isDefault: boolean;
-      /** @description Section keys in presentation order; a key may repeat. */
-      sectionKeys: string[];
     };
     CreateSongDto: {
+      sections: components['schemas']['SongSectionInputDto'][];
+      arrangements?: components['schemas']['SongArrangementInputDto'][];
       /**
        * Format: uuid
        * @description The style the song's slides are drawn with where they set nothing of
@@ -2480,8 +2514,6 @@ export interface components {
       id?: string;
       title: string;
       artist?: string;
-      sections: components['schemas']['SongSectionInputDto'][];
-      arrangements?: components['schemas']['SongArrangementInputDto'][];
     };
     UpdateSongDto: {
       /**
@@ -2617,6 +2649,8 @@ export interface components {
       endVerse?: number;
     };
     CreatePlaylistDto: {
+      /** @description In presentation order. */
+      items: components['schemas']['PlaylistItemInputDto'][];
       /**
        * Format: uuid
        * @description The new playlist's id, when the client makes it (a laptop that saves while
@@ -2627,15 +2661,13 @@ export interface components {
       name: string;
       /** @description The service's date, `YYYY-MM-DD`; `null` for none. */
       serviceDate?: string | null;
-      /** @description In presentation order. */
-      items: components['schemas']['PlaylistItemInputDto'][];
     };
     UpdatePlaylistDto: {
+      /** @description In presentation order. */
+      items?: components['schemas']['PlaylistItemInputDto'][];
       name?: string;
       /** @description The service's date, `YYYY-MM-DD`; `null` for none. */
       serviceDate?: string | null;
-      /** @description In presentation order. */
-      items?: components['schemas']['PlaylistItemInputDto'][];
       /**
        * @description The `syncVersion` this edit was made from. When the playlist has changed
        *     since, the edit is refused (409) instead of overwriting that change.
@@ -2699,6 +2731,72 @@ export interface components {
       books: components['schemas']['BibleBookResponseDto'][];
       verses: components['schemas']['BibleVerseResponseDto'][];
     };
+    /**
+     * @description What clients act on. A later server may send a code not listed here.
+     * @enum {string}
+     */
+    ErrorCode:
+      | 'TOKEN_MISSING'
+      | 'TOKEN_INVALID'
+      | 'TOKEN_EXPIRED'
+      | 'TOKEN_REVOKED'
+      | 'SESSION_INVALIDATED'
+      | 'USER_INACTIVE'
+      | 'INVALID_CREDENTIALS'
+      | 'CURRENT_PASSWORD_INCORRECT'
+      | 'REFRESH_TOKEN_INVALID'
+      | 'INSUFFICIENT_ROLE'
+      | 'ADMIN_SELF_TARGET_FORBIDDEN'
+      | 'PASSWORD_CHANGE_REQUIRED'
+      | 'PERMISSION_DENIED'
+      | 'PAYLOAD_TOO_LARGE'
+      | 'UNSUPPORTED_MEDIA_TYPE'
+      | 'VALIDATION_FAILED'
+      | 'FK_REFERENCE_INVALID'
+      | 'WORKSPACE_CONTEXT_MISSING'
+      | 'RESOURCE_NOT_FOUND'
+      | 'UNIQUE_CONSTRAINT_VIOLATION'
+      | 'RESOURCE_CONFLICT'
+      | 'LAST_OWNER_PROTECTED'
+      | 'MEMBERSHIP_NOT_ACTIVE'
+      | 'PLATFORM_ACCOUNT_CANNOT_JOIN_WORKSPACE'
+      | 'WORKSPACE_MEMBER_CANNOT_HOLD_PLATFORM_ROLE'
+      | 'ROLE_NOT_ASSIGNABLE'
+      | 'INVITATION_INVALID'
+      | 'INVITATION_EXPIRED'
+      | 'FILE_NOT_ATTACHABLE'
+      | 'FILE_NOT_RELEASABLE'
+      | 'FILE_CONTENT_INVALID'
+      | 'FILE_QUOTA_EXCEEDED'
+      | 'FILE_NOT_UPLOADED'
+      | 'MEDIA_IN_USE'
+      | 'MEDIA_QUOTA_EXCEEDED'
+      | 'RATE_LIMITED'
+      | 'EXTERNAL_SERVICE_UNAVAILABLE'
+      | 'INTERNAL_ERROR';
+    ErrorResponseDto: {
+      /** @description What clients act on. A later server may send a code not listed here. */
+      errorCode: components['schemas']['ErrorCode'];
+      /** @description Its shape depends on `errorCode`; null for most. */
+      details:
+        | (
+            | {
+                [key: string]: unknown;
+              }
+            | {
+                [key: string]: unknown;
+              }[]
+          )
+        | null;
+      statusCode: number;
+      /** @description The status's reason phrase, such as `Not Found`. */
+      error: string;
+      /** @description For people; it may be re-worded. */
+      message: string;
+      path: string;
+      timestamp: string;
+      requestId?: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -2729,6 +2827,15 @@ export interface operations {
           'application/json': components['schemas']['PasswordSignInResponseDto'];
         };
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   AuthController_refresh: {
@@ -2750,6 +2857,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['LoginResponseDto'];
+        };
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
         };
       };
     };
@@ -2780,6 +2896,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   AuthController_logoutAll: {
@@ -2803,6 +2928,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -2829,6 +2963,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -2863,6 +3006,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_deleteAuthUser: {
@@ -2872,7 +3024,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CloseAccountDto'];
+      };
+    };
     responses: {
       204: {
         headers: {
@@ -2893,6 +3049,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -2931,6 +3096,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_setAuthUserProfileImage: {
@@ -2968,6 +3142,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_removeAuthUserProfileImage: {
@@ -3000,6 +3183,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -3036,6 +3228,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_exportAuthUser: {
@@ -3068,6 +3269,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -3106,6 +3316,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_updateAuthUserEmail: {
@@ -3143,6 +3362,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_updateAuthUserPassword: {
@@ -3179,6 +3407,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -3235,6 +3472,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_create: {
@@ -3272,6 +3518,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_findById: {
@@ -3307,6 +3562,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_remove: {
@@ -3339,6 +3603,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -3379,6 +3652,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_updatePassword: {
@@ -3418,6 +3700,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UsersController_revokeSessions: {
@@ -3450,6 +3741,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -3494,6 +3794,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspacesController_create: {
@@ -3531,6 +3840,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspacesController_findById: {
@@ -3566,6 +3884,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspacesController_remove: {
@@ -3598,6 +3925,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -3637,6 +3973,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -3686,6 +4031,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceMembershipsController_create: {
@@ -3725,6 +4079,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceMembershipsController_findById: {
@@ -3761,6 +4124,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceMembershipsController_remove: {
@@ -3794,6 +4166,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -3835,6 +4216,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceMembershipsController_changeRole: {
@@ -3875,6 +4265,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceMembershipsController_suspend: {
@@ -3910,6 +4309,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -3947,6 +4355,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceMembershipsController_transferOwnership: {
@@ -3982,6 +4399,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -4022,6 +4448,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceAccountsController_create: {
@@ -4060,6 +4495,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -4106,6 +4550,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceInvitationsController_create: {
@@ -4145,6 +4598,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceInvitationsController_resend: {
@@ -4181,6 +4643,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceInvitationsController_revoke: {
@@ -4215,6 +4686,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   WorkspaceInvitationAcceptanceController_accept: {
@@ -4244,6 +4724,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -4290,6 +4779,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   StylesController_create: {
@@ -4329,6 +4827,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   StylesController_findById: {
@@ -4365,6 +4872,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   StylesController_remove: {
@@ -4398,6 +4914,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -4439,6 +4964,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   DefaultStylesController_findByKind: {
@@ -4474,6 +5008,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -4514,6 +5057,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -4557,6 +5109,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   FilesController_upload: {
@@ -4596,6 +5157,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   FilesController_release: {
@@ -4622,6 +5192,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -4679,6 +5258,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   RolesController_findById: {
@@ -4713,6 +5301,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -4757,6 +5354,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UserRolesController_assign: {
@@ -4794,6 +5400,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   UserRolesController_revoke: {
@@ -4827,6 +5442,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -4876,6 +5500,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   AuditLogsController_findById: {
@@ -4911,6 +5544,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   AppVersionsController_findPaginated: {
@@ -4938,6 +5580,15 @@ export interface operations {
             data: components['schemas']['AppVersionResponseDto'][];
             meta: components['schemas']['PaginationMeta'];
           };
+        };
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
         };
       };
     };
@@ -4977,6 +5628,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   AppVersionsController_findLatest: {
@@ -4999,6 +5659,15 @@ export interface operations {
           'application/json': components['schemas']['AppVersionResponseDto'];
         };
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   AppVersionsController_findById: {
@@ -5018,6 +5687,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AppVersionResponseDto'];
+        };
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
         };
       };
     };
@@ -5052,6 +5730,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -5091,6 +5778,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -5135,6 +5831,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   DeviceTokensController_create: {
@@ -5172,6 +5877,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   DeviceTokensController_findById: {
@@ -5207,6 +5921,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   DeviceTokensController_remove: {
@@ -5239,6 +5962,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -5279,6 +6011,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   EnumsController_getAll: {
@@ -5301,6 +6042,15 @@ export interface operations {
           };
         };
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   EnumsController_getRoleScopes: {
@@ -5318,6 +6068,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['EnumOptionDto'][];
+        };
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
         };
       };
     };
@@ -5339,6 +6098,15 @@ export interface operations {
           'application/json': components['schemas']['EnumOptionDto'][];
         };
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   EnumsController_getAppPlatforms: {
@@ -5356,6 +6124,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['EnumOptionDto'][];
+        };
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
         };
       };
     };
@@ -5377,6 +6154,15 @@ export interface operations {
           'application/json': components['schemas']['EnumOptionDto'][];
         };
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   EnumsController_getDeviceOses: {
@@ -5394,6 +6180,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['EnumOptionDto'][];
+        };
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
         };
       };
     };
@@ -5544,6 +6339,15 @@ export interface operations {
           };
         };
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   HealthController_readiness: {
@@ -5690,6 +6494,15 @@ export interface operations {
               };
             };
           };
+        };
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
         };
       };
     };
@@ -5840,6 +6653,15 @@ export interface operations {
           };
         };
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   HealthController_version: {
@@ -5857,6 +6679,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HealthVersionResponseDto'];
+        };
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
         };
       };
     };
@@ -5891,6 +6722,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -5928,6 +6768,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   QueueAdminController_cancel: {
@@ -5961,6 +6810,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -5996,6 +6854,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   PublicController_ping: {
@@ -6015,6 +6882,15 @@ export interface operations {
           'application/json': components['schemas']['PingResponseDto'];
         };
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   PublicController_serverInfo: {
@@ -6032,6 +6908,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ServerInfoResponseDto'];
+        };
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
         };
       };
     };
@@ -6081,6 +6966,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   SongsController_create: {
@@ -6120,6 +7014,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   SongsController_findById: {
@@ -6156,6 +7059,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   SongsController_remove: {
@@ -6189,6 +7101,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -6230,6 +7151,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   SongsController_copy: {
@@ -6269,6 +7199,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -6315,6 +7254,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   BackgroundsController_create: {
@@ -6354,6 +7302,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   BackgroundsController_findById: {
@@ -6390,6 +7347,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   BackgroundsController_remove: {
@@ -6423,6 +7389,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -6464,6 +7439,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   MediaController_createUpload: {
@@ -6502,6 +7486,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -6548,6 +7541,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   MediaController_create: {
@@ -6587,6 +7589,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   MediaController_findById: {
@@ -6623,6 +7634,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   MediaController_remove: {
@@ -6657,6 +7677,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -6698,6 +7727,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   MediaController_createDownloadUrl: {
@@ -6733,6 +7771,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -6779,6 +7826,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   PlaylistsController_create: {
@@ -6818,6 +7874,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   PlaylistsController_findById: {
@@ -6854,6 +7919,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   PlaylistsController_remove: {
@@ -6887,6 +7961,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -6928,6 +8011,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   BibleTranslationsController_findAll: {
@@ -6960,6 +8052,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -6997,6 +8098,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -7039,6 +8149,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   BibleTranslationsController_publish: {
@@ -7073,6 +8192,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };
@@ -7109,6 +8237,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
     };
   };
   BibleTranslationsController_remove: {
@@ -7141,6 +8278,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Any error: the one envelope, whatever the status. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
       };
     };
   };

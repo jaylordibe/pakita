@@ -17,6 +17,7 @@ import {
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { AppAbility } from '../../../common/authorization/app-ability';
 import { ApiPaginatedResponse } from '../../../common/decorators/api-paginated-response.decorator';
 import { CurrentAbility } from '../../../common/decorators/current-ability.decorator';
@@ -47,8 +48,11 @@ import { UpdateWorkspaceMembershipDto } from './dto/update-workspace-membership.
 export class WorkspaceMembershipsController {
   constructor(private readonly service: WorkspaceMembershipsService) {}
 
+  // An unknown email is a 404, so this answers whether an address has an
+  // account: bounded like the invitation route that answers the same.
   @Post()
   @RequirePermission('create', 'WorkspaceMembership')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiCreatedResponse({ type: WorkspaceMembershipResponseDto })
   async create(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,

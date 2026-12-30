@@ -286,6 +286,19 @@ describe('env.validation cross-field rules', () => {
       );
     });
 
+    it.each([
+      'https://api.example.com',
+      'https://api.example.com/v1',
+      'https://api.example.com/apiary',
+    ])('refuses API_BASE_URL %s in production: not under /api', (url) => {
+      expect(
+        messagesFor('API_BASE_URL', {
+          NODE_ENV: 'production',
+          API_BASE_URL: url,
+        }),
+      ).toContainEqual(expect.stringContaining('must end with /api'));
+    });
+
     it('accepts public https URLs in production', () => {
       const overrides = {
         NODE_ENV: 'production',

@@ -25,6 +25,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -56,6 +66,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "summary": "Exchanges a refresh token for a new access + refresh pair.\n\n`@Public()` by necessity: a client arrives here precisely because its\naccess token has expired, so it has no bearer credential to present. The\nrefresh token in the body IS the credential. A legitimate client\nrefreshes once per access-token lifetime, so 10/min per IP is ample.",
@@ -84,6 +104,16 @@
           },
           "401": {
             "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -109,6 +139,16 @@
           },
           "401": {
             "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -141,6 +181,16 @@
           },
           "401": {
             "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -176,6 +226,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `User`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -219,6 +279,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `User`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -236,6 +306,16 @@
       "delete": {
         "operationId": "UsersController_deleteAuthUser",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseAccountDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": ""
@@ -245,6 +325,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `User`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -290,6 +380,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `User`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -323,6 +423,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `User`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -361,6 +471,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `User`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -396,6 +516,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `User`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -441,6 +571,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `User`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -486,6 +626,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `User`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -531,6 +681,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `User`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -576,6 +736,16 @@
           },
           "403": {
             "description": "Requires `create` on `User` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -703,6 +873,16 @@
           },
           "403": {
             "description": "Requires `read` on `User` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -747,6 +927,16 @@
           },
           "403": {
             "description": "Requires `read` on `User` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -799,6 +989,16 @@
           },
           "403": {
             "description": "Requires `update` on `User` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -834,6 +1034,16 @@
           },
           "403": {
             "description": "Requires `delete` on `User` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -888,6 +1098,16 @@
           },
           "403": {
             "description": "Requires `resetPassword` on `User` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -925,6 +1145,16 @@
           },
           "403": {
             "description": "Requires `revokeSession` on `User` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -970,6 +1200,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `Workspace`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1067,6 +1307,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Workspace`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1108,6 +1358,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Workspace`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1157,6 +1417,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `Workspace`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1189,6 +1459,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `Workspace`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1240,6 +1520,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `WorkspaceMembership`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1371,6 +1661,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `WorkspaceMembership`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1423,6 +1723,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `WorkspaceMembership`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1483,6 +1793,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `WorkspaceMembership`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1526,6 +1846,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `WorkspaceMembership`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1588,6 +1918,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `assignRole` on `WorkspaceMembership`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1640,6 +1980,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `suspend` on `WorkspaceMembership`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1692,6 +2042,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `suspend` on `WorkspaceMembership`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1744,6 +2104,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `transferOwnership` on `Workspace`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1798,6 +2168,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `transferOwnership` on `Workspace`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1852,6 +2232,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `createAccount` on `WorkspaceMembership`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1906,6 +2296,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `WorkspaceInvitation`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2014,6 +2414,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `WorkspaceInvitation`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2066,6 +2476,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `WorkspaceInvitation`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2112,6 +2532,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `WorkspaceInvitation`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2154,6 +2584,16 @@
           },
           "401": {
             "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2209,6 +2649,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `Style`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2317,6 +2767,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Style`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2369,6 +2829,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Style`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2429,6 +2899,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `Style`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2472,6 +2952,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `Style`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2524,6 +3014,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Style`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2584,6 +3084,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `Style`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2651,6 +3161,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Song`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2712,6 +3232,16 @@
           },
           "401": {
             "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2746,6 +3276,16 @@
           },
           "401": {
             "description": "Missing, invalid, expired, or revoked access token"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2871,6 +3411,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Role`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2915,6 +3465,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Role`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3017,6 +3577,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Permission`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3061,6 +3631,16 @@
           },
           "403": {
             "description": "Requires `assignRole` on `User` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3103,6 +3683,16 @@
           },
           "403": {
             "description": "Requires `assignRole` on `User` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3245,6 +3835,16 @@
           },
           "403": {
             "description": "Requires `read` on `AuditLog` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3286,6 +3886,16 @@
           },
           "403": {
             "description": "Requires `read` on `AuditLog` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3328,6 +3938,16 @@
           },
           "403": {
             "description": "Requires `create` on `AppVersion` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3422,6 +4042,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3477,6 +4107,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3509,6 +4149,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AppVersionResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -3561,6 +4211,16 @@
           },
           "403": {
             "description": "Requires `update` on `AppVersion` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3596,6 +4256,16 @@
           },
           "403": {
             "description": "Requires `delete` on `AppVersion` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3641,6 +4311,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `DeviceToken`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3741,6 +4421,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `DeviceToken`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3785,6 +4475,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `DeviceToken`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3837,6 +4537,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `DeviceToken`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3872,6 +4582,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `DeviceToken`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3907,6 +4627,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3928,6 +4658,16 @@
                   "items": {
                     "$ref": "#/components/schemas/EnumOptionDto"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -3955,6 +4695,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3976,6 +4726,16 @@
                   "items": {
                     "$ref": "#/components/schemas/EnumOptionDto"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -4003,6 +4763,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -4024,6 +4794,16 @@
                   "items": {
                     "$ref": "#/components/schemas/EnumOptionDto"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -4263,6 +5043,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -4496,6 +5286,16 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -4735,6 +5535,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -4753,6 +5563,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthVersionResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -4786,6 +5606,16 @@
           },
           "403": {
             "description": "Requires `read` on `QueueJob` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4838,6 +5668,16 @@
           },
           "403": {
             "description": "Requires `read` on `QueueJob` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4881,6 +5721,16 @@
           },
           "403": {
             "description": "Requires `cancel` on `QueueJob` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4926,6 +5776,16 @@
           },
           "403": {
             "description": "Requires `retry` on `QueueJob` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4955,6 +5815,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -4973,6 +5843,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServerInfoResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -5023,6 +5903,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `Song`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5140,6 +6030,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Song`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5192,6 +6092,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Song`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5252,6 +6162,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `Song`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5295,6 +6215,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `Song`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5357,6 +6287,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Song`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5411,6 +6351,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `Background`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5519,6 +6469,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Background`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5571,6 +6531,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Background`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5631,6 +6601,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `Background`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5674,6 +6654,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `Background`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5728,6 +6718,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `Media`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5738,7 +6738,7 @@
             "bearer": []
           }
         ],
-        "summary": "Starts uploading a video: returns where to `PUT` its bytes, straight to\nstorage. 409 `MEDIA_QUOTA_EXCEEDED` when the workspace's videos cannot\nhold it; 413 over 1 GiB; 429 `FILE_QUOTA_EXCEEDED` with too many uploads\nnot yet added.",
+        "summary": "Starts uploading a video: returns where to `PUT` its bytes, straight to\nstorage. 409 `MEDIA_QUOTA_EXCEEDED` when the workspace's videos cannot\nhold it; 400 over 1 GiB; 429 `FILE_QUOTA_EXCEEDED` with too many uploads\nnot yet added.",
         "tags": [
           "Media"
         ]
@@ -5783,6 +6783,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `Media`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5892,6 +6902,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Media`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5944,6 +6964,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Media`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6004,6 +7034,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `Media`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6047,6 +7087,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `Media`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6100,6 +7150,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Media`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6155,6 +7215,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `create` on `Playlist`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6263,6 +7333,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Playlist`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6315,6 +7395,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `Playlist`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6375,6 +7465,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `update` on `Playlist`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6418,6 +7518,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `delete` on `Playlist`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6456,6 +7566,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `BibleTranslation`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6499,6 +7619,16 @@
           },
           "403": {
             "description": "Requires `create` on `BibleTranslation` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6563,6 +7693,16 @@
           },
           "403": {
             "description": "Requires `create` on `BibleTranslation` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6607,6 +7747,16 @@
           },
           "403": {
             "description": "Requires `create` on `BibleTranslation` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6651,6 +7801,16 @@
           },
           "403": {
             "description": "Authenticated, but no permission grants `read` on `BibleTranslation`"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6688,6 +7848,16 @@
           },
           "403": {
             "description": "Requires `delete` on `BibleTranslation` beyond your own records"
+          },
+          "default": {
+            "description": "Any error: the one envelope, whatever the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7042,6 +8212,11 @@
       "UpdateAuthUserInfoDto": {
         "type": "object",
         "properties": {
+          "birthday": {
+            "type": "string",
+            "description": "A calendar date, `YYYY-MM-DD`; a time after it is ignored.",
+            "format": "date"
+          },
           "firstName": {
             "type": "string",
             "minLength": 1,
@@ -7066,10 +8241,6 @@
             ],
             "type": "string"
           },
-          "birthday": {
-            "format": "date-time",
-            "type": "string"
-          },
           "timezone": {
             "type": "string",
             "maxLength": 64
@@ -7087,6 +8258,20 @@
         },
         "required": [
           "fileId"
+        ]
+      },
+      "CloseAccountDto": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "description": "At least 8 characters and at most 72 bytes in UTF-8."
+          }
+        },
+        "required": [
+          "currentPassword"
         ]
       },
       "GdprEraseDto": {
@@ -7112,7 +8297,10 @@
             "maxLength": 30,
             "pattern": "^[a-zA-Z0-9._-]+$"
           }
-        }
+        },
+        "required": [
+          "username"
+        ]
       },
       "UpdateAuthUserEmailDto": {
         "type": "object",
@@ -7158,6 +8346,12 @@
       "CreateUserDto": {
         "type": "object",
         "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 30,
+            "pattern": "^[a-zA-Z0-9._-]+$"
+          },
           "password": {
             "type": "string",
             "minLength": 8,
@@ -7165,15 +8359,14 @@
             "pattern": "^(?=.*[A-Za-z])(?=.*\\d).+$",
             "description": "At least 8 characters and at most 72 bytes in UTF-8 (a character such as ñ takes 2, an emoji 4), with a letter and a digit."
           },
+          "birthday": {
+            "type": "string",
+            "description": "A calendar date, `YYYY-MM-DD`; a time after it is ignored.",
+            "format": "date"
+          },
           "email": {
             "type": "string",
             "format": "email"
-          },
-          "username": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 30,
-            "pattern": "^[a-zA-Z0-9._-]+$"
           },
           "firstName": {
             "type": "string",
@@ -7198,10 +8391,6 @@
               "other",
               "prefer_not_to_say"
             ]
-          },
-          "birthday": {
-            "format": "date-time",
-            "type": "string"
           },
           "timezone": {
             "type": "string",
@@ -7372,15 +8561,20 @@
       "UpdateUserDto": {
         "type": "object",
         "properties": {
-          "email": {
-            "type": "string",
-            "format": "email"
-          },
           "username": {
             "type": "string",
             "minLength": 3,
             "maxLength": 30,
             "pattern": "^[a-zA-Z0-9._-]+$"
+          },
+          "birthday": {
+            "type": "string",
+            "description": "A calendar date, `YYYY-MM-DD`; a time after it is ignored.",
+            "format": "date"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
           },
           "firstName": {
             "type": "string",
@@ -7404,10 +8598,6 @@
               "other",
               "prefer_not_to_say"
             ],
-            "type": "string"
-          },
-          "birthday": {
-            "format": "date-time",
             "type": "string"
           },
           "timezone": {
@@ -7452,7 +8642,8 @@
             "maxLength": 1000
           },
           "isActive": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "`false` withdraws every member's access while keeping the workspace and\nits roster. Changing it takes the authority to delete the workspace, and\nonly a platform administrator can then make it active again."
           },
           "ownerEmail": {
             "type": "string",
@@ -7522,7 +8713,8 @@
             "maxLength": 1000
           },
           "isActive": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "`false` withdraws every member's access while keeping the workspace and\nits roster. Changing it takes the authority to delete the workspace, and\nonly a platform administrator can then make it active again."
           }
         }
       },
@@ -7703,12 +8895,23 @@
       "CreateWorkspaceAccountDto": {
         "type": "object",
         "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 30,
+            "pattern": "^[a-zA-Z0-9._-]+$"
+          },
           "password": {
             "type": "string",
             "minLength": 8,
             "maxLength": 72,
             "pattern": "^(?=.*[A-Za-z])(?=.*\\d).+$",
             "description": "At least 8 characters and at most 72 bytes in UTF-8 (a character such as ñ takes 2, an emoji 4), with a letter and a digit."
+          },
+          "birthday": {
+            "type": "string",
+            "description": "A calendar date, `YYYY-MM-DD`; a time after it is ignored.",
+            "format": "date"
           },
           "roleId": {
             "type": "string",
@@ -7718,12 +8921,6 @@
           "email": {
             "type": "string",
             "format": "email"
-          },
-          "username": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 30,
-            "pattern": "^[a-zA-Z0-9._-]+$"
           },
           "firstName": {
             "type": "string",
@@ -7747,10 +8944,6 @@
               "other",
               "prefer_not_to_say"
             ],
-            "type": "string"
-          },
-          "birthday": {
-            "format": "date-time",
             "type": "string"
           },
           "timezone": {
@@ -8444,9 +9637,27 @@
           }
         }
       },
+      "SongSectionKind": {
+        "type": "string",
+        "enum": [
+          "verse",
+          "chorus",
+          "bridge",
+          "intro",
+          "outro",
+          "custom"
+        ]
+      },
       "SongSectionResponseDto": {
         "type": "object",
         "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SongSectionKind"
+              }
+            ]
+          },
           "slideStyles": {
             "type": "array",
             "description": "How each slide of `lyrics` looks where it differs from the song's\nstyle, by slide position (a blank line starts a slide); null, or no\nentry: as the song's style.",
@@ -8470,17 +9681,6 @@
           "id": {
             "type": "string"
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "verse",
-              "chorus",
-              "bridge",
-              "intro",
-              "outro",
-              "custom"
-            ]
-          },
           "label": {
             "type": "string"
           },
@@ -8492,10 +9692,10 @@
           }
         },
         "required": [
+          "kind",
           "slideStyles",
           "slideShortcutKeys",
           "id",
-          "kind",
           "label",
           "lyrics",
           "position"
@@ -9915,6 +11115,13 @@
       "SongSectionInputDto": {
         "type": "object",
         "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SongSectionKind"
+              }
+            ]
+          },
           "slideStyles": {
             "type": "array",
             "description": "How each slide looks where it differs from the song's style,\nby slide position: any of a style's settings, or null to look as the\nsong. Entries past the last slide are ignored. Omitted on an update:\nthe section whose id is this section's `key` keeps the styles it has (so\na client that does not know this field never erases them); an empty\narray clears them.",
@@ -9943,17 +11150,6 @@
             "description": "A client-chosen name for this section, unique within the request, that\narrangements use to refer to it. It is not stored: sections get ids.",
             "pattern": "^[A-Za-z0-9_-]{1,40}$"
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "verse",
-              "chorus",
-              "bridge",
-              "intro",
-              "outro",
-              "custom"
-            ]
-          },
           "label": {
             "type": "string",
             "description": "What the operator sees, e.g. \"Verse 2\".",
@@ -9968,8 +11164,8 @@
           }
         },
         "required": [
-          "key",
           "kind",
+          "key",
           "label",
           "lyrics"
         ]
@@ -9977,6 +11173,16 @@
       "SongArrangementInputDto": {
         "type": "object",
         "properties": {
+          "sectionKeys": {
+            "description": "Section keys in presentation order; a key may repeat.",
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -9985,26 +11191,33 @@
           "isDefault": {
             "type": "boolean",
             "description": "Exactly one arrangement per song is the default."
-          },
-          "sectionKeys": {
-            "description": "Section keys in presentation order; a key may repeat.",
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 40
-            }
           }
         },
         "required": [
+          "sectionKeys",
           "name",
-          "isDefault",
-          "sectionKeys"
+          "isDefault"
         ]
       },
       "CreateSongDto": {
         "type": "object",
         "properties": {
+          "sections": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SongSectionInputDto"
+            }
+          },
+          "arrangements": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SongArrangementInputDto"
+            }
+          },
           "styleId": {
             "type": "string",
             "nullable": true,
@@ -10024,25 +11237,11 @@
           "artist": {
             "type": "string",
             "maxLength": 200
-          },
-          "sections": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SongSectionInputDto"
-            }
-          },
-          "arrangements": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SongArrangementInputDto"
-            }
           }
         },
         "required": [
-          "title",
-          "sections"
+          "sections",
+          "title"
         ]
       },
       "UpdateSongDto": {
@@ -10372,6 +11571,14 @@
       "CreatePlaylistDto": {
         "type": "object",
         "properties": {
+          "items": {
+            "description": "In presentation order.",
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistItemInputDto"
+            }
+          },
           "id": {
             "type": "string",
             "description": "The new playlist's id, when the client makes it (a laptop that saves while\noffline). Repeating a create with the same id returns the playlist it made\ninstead of a second one; an id used for anything else is refused (409).",
@@ -10387,23 +11594,24 @@
             "nullable": true,
             "description": "The service's date, `YYYY-MM-DD`; `null` for none.",
             "maxLength": 10
-          },
-          "items": {
-            "description": "In presentation order.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlaylistItemInputDto"
-            }
           }
         },
         "required": [
-          "name",
-          "items"
+          "items",
+          "name"
         ]
       },
       "UpdatePlaylistDto": {
         "type": "object",
         "properties": {
+          "items": {
+            "description": "In presentation order.",
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistItemInputDto"
+            }
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -10414,13 +11622,6 @@
             "nullable": true,
             "description": "The service's date, `YYYY-MM-DD`; `null` for none.",
             "maxLength": 10
-          },
-          "items": {
-            "description": "In presentation order.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlaylistItemInputDto"
-            }
           },
           "expectedSyncVersion": {
             "type": "number",
@@ -10647,6 +11848,109 @@
           "translation",
           "books",
           "verses"
+        ]
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "TOKEN_MISSING",
+          "TOKEN_INVALID",
+          "TOKEN_EXPIRED",
+          "TOKEN_REVOKED",
+          "SESSION_INVALIDATED",
+          "USER_INACTIVE",
+          "INVALID_CREDENTIALS",
+          "CURRENT_PASSWORD_INCORRECT",
+          "REFRESH_TOKEN_INVALID",
+          "INSUFFICIENT_ROLE",
+          "ADMIN_SELF_TARGET_FORBIDDEN",
+          "PASSWORD_CHANGE_REQUIRED",
+          "PERMISSION_DENIED",
+          "PAYLOAD_TOO_LARGE",
+          "UNSUPPORTED_MEDIA_TYPE",
+          "VALIDATION_FAILED",
+          "FK_REFERENCE_INVALID",
+          "WORKSPACE_CONTEXT_MISSING",
+          "RESOURCE_NOT_FOUND",
+          "UNIQUE_CONSTRAINT_VIOLATION",
+          "RESOURCE_CONFLICT",
+          "LAST_OWNER_PROTECTED",
+          "MEMBERSHIP_NOT_ACTIVE",
+          "PLATFORM_ACCOUNT_CANNOT_JOIN_WORKSPACE",
+          "WORKSPACE_MEMBER_CANNOT_HOLD_PLATFORM_ROLE",
+          "ROLE_NOT_ASSIGNABLE",
+          "INVITATION_INVALID",
+          "INVITATION_EXPIRED",
+          "FILE_NOT_ATTACHABLE",
+          "FILE_NOT_RELEASABLE",
+          "FILE_CONTENT_INVALID",
+          "FILE_QUOTA_EXCEEDED",
+          "FILE_NOT_UPLOADED",
+          "MEDIA_IN_USE",
+          "MEDIA_QUOTA_EXCEEDED",
+          "RATE_LIMITED",
+          "EXTERNAL_SERVICE_UNAVAILABLE",
+          "INTERNAL_ERROR"
+        ],
+        "description": "What clients act on. A later server may send a code not listed here."
+      },
+      "ErrorResponseDto": {
+        "type": "object",
+        "properties": {
+          "errorCode": {
+            "description": "What clients act on. A later server may send a code not listed here.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              }
+            ]
+          },
+          "details": {
+            "description": "Its shape depends on `errorCode`; null for most.",
+            "nullable": true,
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            ]
+          },
+          "statusCode": {
+            "type": "number"
+          },
+          "error": {
+            "type": "string",
+            "description": "The status's reason phrase, such as `Not Found`."
+          },
+          "message": {
+            "type": "string",
+            "description": "For people; it may be re-worded."
+          },
+          "path": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "errorCode",
+          "details",
+          "statusCode",
+          "error",
+          "message",
+          "path",
+          "timestamp"
         ]
       }
     }

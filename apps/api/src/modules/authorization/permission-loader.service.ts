@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import type {
   AuthorizationAction,
   AuthorizationSubject,
@@ -30,14 +32,25 @@ import type {
 const GRANTS_CACHE_VERSION = 'v1';
 const GRANTS_KEY_PREFIX = `authz:${GRANTS_CACHE_VERSION}:grants`;
 
+// Names one user's current cache entry; a new value retires the old entry.
+// Replacing the name, rather than deleting the entry, also covers a request
+// that read the database just before a revocation: it stores what it read
+// under the old name, which nobody reads any more.
+const USER_VERSION_KEY_PREFIX = `authz:${GRANTS_CACHE_VERSION}:user-version`;
+const NO_VERSION = 'none';
+// How much longer than a cached entry its user's version is kept: an entry
+// written under `none` by a request already running when the version was set
+// has expired long before `none` is current again.
+const USER_VERSION_MARGIN_SECONDS = 3600;
+
 // A monotonically increasing counter embedded in every cache key. Bumping it
 // invalidates every cached grant on the platform with one atomic INCR — the
 // right tool when a *role definition* changes and every holder of that role
 // is affected. Stale keys are never deleted; they simply age out via TTL.
 export const AUTHORIZATION_EPOCH_KEY = 'authz:epoch';
 
-// Workspace-scoped grants come from a LIVE workspace, and from an ACTIVE
-// membership. Both halves are load-bearing and neither is redundant.
+// Workspace-scoped grants come from a LIVE, ACTIVE workspace, and from an
+// ACTIVE membership. Each part is load-bearing and none is redundant.
 //
 // LIVE WORKSPACE: soft-deleting a workspace deliberately leaves its membership
 // rows in place, so that restoring it brings the roster back too. Without this
@@ -46,17 +59,21 @@ export const AUTHORIZATION_EPOCH_KEY = 'authz:epoch';
 // `deletedAt` of its own, those grants still resolve to real rows: the roster,
 // including names and emails, would stay readable after the workspace was gone.
 //
+// ACTIVE WORKSPACE: `isActive: false` closes a church's access without deleting
+// it. Its members keep their memberships and
+// hold no authority until it is active again.
+//
 // ACTIVE MEMBERSHIP: `SUSPENDED` and `LEFT` rows both still name a role, and a
 // suspended owner still has rank 100 recorded against them. Status
 // is the ONLY thing standing between "we withdrew this person's access" and
 // "they kept it", and it has to be applied here because a guard runs before any
 // row is loaded and cannot see a status at all.
 //
-// Both must be written explicitly. `prisma.scoped` rewrites TOP-LEVEL reads
+// All must be written explicitly. `prisma.scoped` rewrites TOP-LEVEL reads
 // only, so a nested collection is never filtered by the soft-delete extension.
-const ACTIVE_MEMBERSHIP_OF_LIVE_WORKSPACE = {
+const ACTIVE_MEMBERSHIP_OF_USABLE_WORKSPACE = {
   status: WorkspaceMembershipStatus.ACTIVE,
-  workspace: { deletedAt: null },
+  workspace: { deletedAt: null, isActive: true },
 } as const;
 
 // Shape of the one nested query below. Declared so the mapping code stays
@@ -93,15 +110,15 @@ export class PermissionLoaderService {
   // Redis problem grants access it shouldn't; the worst case is a slow request.
   // (Contrast JwtStrategy's logout blocklist, which fails *open* by design.)
   async loadGrants(userId: string): Promise<AuthorizationGrants> {
-    const epoch = await this.readEpoch();
-    // Epoch unknown: bypass the cache entirely rather than guess. Reading or
-    // writing under a guessed epoch is worse than not caching, because a wrong
-    // epoch names a namespace that still holds LIVE entries — see `readEpoch`.
-    if (epoch === null) {
+    // Read BEFORE the database: grants are only ever cached under the version
+    // that was current when their read began.
+    const cacheKey = await this.resolveCacheKey(userId);
+    // Unknown: bypass the cache entirely rather than guess — see
+    // `resolveCacheKey`.
+    if (cacheKey === null) {
       return this.loadGrantsFromDatabase(userId);
     }
 
-    const cacheKey = this.buildCacheKey(epoch, userId);
     const cached = await this.readCachedGrants(cacheKey);
     if (cached) return cached;
 
@@ -111,18 +128,16 @@ export class PermissionLoaderService {
   }
 
   // Called whenever a user's own role set changes: a platform role assigned or
-  // revoked, or a workspace membership added, changed, or removed. Deletes the
-  // one exact key — no SCAN, no wildcard.
+  // revoked, or a workspace membership added, changed, or removed. Call it
+  // after the change has committed.
   async invalidateUser(userId: string): Promise<void> {
     try {
-      const epoch = await this.readEpoch();
-      if (epoch === null) {
-        // Deleting under a guessed epoch would report success while leaving the
-        // real key untouched — a revoked role staying effective for the full
-        // TTL, with nothing logged. Fail loudly instead.
-        throw new Error('authorization epoch is unreadable');
-      }
-      await this.redis.client.del(this.buildCacheKey(epoch, userId));
+      await this.redis.client.set(
+        `${USER_VERSION_KEY_PREFIX}:${userId}`,
+        randomUUID(),
+        'EX',
+        this.grantsCacheTtlSeconds + USER_VERSION_MARGIN_SECONDS,
+      );
     } catch (error) {
       // A failed invalidation means the user keeps stale grants until the TTL
       // expires. Log loudly: this is the one place the backstop matters.
@@ -149,25 +164,22 @@ export class PermissionLoaderService {
     }
   }
 
-  private buildCacheKey(epoch: string, userId: string): string {
-    return `${GRANTS_KEY_PREFIX}:${epoch}:${userId}`;
-  }
-
   /**
-   * The current epoch, or `null` when Redis could not answer.
+   * Where this user's grants are cached now, or `null` when Redis could not
+   * answer.
    *
-   * `null` rather than a default, because there is no safe default. Falling
-   * back to `'0'` looks harmless — it is only a cache key — but `'0'` is a REAL
-   * namespace that still holds live entries (stale keys are never deleted, they
-   * age out), and `writeCachedGrants` would repopulate it. A single failed GET
-   * during a failover would then serve pre-`invalidateAllUsers` grants, and
-   * worse, make `invalidateUser` delete `…:0:<userId>` while the live key at
-   * epoch N survived — a revoked role staying effective with nothing logged,
-   * because the DEL itself succeeded.
+   * `null` rather than a default, because there is no safe default. A guessed
+   * epoch or version names an entry that may still be live (stale entries are
+   * never deleted, they age out), so one failed read during a failover would
+   * serve grants that had been revoked.
    */
-  private async readEpoch(): Promise<string | null> {
+  private async resolveCacheKey(userId: string): Promise<string | null> {
     try {
-      return (await this.redis.client.get(AUTHORIZATION_EPOCH_KEY)) ?? '0';
+      const [epoch, version] = await this.redis.client.mget(
+        AUTHORIZATION_EPOCH_KEY,
+        `${USER_VERSION_KEY_PREFIX}:${userId}`,
+      );
+      return `${GRANTS_KEY_PREFIX}:${epoch ?? '0'}:${userId}:${version ?? NO_VERSION}`;
     } catch {
       return null;
     }
@@ -209,13 +221,16 @@ export class PermissionLoaderService {
     }
   }
 
-  // One round trip. Prisma resolves both nested collections in a single
-  // engine call, so this is not an N+1 despite the four levels of nesting.
-  private async loadGrantsFromDatabase(
+  // The cache-free read. Pass the transaction when the answer must hold under
+  // the locks it took. One round trip: Prisma resolves both nested collections
+  // in a single engine call, so this is not an N+1 despite the four levels of
+  // nesting.
+  async loadGrantsFromDatabase(
     userId: string,
+    client: Prisma.TransactionClient = this.prisma,
   ): Promise<AuthorizationGrants> {
-    const userWithRoles = await this.prisma.scoped.user.findUnique({
-      where: { id: userId },
+    const userWithRoles = await client.user.findFirst({
+      where: { id: userId, deletedAt: null },
       select: {
         userRoles: {
           select: {
@@ -223,7 +238,7 @@ export class PermissionLoaderService {
           },
         },
         memberships: {
-          where: ACTIVE_MEMBERSHIP_OF_LIVE_WORKSPACE,
+          where: ACTIVE_MEMBERSHIP_OF_USABLE_WORKSPACE,
           select: {
             id: true,
             workspaceId: true,

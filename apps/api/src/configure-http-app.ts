@@ -6,10 +6,12 @@ import {
 } from '@nestjs/platform-express';
 import {
   DocumentBuilder,
+  getSchemaPath,
   type OpenAPIObject,
   SwaggerModule,
 } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { ErrorResponseDto } from './common/dto/error-response.dto';
 import { fromBodyParserError } from './common/errors/errors';
 import { MCP_OAUTH_PREFIX_EXCLUSIONS } from './modules/mcp-oauth/mcp-oauth.config';
 
@@ -101,13 +103,10 @@ export function configureHttpApp(app: NestExpressApplication): void {
     // live API means a stale image is serving — pair with the health
     // endpoint to confirm. Truncate to 12 chars to match standard
     // short-SHA convention.
-    const document = SwaggerModule.createDocument(
-      app,
-      buildOpenApiConfig({
-        serviceName: configService.getOrThrow<string>('serviceName'),
-        gitSha: configService.getOrThrow<string>('gitSha'),
-      }),
-    );
+    const document = createOpenApiDocument(app, {
+      serviceName: configService.getOrThrow<string>('serviceName'),
+      gitSha: configService.getOrThrow<string>('gitSha'),
+    });
     SwaggerModule.setup(SWAGGER_UI_PATH, app, document, {
       jsonDocumentUrl: SWAGGER_JSON_PATH,
       yamlDocumentUrl: SWAGGER_YAML_PATH,
@@ -132,22 +131,30 @@ export function configureHttpApp(app: NestExpressApplication): void {
 }
 
 /**
- * The OpenAPI document's header, shared by the served docs and the committed
+ * The OpenAPI document, built once for the served docs and the committed
  * `openapi.json` (src/export-openapi.ts), so the two describe the API the
  * same way.
  */
-export function buildOpenApiConfig(options: {
-  serviceName: string;
-  gitSha: string;
-}): Omit<OpenAPIObject, 'paths'> {
+export function createOpenApiDocument(
+  app: INestApplication,
+  options: { serviceName: string; gitSha: string },
+): OpenAPIObject {
   const docVersion =
     options.gitSha === 'unknown' ? '1.0' : `1.0+${options.gitSha.slice(0, 12)}`;
-  return new DocumentBuilder()
+  const config = new DocumentBuilder()
     .setTitle(options.serviceName)
     .setDescription('Pakita API')
     .setVersion(docVersion)
     .addBearerAuth()
+    .addGlobalResponse({
+      status: 'default',
+      description: 'Any error: the one envelope, whatever the status.',
+      schema: { $ref: getSchemaPath(ErrorResponseDto) },
+    })
     .build();
+  return SwaggerModule.createDocument(app, config, {
+    extraModels: [ErrorResponseDto],
+  });
 }
 
 /**

@@ -13,6 +13,10 @@ export interface AuditEntry {
   metadata?: Prisma.InputJsonObject;
 }
 
+// The metadata keys an entry names a person's email under. A new one is added
+// here, or an erasure leaves the address behind.
+const EMAIL_METADATA_KEYS = ['email', 'previousEmail', 'newEmail'];
+
 // Per-request fields the AppModule CLS middleware stashes on every HTTP
 // request (see `ClsModule.forRoot` in `app.module.ts`). All optional because
 // cron-driven and bootstrap callsites invoke `AuditService.record` outside any
@@ -51,6 +55,26 @@ export class AuditService {
     private readonly prisma: PrismaService,
     private readonly cls: ClsService<RequestContextStore>,
   ) {}
+
+  /**
+   * Takes an erased person's own details out of the entries about them: the
+   * emails an entry named, and the person inside a membership snapshot. The one
+   * change ever made to a written entry. What happened, when and by whom stays,
+   * and so does the account id, which no longer leads to anyone. Runs in the
+   * erasure's transaction, so the two succeed or fail together.
+   */
+  async erasePersonalDetails(
+    transaction: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<void> {
+    await transaction.$executeRaw`
+      UPDATE "audit_logs"
+      SET "metadata" = ("metadata" - ${EMAIL_METADATA_KEYS}::text[]) #- '{snapshot,user}'
+      WHERE "target_user_id" = ${userId}::uuid
+        AND ("metadata" ?| ${EMAIL_METADATA_KEYS}::text[]
+          OR "metadata" #> '{snapshot,user}' IS NOT NULL)
+    `;
+  }
 
   /**
    * Writes the entry and returns its id, or null when the write failed — a

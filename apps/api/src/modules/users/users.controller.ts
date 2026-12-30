@@ -29,6 +29,7 @@ import type { AuthenticatedUser } from '../../common/decorators/current-user.dec
 import { PaginatedResponseDto } from '../../common/dto/paginated-response.dto';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { AllowedWhilePasswordChangeRequired } from '../../common/decorators/allowed-while-password-change-required.decorator';
+import { CloseAccountDto } from './dto/close-account.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { GdprEraseDto } from './dto/gdpr-erase.dto';
 import { SetProfileImageDto } from './dto/set-profile-image.dto';
@@ -128,13 +129,20 @@ export class UsersController {
     return this.usersService.toResponse(user);
   }
 
+  // Requires currentPassword, as the erasure below does and for the same
+  // reason: a stolen access token must not be able to close the account.
   @Delete('me')
   @RequirePermission('delete', 'User')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteAuthUser(
+    @Body() dto: CloseAccountDto,
     @CurrentUser() currentUser: AuthenticatedUser,
   ): Promise<void> {
-    await this.usersService.softDelete(currentUser.id, currentUser.id);
+    await this.usersService.closeOwnAccount(
+      currentUser.id,
+      dto.currentPassword,
+    );
   }
 
   // Right-to-be-forgotten / GDPR erase. Distinct from DELETE /me (which is

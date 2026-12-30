@@ -47,6 +47,49 @@ permissions:
   contents: read
 
 jobs:
+  # The images a church's server runs beside Pakita's own (deploy/compose.yaml).
+  # Weekly only: a finding means moving to the image's next release, which
+  # Dependabot proposes, and must not hold up a Pakita release.
+  deploy-images:
+    name: List the deploy kit's images
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.list.outputs.images }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: List the images named in full (Pakita's own carry a variable)
+        id: list
+        run: |
+          set -euo pipefail
+          images="$(sed -nE 's/^ +image: ([^$ ]+)$/\1/p' deploy/compose.yaml |
+            sort -u | jq --raw-input . | jq --slurp --compact-output .)"
+          test "$images" != '[]'
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+
+  deploy-image-scan:
+    name: Scan ${{ matrix.image }}
+    needs: deploy-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.deploy-images.outputs.images) }}
+    steps:
+      # CRITICAL only: these images are not ours to patch, and most carry some
+      # HIGH finding in a package they never run.
+      - name: Scan with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}
+          format: table
+          exit-code: '1'
+          severity: CRITICAL
+          ignore-unfixed: true
+
   dependency-audit:
     name: Dependency audit
     runs-on: ubuntu-latest
@@ -54,17 +97,16 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # pnpm itself, at the version `packageManager` pins in the root
       # package.json (the action ignores the pinned hash; corepack verifies it
-      # in the Docker build). Pinned by commit SHA, not a moving tag: it is a
-      # third-party action that runs before the lockfile protects anything.
+      # in the Docker build).
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
@@ -177,7 +219,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Scans the WORKING TREE, which is what makes this different from the
       # image scan in api.yml's `docker` job. That one sees only what the
@@ -190,7 +232,7 @@ jobs:
       # Fails on HIGH/CRITICAL; `ignore-unfixed` skips CVEs with no published
       # patch so the build doesn't red-light on findings nobody can act on.
       - name: Trivy filesystem scan
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .

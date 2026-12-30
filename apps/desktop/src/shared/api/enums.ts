@@ -101,6 +101,47 @@ export const defaultStyleKindValues = [
   'bible',
 ] as const satisfies ReadonlyArray<components['schemas']['DefaultStyleKind']>;
 
+export const errorCodeValues = [
+  'TOKEN_MISSING',
+  'TOKEN_INVALID',
+  'TOKEN_EXPIRED',
+  'TOKEN_REVOKED',
+  'SESSION_INVALIDATED',
+  'USER_INACTIVE',
+  'INVALID_CREDENTIALS',
+  'CURRENT_PASSWORD_INCORRECT',
+  'REFRESH_TOKEN_INVALID',
+  'INSUFFICIENT_ROLE',
+  'ADMIN_SELF_TARGET_FORBIDDEN',
+  'PASSWORD_CHANGE_REQUIRED',
+  'PERMISSION_DENIED',
+  'PAYLOAD_TOO_LARGE',
+  'UNSUPPORTED_MEDIA_TYPE',
+  'VALIDATION_FAILED',
+  'FK_REFERENCE_INVALID',
+  'WORKSPACE_CONTEXT_MISSING',
+  'RESOURCE_NOT_FOUND',
+  'UNIQUE_CONSTRAINT_VIOLATION',
+  'RESOURCE_CONFLICT',
+  'LAST_OWNER_PROTECTED',
+  'MEMBERSHIP_NOT_ACTIVE',
+  'PLATFORM_ACCOUNT_CANNOT_JOIN_WORKSPACE',
+  'WORKSPACE_MEMBER_CANNOT_HOLD_PLATFORM_ROLE',
+  'ROLE_NOT_ASSIGNABLE',
+  'INVITATION_INVALID',
+  'INVITATION_EXPIRED',
+  'FILE_NOT_ATTACHABLE',
+  'FILE_NOT_RELEASABLE',
+  'FILE_CONTENT_INVALID',
+  'FILE_QUOTA_EXCEEDED',
+  'FILE_NOT_UPLOADED',
+  'MEDIA_IN_USE',
+  'MEDIA_QUOTA_EXCEEDED',
+  'RATE_LIMITED',
+  'EXTERNAL_SERVICE_UNAVAILABLE',
+  'INTERNAL_ERROR',
+] as const satisfies ReadonlyArray<components['schemas']['ErrorCode']>;
+
 export const mediaKindValues = [
   'video',
   'image',
@@ -110,6 +151,15 @@ export const playlistItemKindValues = [
   'song',
   'passage',
 ] as const satisfies ReadonlyArray<components['schemas']['PlaylistItemKind']>;
+
+export const songSectionKindValues = [
+  'verse',
+  'chorus',
+  'bridge',
+  'intro',
+  'outro',
+  'custom',
+] as const satisfies ReadonlyArray<components['schemas']['SongSectionKind']>;
 
 export const themeBackgroundValues = [
   'solid',

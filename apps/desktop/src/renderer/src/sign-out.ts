@@ -21,10 +21,6 @@ export function useSignOut(
   return async () => {
     errorMessage.value = null;
     try {
-      if ((await window.pakita.live.getState()).isLive) {
-        errorMessage.value = 'Stop presenting before signing out.';
-        return;
-      }
       const note = setTimeout(
         () => (isUploadingBeforeSignOut.value = true),
         UPLOADING_NOTE_DELAY_MILLISECONDS,

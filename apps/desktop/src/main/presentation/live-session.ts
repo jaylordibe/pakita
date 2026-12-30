@@ -38,6 +38,8 @@ export class LiveSession {
     look: BLACK_BACKGROUND,
     backgroundId: null,
   };
+  /** The background is another church's: it goes at the next Stop or start. */
+  private isBackgroundForgotten = false;
 
   /**
    * `look`: what a slide that carries none is drawn with (a deck's slides
@@ -50,6 +52,7 @@ export class LiveSession {
     slides: readonly Slide[],
     look: ThemeLook = DEFAULT_THEME_LOOK,
   ): void {
+    this.resetForgottenBackground();
     this.title = title;
     this.source = Object.freeze({ ...source });
     this.look = Object.freeze({ ...look });
@@ -108,6 +111,23 @@ export class LiveSession {
   setBackground(background: ChosenBackground): void {
     if (this.title === null) return;
     this.background = Object.freeze({ ...background });
+    this.isBackgroundForgotten = false;
+  }
+
+  /**
+   * Another church or account was opened: the chosen background was the
+   * previous one's. What is on screen is never changed by it; the background
+   * goes when that presentation ends or another starts.
+   */
+  forgetBackground(): void {
+    this.isBackgroundForgotten = true;
+    if (!this.isLive) this.resetForgottenBackground();
+  }
+
+  private resetForgottenBackground(): void {
+    if (!this.isBackgroundForgotten) return;
+    this.background = { look: BLACK_BACKGROUND, backgroundId: null };
+    this.isBackgroundForgotten = false;
   }
 
   toggleBlackout(): void {
@@ -123,6 +143,7 @@ export class LiveSession {
     this.isBlackout = false;
     this.isTextHidden = false;
     this.look = DEFAULT_THEME_LOOK;
+    this.resetForgottenBackground();
   }
 
   get isLive(): boolean {

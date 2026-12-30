@@ -6,8 +6,15 @@ import pakitaMark from '../assets/pakita-mark.png';
 import AppIcon from '../components/AppIcon.vue';
 import { messageOf } from '../errors';
 
-const props = defineProps<{ initialAddress: string | null }>();
-const emit = defineEmits<{ connected: [connection: ServerConnection] }>();
+const props = defineProps<{
+  initialAddress: string | null;
+  /** A server is connected already: the operator may keep it. */
+  canGoBack: boolean;
+}>();
+const emit = defineEmits<{
+  connected: [connection: ServerConnection];
+  back: [];
+}>();
 
 const address = ref(props.initialAddress ?? '');
 const errorMessage = ref<string | null>(null);
@@ -71,6 +78,17 @@ async function connect(): Promise<void> {
           {{ isBusy ? 'Connecting…' : 'Connect' }}
         </button>
       </div>
+      <button
+        v-if="canGoBack"
+        type="button"
+        class="ghost back"
+        data-testid="server-keep"
+        :disabled="isBusy"
+        @click="emit('back')"
+      >
+        <AppIcon name="arrow-left" />
+        Keep this server
+      </button>
     </form>
   </div>
 </template>

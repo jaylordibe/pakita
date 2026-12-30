@@ -539,7 +539,7 @@ minutes.
 | `REDIS_URL` | secret |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | secret (password) |
 | `JWT_SECRET` | secret — 48+ random bytes, unique per environment |
-| `API_BASE_URL` | public `https://` hostname — **required in production**; the localhost defaults, `http:`, localhost, an IP address and a URL with credentials are refused there |
+| `API_BASE_URL` | public `https://` address ending in `/api`, no trailing slash — **required in production**; the localhost defaults, `http:`, localhost, an IP address and a URL with credentials are refused there |
 | `CORS_ORIGIN` | explicit list; `*` is refused in production |
 | `TRUST_PROXY` | the addresses of the trusted proxy hops — see [Client topologies](#client-topologies); `false` refused in production |
 | `STORAGE_PROVIDER` | **required in production** — it defaults to `stub`, and `stub` is refused there. Its own settings are in the adapter table below and in §5 |
@@ -707,7 +707,7 @@ changes is which values the platform injects and which identity it attaches.
 
 ## Publishing images
 
-This repository **publishes**; it never deploys. The template's `.github/workflows/publish-image.yml` (not yet part of Pakita; it returns with Pakita's release tooling)
+This repository **publishes**; it never deploys. The root `.github/workflows/publish-image.yml`
 runs the tests and the security scan, then pushes both images (runtime and
 `migrate`) to GHCR under `sha-<commit>`, scans the runtime's digest (the migrate
 image's scan reports without blocking), attests the build provenance of both, and

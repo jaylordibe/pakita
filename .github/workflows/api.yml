@@ -25,6 +25,11 @@ on:
 # workflow too: when a deploy workflow calls this one, `github.workflow` is the
 # caller's name, so a push to `staging` running both the direct and the called
 # copy never cancels the deploy's gate.
+#
+# Every action in this repository is pinned by commit SHA: each of these
+# workflows either publishes a release or decides whether one may be published,
+# and a moved tag would put someone else's code in that path. Dependabot
+# proposes the new SHAs (.github/dependabot.yml).
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -80,17 +85,16 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # pnpm itself, at the version `packageManager` pins in the root
       # package.json (the action ignores the pinned hash; corepack verifies it
-      # in the Docker build). Pinned by commit SHA, not a moving tag: it is a
-      # third-party action that runs before the lockfile protects anything.
+      # in the Docker build).
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
@@ -169,7 +173,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The same compose file developers use, pointed at .env.test instead of
       # .env — so CI gets Postgres on DB_PORT and Redis on REDIS_PORT WITH the
@@ -188,13 +192,12 @@ jobs:
 
       # pnpm itself, at the version `packageManager` pins in the root
       # package.json (the action ignores the pinned hash; corepack verifies it
-      # in the Docker build). Pinned by commit SHA, not a moving tag: it is a
-      # third-party action that runs before the lockfile protects anything.
+      # in the Docker build).
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
@@ -254,7 +257,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Makes .env.test visible to every LATER step, not just the jest
       # processes that load it themselves — the authorization-catalog step
@@ -296,13 +299,12 @@ jobs:
 
       # pnpm itself, at the version `packageManager` pins in the root
       # package.json (the action ignores the pinned hash; corepack verifies it
-      # in the Docker build). Pinned by commit SHA, not a moving tag: it is a
-      # third-party action that runs before the lockfile protects anything.
+      # in the Docker build).
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
@@ -318,7 +320,7 @@ jobs:
       # retyped here, or this step would drift from the stack it connects to.
       # Only the throwaway database NAME is local to this step, so the check
       # can't disturb the e2e databases on the same server.
-      - name: Authorization catalog is in sync
+      - name: Migrations match the schema, and the authorization catalog is in sync
         run: |
           RBAC_DB_NAME="${DB_NAME}_rbac_check"
           export DB_NAME="$RBAC_DB_NAME"
@@ -327,30 +329,34 @@ jobs:
             -c "DROP DATABASE IF EXISTS \"$RBAC_DB_NAME\";" \
             -c "CREATE DATABASE \"$RBAC_DB_NAME\";"
           pnpm prisma:deploy
+          # A schema change without its migration passes every other check
+          # (the client is generated from the schema) and fails on a server.
+          pnpm prisma migrate diff --from-config-datasource \
+            --to-schema prisma/schema.prisma --exit-code
           pnpm rbac:sync
           pnpm rbac:check
 
 
   docker:
-    name: Build & scan container image
+    name: Build, scan and try the server images
     runs-on: ubuntu-latest
     # Deliberately NOT gated on `ci`. Gating appended its whole runtime to
     # every deploy; running it in parallel takes that off the critical path.
     # The cost is a wasted image build on runs where tests fail — a few cached
     # minutes, against minutes saved on every green deploy.
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Context is the workspace root (the lockfile lives there); the
       # Dockerfile and its ignore list live in apps/api.
       - name: Build image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/api/Dockerfile
@@ -366,15 +372,8 @@ jobs:
       # `ignore-unfixed: true` skips CVEs with no available patch so the
       # build doesn't red-light on findings you literally cannot fix.
       #
-      # The only exact-version `uses:` in this repo — everything else tracks a
-      # moving major tag (`@v7`). Two reasons, both load-bearing: upstream
-      # publishes no moving major tag at all (there is no `@v0`/`@v0.36`, only
-      # `vX.Y.Z`), so an alias here would simply fail to resolve; and this is a
-      # `composite` action, not a JavaScript one, so it has no Node runtime and
-      # was untouched by the Node 20 deprecation that moved every other action
-      # in these workflows. Bump it deliberately, not as part of a sweep.
       - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: pakita-api:ci
           format: table
@@ -385,3 +384,24 @@ jobs:
           # allowlist in .github/scripts/audit-gate.mjs). Ships empty — an
           # entry here is the image-side half of the same last-resort decision.
           trivyignores: 'apps/api/.trivyignore'
+
+      - name: Build the migrate image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: migrate
+          push: false
+          load: true
+          tags: pakita-migrate:ci
+          cache-from: type=gha
+
+      # What a church's server runs: these images, started by the deploy kit's
+      # own scripts, through an update and a restore.
+      - name: Lint the deploy scripts
+        working-directory: ${{ github.workspace }}
+        run: shellcheck -x -P deploy deploy/*.sh .github/scripts/*.sh
+
+      - name: Install, update and restore a server
+        working-directory: ${{ github.workspace }}
+        run: .github/scripts/deploy-round-trip.sh

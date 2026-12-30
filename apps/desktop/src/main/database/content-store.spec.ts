@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { LIBRARY_LIST_LIMIT } from '../../shared/ipc-contract';
 import { MIGRATIONS, migrateDatabase } from './migrations';
 import { ContentStore, type SyncPage } from './content-store';
 
@@ -88,6 +89,18 @@ describe('ContentStore', () => {
       { id: 'b', syncVersion: 4, isDeleted: true, song: null },
     ]);
     expect(store.getSong('workspace', 'b')).not.toBeNull();
+  });
+
+  it('lists up to the limit, and one more when there are more to find', () => {
+    const songs = Array.from({ length: LIBRARY_LIST_LIMIT + 5 }, (_, index) =>
+      songChange(`song-${index}`, index + 1, `Song ${index}`),
+    );
+    apply('workspace', 'epoch-1', songs.length, songs);
+
+    expect(store.listSongs('workspace', '', false)).toHaveLength(
+      LIBRARY_LIST_LIMIT + 1,
+    );
+    expect(store.listSongs('workspace', 'Song 1004', false)).toHaveLength(1);
   });
 
   it('searches title and artist, case-insensitively, treating % and _ literally', () => {
@@ -373,6 +386,24 @@ describe('ContentStore', () => {
         expect.objectContaining({ id: 'm1', name: 'Waves' }),
       ]);
       expect(store.listMediaHashes().sort()).toEqual([hash('a'), hash('b')]);
+    });
+
+    it('ending a resynchronisation that is not under way removes nothing', () => {
+      apply('workspace', 'epoch', 2, [songChange('a', 1, 'A')], {
+        media: [media('m1', 2, 'Waves', hash('a'))],
+        playlists: [
+          {
+            id: 'p1',
+            syncVersion: 2,
+            isDeleted: false,
+            playlist: { id: 'p1', name: 'Sunday', serviceDate: null },
+          },
+        ],
+      });
+      store.finishResync('workspace');
+      expect(store.listSongs('workspace', '', false)).toHaveLength(1);
+      expect(store.listMedia('workspace')).toHaveLength(1);
+      expect(store.listPlaylists('workspace')).toHaveLength(1);
     });
 
     it('removes a deleted video, and one the new history lacks', () => {

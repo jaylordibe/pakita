@@ -4,7 +4,7 @@ import {
   type Page,
   test,
 } from '@playwright/test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -85,9 +85,19 @@ test('creates a song, saved to the API and synchronised back', async () => {
   expect(songs.data.map((song) => song.title)).toEqual(['Amazing Grace']);
 });
 
+/** Whether anything keeps the display from sleeping (ids count from 0). */
+const isDisplayKeptAwake = () =>
+  application.evaluate(({ powerSaveBlocker }) =>
+    Array.from({ length: 10 }, (_, id) => powerSaveBlocker.isStarted(id)).some(
+      Boolean,
+    ),
+  );
+
 test('presents the song on the projector', async () => {
   await operator.getByTestId('library-song-Amazing Grace').click();
+  expect(await isDisplayKeptAwake()).toBe(false);
   await operator.getByTestId('go-live').click();
+  await expect.poll(isDisplayKeptAwake).toBe(true);
 
   const projector = await findProjector(application);
   await expect(projector.locator('#slide')).toHaveText(
@@ -140,6 +150,28 @@ test('leaves the projector alone when only a display’s work area changes', asy
   expect(placementCalls).toBe(0);
 });
 
+test('a projector page that crashes comes back on the same slide', async () => {
+  const crashed = await findProjector(application);
+  await application.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()
+      .find((window) => window.getTitle() === 'Pakita — projector')!
+      .webContents.forcefullyCrashRenderer();
+  });
+  await expect
+    .poll(() =>
+      application
+        .windows()
+        .some(
+          (window) =>
+            window !== crashed && window.url().endsWith('/projector.html'),
+        ),
+    )
+    .toBe(true);
+  await expect((await findProjector(application)).locator('#slide')).toHaveText(
+    'That saved a wretch like me',
+  );
+});
+
 test('keeps the presentation in the operator’s hands', async () => {
   const projector = await findProjector(application);
   const slide = projector.locator('#slide');
@@ -156,6 +188,16 @@ test('keeps the presentation in the operator’s hands', async () => {
   await operator.keyboard.press('ArrowRight');
   await expect(slide).toHaveText('That saved a wretch like me');
 
+  // A slider left focused after a drag does not swallow the next slide.
+  const slideSize = operator.getByTestId('slide-size');
+  const sizeBefore = await slideSize.inputValue();
+  await slideSize.focus();
+  await operator.keyboard.press('ArrowLeft');
+  await expect(slide).toHaveText('Amazing grace, how sweet the sound');
+  expect(await slideSize.inputValue()).toBe(sizeBefore);
+  await operator.keyboard.press('ArrowRight');
+  await expect(slide).toHaveText('That saved a wretch like me');
+
   // Choosing a display, then Automatic, never leaves the projector dark.
   const displays = operator.getByTestId('display-select');
   const firstDisplay = await displays
@@ -169,6 +211,16 @@ test('keeps the presentation in the operator’s hands', async () => {
   );
   const state = await operator.evaluate(() => window.pakita.live.getState());
   expect(state.projector).not.toBe('display-missing');
+
+  // A chosen display that is unplugged is still the choice, and says so.
+  await operator.evaluate(() => window.pakita.displays.choose(999_999));
+  await expect(displays.locator('option:checked')).toHaveText(
+    'Disconnected display',
+  );
+  await displays.selectOption('');
+  await expect(displays.locator('option')).not.toContainText([
+    'Disconnected display',
+  ]);
 
   // The account menu works from the keyboard: down opens it on its first
   // item, Escape closes it back onto the avatar.
@@ -261,6 +313,7 @@ test('a synchronisation never replaces what is on the projector', async () => {
 
   // Starting the song again takes the synchronised content.
   await operator.getByTestId('live-stop').click();
+  await expect.poll(isDisplayKeptAwake).toBe(false);
   await operator.getByTestId('library-song-Amazing Grace').click();
   await operator.getByTestId('go-live').click();
   await expect((await findProjector(application)).locator('#slide')).toHaveText(
@@ -276,6 +329,31 @@ test('presents offline, and again after restarting offline', async () => {
   await expect(operator.getByTestId('sync-status')).toContainText('Offline');
   await operator.getByTestId('library-song-Amazing Grace').click();
   await operator.getByTestId('go-live').click();
+  await expect((await findProjector(application)).locator('#slide')).toHaveText(
+    'Edited on the server',
+  );
+
+  // The operator's page crashes: it is loaded again, and the presentation
+  // never noticed. (Read through the app: Playwright gives up on a crashed page.)
+  await application.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()
+      .find((window) => window.getTitle() !== 'Pakita — projector')!
+      .webContents.forcefullyCrashRenderer();
+  });
+  await expect
+    .poll(() =>
+      application.evaluate(({ BrowserWindow }) => {
+        const { webContents } = BrowserWindow.getAllWindows().find(
+          (window) => window.getTitle() !== 'Pakita — projector',
+        )!;
+        return webContents.isCrashed()
+          ? false
+          : (webContents.executeJavaScript(
+              `document.querySelector('[data-testid="live-stop"]') !== null`,
+            ) as Promise<boolean>);
+      }),
+    )
+    .toBe(true);
   await expect((await findProjector(application)).locator('#slide')).toHaveText(
     'Edited on the server',
   );
@@ -303,4 +381,47 @@ test('presents offline, and again after restarting offline', async () => {
   await expect((await findProjector(application)).locator('#slide')).toHaveText(
     'Edited on the server',
   );
+});
+
+/** The profile's files that hold `text` anywhere in them. */
+function filesHolding(text: string): string[] {
+  return readdirSync(userDataDirectory, {
+    recursive: true,
+    withFileTypes: true,
+  })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((path) => readFileSync(path).includes(text));
+}
+
+test('refuses to sign out while presenting, then leaves nothing behind', async () => {
+  await operator.getByTestId('account-menu').click();
+  await operator.getByTestId('sign-out').click();
+  await expect(operator.getByRole('alert')).toContainText(
+    'Stop presenting before signing out.',
+  );
+  await expect((await findProjector(application)).locator('#slide')).toHaveText(
+    'Edited on the server',
+  );
+  // The main process refuses it, whichever screen asks.
+  expect(
+    await operator.evaluate(() =>
+      window.pakita.account.signOut().then(
+        () => 'signed out',
+        (error: Error) => error.message,
+      ),
+    ),
+  ).toContain('Stop presenting before signing out.');
+
+  await operator.getByTestId('live-stop').click();
+  const contentFiles = filesHolding('Amazing Grace');
+  await operator.getByTestId('account-menu').click();
+  await operator.getByTestId('sign-out').click();
+  await expect(operator.getByTestId('sign-in-identifier')).toBeVisible();
+
+  // Proof that the search finds content where there is some.
+  expect(contentFiles).not.toEqual([]);
+  expect(filesHolding('Amazing Grace')).toEqual([]);
+  expect(filesHolding('Edited on the server')).toEqual([]);
+  expect(filesHolding('/sync/changes')).toEqual([]);
 });

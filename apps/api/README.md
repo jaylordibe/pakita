@@ -187,7 +187,7 @@ Google Cloud, Azure, Kubernetes, or Docker Compose on a single VM.
 
 - Multi-stage Dockerfile: a non-root runtime under `tini` with npm stripped, plus a separate `migrate` target for the migration job.
 - Swagger UI at `/api/docs`, generated from DTOs. It is always off in production and can be turned off elsewhere.
-- An image publishing workflow (`publish-image.yml` in the template; not yet in Pakita) that, after the test and security gates pass on `main` or `staging`, builds the runtime and `migrate` images, scans the runtime by digest with Trivy, attests build provenance and pushes both to GHCR. It is opt-in (`PUBLISH_ENABLED=true`), holds no server credential and deploys nothing: a single server, a container service or an autoscaled cluster pulls the same images.
+- An image publishing workflow (the root `publish-image.yml`) that, for a version tag on `main` and after the test and security gates pass, builds the runtime and `migrate` images, scans the runtime by digest with Trivy, attests build provenance and pushes both to GHCR. It holds no server credential and deploys nothing: a single server, a container service or an autoscaled cluster pulls the same images.
 - [`docs/operations.md`](docs/operations.md) separates the operational controls that are enforced from those that are only scaffolded: backups, RPO/RTO, secret rotation, retention, incident response, rollback.
 
 <details>
@@ -207,7 +207,7 @@ There is no public sign-up and no bot check: an administrator creates every acco
 **Authenticated**
 
 - `POST /auth/logout` / `POST /auth/logout-all` — per-token / everywhere revocation.
-- `GET /users/me`, `GET /users/me/export` (GDPR data access), `PATCH /users/me`, `DELETE /users/me` (soft delete).
+- `GET /users/me`, `GET /users/me/export` (GDPR data access), `PATCH /users/me`, `DELETE /users/me` (soft delete; requires `currentPassword`).
 - `POST /users/me/gdpr-erase` — PII anonymisation and deletion (requires `currentPassword`).
 - `PATCH /users/me/{username,email,password}` — self-service updates; `PATCH /users/me` also sets the profile picture by the id `POST /files` returned (see `docs/file-uploads.md`). `email` and `password` end every other session and return a fresh `{ accessToken, refreshToken, expiresIn, user }`.
 - `GET /users/me/permissions` — the caller's packed CASL rules, for client-side ability sync.

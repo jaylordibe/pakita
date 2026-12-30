@@ -1,9 +1,20 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PickedFiles } from './media-upload';
+import { sha256Of, MediaFolder } from './media-folder';
+import {
+  PickedFiles,
+  type UploadDependencies,
+  uploadPickedVideo,
+} from './media-upload';
 
 // The first bytes of each container, padded to a plausible file.
 const MP4 = Buffer.concat([
@@ -105,5 +116,88 @@ describe('PickedFiles', () => {
     await expect(
       picked.finishOutput(wrong, 'loop.mov', 'video/mp4'),
     ).rejects.toThrow('could not be read back');
+  });
+});
+
+describe('uploadPickedVideo', () => {
+  let directory: string;
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), 'pakita-upload-'));
+  });
+  afterEach(() => rmSync(directory, { recursive: true, force: true }));
+
+  async function upload(overrides: Partial<UploadDependencies>) {
+    const path = join(directory, 'loop.mp4');
+    writeFileSync(path, MP4);
+    const files = new PickedFiles(join(directory, 'conversions'));
+    const { token } = await files.add(path);
+    const releaseUpload = vi.fn(async () => {});
+    const dependencies: UploadDependencies = {
+      folder: new MediaFolder(join(directory, 'media')),
+      isFolderInUse: () => true,
+      startUpload: async () => ({
+        fileId: 'file-1',
+        url: 'https://storage.example.org/file-1',
+        headers: {},
+      }),
+      putFile: async () => {},
+      createMedia: async (body) => ({
+        id: '00000000-0000-4000-8000-000000000001',
+        workspaceId: '00000000-0000-4000-8000-000000000002',
+        kind: 'video',
+        name: body.name,
+        sha256: await sha256Of(path),
+        sizeBytes: MP4.length,
+        contentType: 'video/mp4',
+        width: body.width,
+        height: body.height,
+        durationMs: body.durationMs,
+        syncVersion: 1,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      }),
+      releaseUpload,
+      onProgress: () => {},
+      ...overrides,
+    };
+    const result = uploadPickedVideo(
+      files.get(token)!,
+      { token, name: 'Loop', width: 1920, height: 1080, durationMs: 1000 },
+      dependencies,
+    );
+    return { result, releaseUpload };
+  }
+
+  it('gives back an upload that failed on the way or was refused', async () => {
+    const lost = new Error('The connection was lost.');
+    for (const step of ['putFile', 'createMedia'] as const) {
+      const { result, releaseUpload } = await upload({
+        [step]: () => Promise.reject(lost),
+      });
+      await expect(result).rejects.toBe(lost);
+      expect(releaseUpload).toHaveBeenCalledExactlyOnceWith('file-1');
+    }
+  });
+
+  it('reports the failure itself when giving it back fails too', async () => {
+    const lost = new Error('The connection was lost.');
+    const { result } = await upload({
+      putFile: () => Promise.reject(lost),
+      releaseUpload: () => Promise.reject(new Error('offline')),
+    });
+    await expect(result).rejects.toBe(lost);
+  });
+
+  it('keeps what was added', async () => {
+    const { result, releaseUpload } = await upload({});
+    await expect(result).resolves.toMatchObject({ name: 'Loop' });
+    expect(releaseUpload).not.toHaveBeenCalled();
+    expect(existsSync(join(directory, 'media'))).toBe(true);
+  });
+
+  it('does not bring back the folder of an account signed out meanwhile', async () => {
+    const { result } = await upload({ isFolderInUse: () => false });
+    await expect(result).resolves.toMatchObject({ name: 'Loop' });
+    expect(existsSync(join(directory, 'media'))).toBe(false);
   });
 });

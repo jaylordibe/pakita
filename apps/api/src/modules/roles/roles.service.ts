@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { AppAbility } from '../../common/authorization/app-ability';
 import { buildOrderBy } from '../../common/dto/meta-query.dto';
 import { PaginationMeta } from '../../common/dto/paginated-response.dto';
-import { WorkspaceMembershipStatus } from '../../common/enums/workspace-membership-status.enum';
-import { RoleScope } from '../../common/enums/role-scope.enum';
 import { Errors } from '../../common/errors/errors';
 import { PrismaService } from '../../prisma/prisma.service';
+import { WorkspaceRoleAssignmentPolicy } from '../workspaces/workspace-role-assignment.policy';
 import { RoleQueryDto } from './dto/role-query.dto';
 import type { RoleRow } from './dto/role-response.dto';
 
@@ -23,11 +23,15 @@ const ROLE_INCLUDE = {
  */
 @Injectable()
 export class RolesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly workspaceRoleAssignmentPolicy: WorkspaceRoleAssignmentPolicy,
+  ) {}
 
   async findPaginated(
     query: RoleQueryDto,
     actorId: string,
+    ability: AppAbility,
   ): Promise<{ data: RoleRow[]; meta: PaginationMeta }> {
     const { page, perPage, search } = query;
 
@@ -40,14 +44,14 @@ export class RolesService {
     }
 
     if (query.assignableIn) {
-      // An assignment picker: workspace-scoped roles, capped at the caller's own
-      // rank in that workspace. The write path enforces the same ceiling
-      // regardless — this only keeps the UI from offering doors that are
-      // locked, and from advertising which roles outrank the viewer.
-      where.scope = RoleScope.WORKSPACE;
-      where.rank = {
-        lte: await this.resolveAssignmentCeiling(query.assignableIn, actorId),
-      };
+      // An assignment picker: the roles the write path would accept from this
+      // caller, and no others.
+      where.AND =
+        await this.workspaceRoleAssignmentPolicy.assignableRolesFilter(
+          query.assignableIn,
+          actorId,
+          ability,
+        );
     }
 
     const [data, total] = await this.prisma.$transaction([
@@ -80,31 +84,5 @@ export class RolesService {
       throw Errors.resourceNotFound('Role');
     }
     return role;
-  }
-
-  /**
-   * The caller's assignment ceiling in one workspace: their own rank there.
-   *
-   * Returns an empty ceiling (rank 0, matching nothing) rather than throwing
-   * when the caller has no active membership: this is a LIST endpoint, and a
-   * 403 here would let anyone probe which workspaces they are a member of by
-   * watching the status code.
-   */
-  private async resolveAssignmentCeiling(
-    workspaceId: string,
-    actorId: string,
-  ): Promise<number> {
-    const membership = await this.prisma.workspaceMembership.findUnique({
-      where: { workspaceId_userId: { workspaceId, userId: actorId } },
-      select: { status: true, role: { select: { rank: true } } },
-    });
-    if (
-      !membership ||
-      (membership.status as WorkspaceMembershipStatus) !==
-        WorkspaceMembershipStatus.ACTIVE
-    ) {
-      return 0;
-    }
-    return membership.role.rank;
   }
 }

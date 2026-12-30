@@ -11,6 +11,7 @@ import { Errors } from '../../common/errors/errors';
 import { bibleContentHash } from '../../common/util/bible-content-hash.util';
 import { lockBibleTranslationRow } from '../../common/util/row-lock.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SyncVersionService } from '../sync/sync-version.service';
 import { BibleContentResponseDto } from './dto/bible-translation-response.dto';
 import { BibleTranslationResponseDto } from './dto/bible-translation-response.dto';
 import { CreateBibleTranslationDto } from './dto/create-bible-translation.dto';
@@ -33,6 +34,7 @@ export class BibleTranslationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly syncVersionService: SyncVersionService,
   ) {}
 
   /** Published translations; an importer also sees its drafts. */
@@ -151,7 +153,7 @@ export class BibleTranslationsService {
           'A translation with no verses cannot be published',
         );
       }
-      return transaction.bibleTranslation.update({
+      const frozen = await transaction.bibleTranslation.update({
         where: { id: translation.id },
         data: {
           isPublished: true,
@@ -161,6 +163,8 @@ export class BibleTranslationsService {
           updatedBy: actorId,
         },
       });
+      await this.repointPlaylistItems(transaction, frozen);
+      return frozen;
     }, PUBLISH_TRANSACTION_OPTIONS);
     await this.auditService.record({
       action: 'bible_translation.published',
@@ -204,6 +208,45 @@ export class BibleTranslationsService {
       actorId,
       metadata: { bibleTranslationId: translation.id, code: translation.code },
     });
+  }
+
+  /**
+   * Points playlist passages that named an earlier translation of this code at
+   * this one, so correcting a translation (delete, import again) does not leave
+   * them "not ready". Each playlist changed gets a sync version of its own, so
+   * laptops receive it. A passage outside the new translation shows as not
+   * ready, as any missing one does.
+   */
+  private async repointPlaylistItems(
+    transaction: Prisma.TransactionClient,
+    translation: BibleTranslation,
+  ): Promise<void> {
+    const outdatedItems = {
+      bibleTranslationCode: translation.code,
+      bibleTranslationId: { not: translation.id },
+    } satisfies Prisma.PlaylistItemWhereInput;
+    const playlists = await transaction.playlist.findMany({
+      where: { deletedAt: null, items: { some: outdatedItems } },
+      select: { id: true, workspaceId: true },
+      // Counters are locked one workspace after another, always in this order.
+      orderBy: [{ workspaceId: 'asc' }, { id: 'asc' }],
+    });
+    for (const playlist of playlists) {
+      // First, as every playlist write does: an edit in flight commits, or
+      // waits, before its items are touched.
+      const syncVersion = await this.syncVersionService.claimNextVersion(
+        transaction,
+        playlist.workspaceId,
+      );
+      await transaction.playlistItem.updateMany({
+        where: { playlistId: playlist.id, ...outdatedItems },
+        data: { bibleTranslationId: translation.id },
+      });
+      await transaction.playlist.update({
+        where: { id: playlist.id },
+        data: { syncVersion },
+      });
+    }
   }
 
   /** The draft, locked for the rest of the transaction. */

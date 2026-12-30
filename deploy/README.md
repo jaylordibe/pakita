@@ -166,10 +166,16 @@ not part of the backups.
 
 A release is its images and the files in this folder (`compose.yaml`, the
 `Caddyfile`, these scripts), so `update.sh` first checks out the release's tag
-and hands over to that release's own `update.sh`. It then takes a backup,
-downloads the release, migrates the database and starts the new version. If
-the release cannot be downloaded, the files go back to where they were and
-nothing else changes. Going back is the same: `./update.sh <old version>`.
+and hands over to that release's own `update.sh`. It then downloads the
+release, takes a backup, migrates the database and starts the new version. If
+the download or the backup fails, the files go back to where they were and
+nothing else changes. To go back after an update, restore the backup it took
+(see "Back up and restore"): that brings back the version that made it too. A
+laptop already updated to a newer desktop app may then say the server is too
+old: install the desktop version of the server's release on it.
+An older version cannot be put on a database a newer one has migrated.
+Change `PAKITA_VERSION` only this way: `install.sh` refuses another version
+on an installed server.
 Read the release notes first: a release may require newer desktop apps, and
 says so. 0.6.1 keeps 0.4.1 desktops working, but a 0.6.1 desktop needs a
 0.6.1 server: update the server first, then the laptops.
@@ -190,9 +196,7 @@ PAKITA_VERSION=0.4.1 docker compose run --rm --no-deps migrate pnpm default-styl
 
 It lists, per church, where its default styles come from, how many slides get
 their theme's look, and every playlist that loses its theme. Then update as
-above. Going back to an earlier version afterwards is not possible with
-`update.sh`, because the themes are gone: restore the backup `update.sh` took
-instead.
+above.
 
 A server whose `update.sh` is from 0.3.1 or earlier checks out the tag itself,
 once, then updates as above from then on:
@@ -217,9 +221,7 @@ PAKITA_VERSION=0.5.2 docker compose run --rm --no-deps migrate pnpm background-m
 ```
 
 It lists, per church, each file it deletes and the storage it frees. To keep
-one, give it a background before updating. Going back to an earlier version
-afterwards does not bring the deleted files back: restore the backup
-`update.sh` took instead.
+one, give it a background before updating.
 
 ### Updating to 0.6.1: named styles
 
@@ -236,15 +238,39 @@ table it reads is gone: restore the backup `update.sh` took instead.
 ```
 
 A backup holds the database and the uploaded files (background videos
-included, so it grows with them), with checksums; the API
-pauses for the moments it takes (laptops keep presenting: they work offline).
-Copy the `backups` folder off the server regularly (to another machine or to
-cloud storage), and test a restore now and then.
+included, so it grows with them), with checksums and the Pakita version that
+made it. The server keeps working while it is taken. It needs free disk space
+for a full copy, and says so if there is too little. Copy the `backups` folder
+off the server regularly (to another machine or to cloud storage), delete old
+ones, and test a restore now and then.
 
-A restore first checks the backup and saves the current data as a new backup.
-Afterwards everyone signs in again, passwords are as they were when the
-backup was taken, and every laptop downloads its church's content again on
-its next synchronisation (keeping its current copy until that completes).
+A restore first checks the backup and that there is room for it, and loads the
+old database beside the current one, all while the server keeps working. It
+then stops the server, saves the current data as a new backup, replaces the
+data and puts back the Pakita version that made the backup. If anything fails
+before the data is replaced, the server starts again as it was. Afterwards everyone signs in again (connected AI assistants too),
+passwords are as they were when the backup was taken, and every laptop
+downloads its church's content again on its next synchronisation (keeping its
+current copy until that completes). To move forward again, run
+`./update.sh <version>`. If the current data cannot be backed up (a broken
+server), add `--no-safety-copy`.
+
+### Onto a new machine
+
+1. Point the domain at the new machine, and copy the backup's folder and your
+   copy of `.env` to it.
+2. Clone the newest release, whatever version made the backup (an older
+   release may not read it), and install it with that `.env`. The restore then
+   puts back the version that made the backup:
+
+   ```sh
+   git clone --depth 1 --branch v0.6.1 https://github.com/jaylordibe/pakita.git
+   cd pakita/deploy
+   cp <your copy> .env     # set its PAKITA_VERSION to 0.6.1
+   ./install.sh
+   mkdir -p backups && cp -R <the backup's folder> backups/
+   ./restore.sh backups/<date-time> --no-safety-copy
+   ```
 
 ## Desktop installers
 
@@ -281,6 +307,8 @@ notes.
 
 - **The API does not become healthy:** `docker compose logs migrate api`.
   A missing or malformed setting is named in the first lines.
+- **Files are not deleted, or `docker compose ps` shows the worker as
+  unhealthy:** `docker compose logs worker`.
 - **No certificate:** check that the domain's DNS points at this server and
   that ports 80 and 443 reach it: `docker compose logs caddy`.
 - **The address range is in use:** set `PAKITA_EDGE_SUBNET`,

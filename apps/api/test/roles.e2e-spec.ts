@@ -171,6 +171,26 @@ describe('Roles (e2e)', () => {
       expect(names).not.toContain(SeededRoleName.PLATFORM_ADMIN);
     });
 
+    it('offers a manager only the role a manager may give', async () => {
+      const owner = await createRegularUser(app, 'owner3@example.com');
+      const workspace = await createWorkspaceWithOwner(app, owner.id, 'third');
+      const manager = await createRegularUser(app, 'manager@example.com');
+      await addMembership(
+        app,
+        workspace.id,
+        manager.id,
+        SeededRoleName.WORKSPACE_MANAGER,
+      );
+
+      const response = await request(app.getHttpServer())
+        .get(`/api/roles?assignableIn=${workspace.id}&perPage=100`)
+        .set('Authorization', `Bearer ${manager.token}`)
+        .expect(200);
+      expect(
+        (response.body as PageBody<RoleBody>).data.map(({ name }) => name),
+      ).toEqual([SeededRoleName.WORKSPACE_STAFF]);
+    });
+
     it('offers a stranger to the workspace nothing, without leaking a 403', async () => {
       const owner = await createRegularUser(app, 'owner2@example.com');
       const workspace = await createWorkspaceWithOwner(app, owner.id, 'other');

@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -21,8 +22,9 @@ interface ErrorBody {
  * Refresh-token rotation and replay detection.
  *
  * The contract these specs pin down, in one sentence: a refresh token is
- * single-use, and using one twice is treated as theft rather than as a retry.
- * The second half is the part worth testing hardest — it is the only mechanism
+ * single-use, and using one again is treated as theft, unless it can only be a
+ * client whose reply was lost (within a minute, the replacement never used).
+ * The second part is the part worth testing hardest — it is the only mechanism
  * that limits how long a stolen token stays useful, and it is invisible in
  * ordinary happy-path traffic, so nothing else would notice it regressing.
  */
@@ -57,6 +59,32 @@ describe('Auth refresh tokens (e2e)', () => {
     await createRegularUser(email);
     return login(email);
   };
+
+  /** Moves every token's history back, as if this much time had passed. */
+  const passTime = async (milliseconds: number): Promise<void> => {
+    const { refreshToken } = app.get(PrismaService);
+    for (const row of await refreshToken.findMany()) {
+      const earlier = (date: Date) => new Date(date.getTime() - milliseconds);
+      await refreshToken.update({
+        where: { id: row.id },
+        data: {
+          createdAt: earlier(row.createdAt),
+          consumedAt: row.consumedAt && earlier(row.consumedAt),
+        },
+      });
+    }
+  };
+  /** Past the time in which a lost reply may be asked for again. */
+  const passLostReplyWindow = () => passTime(61_000);
+
+  const countLiveTokens = () =>
+    app.get(PrismaService).refreshToken.count({
+      where: { revokedAt: null, consumedAt: null },
+    });
+  const countReplaysRecorded = () =>
+    app.get(PrismaService).auditLog.count({
+      where: { action: 'auth.refresh_token.replay_detected' },
+    });
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -127,9 +155,84 @@ describe('Auth refresh tokens (e2e)', () => {
   it('retires the old refresh token on exchange', async () => {
     const tokens = await signedInUser();
     await refresh(tokens.refreshToken).expect(200);
+    await passLostReplyWindow();
 
     const replay = await refresh(tokens.refreshToken).expect(401);
     expect((replay.body as ErrorBody).errorCode).toBe('REFRESH_TOKEN_INVALID');
+  });
+
+  // ── a lost reply ─────────────────────────────────────────────────────────
+
+  // The server exchanged the token, and the answer never arrived (the network
+  // dropped): the client can only try again with the token it still has.
+  it('repeats an exchange whose reply was lost, and retires the reply nobody received', async () => {
+    const tokens = await signedInUser();
+    const lost = (await refresh(tokens.refreshToken).expect(200))
+      .body as TokenPair;
+
+    const second = (await refresh(tokens.refreshToken).expect(200))
+      .body as TokenPair;
+    const third = (await refresh(tokens.refreshToken).expect(200))
+      .body as TokenPair;
+    expect(
+      new Set([lost, second, third].map((pair) => pair.refreshToken)).size,
+    ).toBe(3);
+
+    // One live token, however often it was repeated: the last one received.
+    expect(await countLiveTokens()).toBe(1);
+    await refresh(third.refreshToken).expect(200);
+    expect(await countReplaysRecorded()).toBe(0);
+  });
+
+  it('does not extend the window by using it', async () => {
+    const tokens = await signedInUser();
+    await refresh(tokens.refreshToken).expect(200);
+    await passTime(40_000);
+    await refresh(tokens.refreshToken).expect(200);
+    await passTime(40_000);
+    await refresh(tokens.refreshToken).expect(401);
+    expect(await countLiveTokens()).toBe(0);
+  });
+
+  it('ends the session when both the repeated exchange and the first are used', async () => {
+    const tokens = await signedInUser();
+    const received = (await refresh(tokens.refreshToken).expect(200))
+      .body as TokenPair;
+    // Someone holding a copy of the old token uses the window…
+    const stolen = (await refresh(tokens.refreshToken).expect(200))
+      .body as TokenPair;
+
+    // …and the real client's next refresh presents what it received.
+    await refresh(received.refreshToken).expect(401);
+    await refresh(stolen.refreshToken).expect(401);
+    expect(await countLiveTokens()).toBe(0);
+    expect(await countReplaysRecorded()).toBeGreaterThan(0);
+  });
+
+  it('treats a repeat as replay once the replacement has been used', async () => {
+    const tokens = await signedInUser();
+    const renewed = (await refresh(tokens.refreshToken).expect(200))
+      .body as TokenPair;
+    await refresh(renewed.refreshToken).expect(200);
+
+    await refresh(tokens.refreshToken).expect(401);
+    expect(await countLiveTokens()).toBe(0);
+    expect(await countReplaysRecorded()).toBe(1);
+  });
+
+  it('never revives a session that was ended, inside the window or not', async () => {
+    const tokens = await signedInUser();
+    const renewed = (await refresh(tokens.refreshToken).expect(200))
+      .body as TokenPair;
+    await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Authorization', `Bearer ${renewed.accessToken}`)
+      .send({ refreshToken: renewed.refreshToken })
+      .expect(204);
+
+    await refresh(tokens.refreshToken).expect(401);
+    await refresh(renewed.refreshToken).expect(401);
+    expect(await countLiveTokens()).toBe(0);
   });
 
   // ── replay detection ─────────────────────────────────────────────────────
@@ -137,17 +240,18 @@ describe('Auth refresh tokens (e2e)', () => {
   /**
    * The reason rotation exists.
    *
-   * A correct client discards a refresh token the instant it exchanges it, so a
-   * second presentation means the token was captured. The server cannot tell
+   * A correct client discards a refresh token once it has the new one, so a
+   * later presentation means the token was captured. The server cannot tell
    * which presenter is the thief, so it trusts neither and ends the whole
-   * chain — including the token it handed out moments ago to the legitimate
-   * client. Signing the real user out is the intended cost; the alternative is
-   * an attacker holding an indefinitely renewable session.
+   * chain — including the token it handed out to the legitimate client.
+   * Signing the real user out is the intended cost; the alternative is an
+   * attacker holding an indefinitely renewable session.
    */
   it('revokes the ENTIRE session family when a consumed token is replayed', async () => {
     const tokens = await signedInUser();
     const renewed = (await refresh(tokens.refreshToken).expect(200))
       .body as TokenPair;
+    await passLostReplyWindow();
 
     // The attacker replays the token they captured.
     await refresh(tokens.refreshToken).expect(401);
@@ -159,63 +263,35 @@ describe('Auth refresh tokens (e2e)', () => {
     );
   });
 
-  it('treats a CONCURRENT double-exchange as replay, not as a lost race', async () => {
-    // The case a sequential test cannot reach. Both requests read the token
-    // row before either has consumed it, so both see `consumedAt: null` and
-    // both skip the ordinary replay branch — the conditional consume is the
-    // only thing that separates them.
-    //
-    // Returning a bare 401 to the loser would silently defeat RFC 9700 §4.14.2
-    // reuse detection roughly half the time: an attacker racing the legitimate
-    // client keeps a live, renewable family, and the real user — told only
-    // "your session has expired" — simply signs in again while nothing anywhere
-    // records that one token was presented twice.
+  it('decides a CONCURRENT double-exchange as it does a sequential one', async () => {
+    // The case a sequential test cannot reach: both requests look the token up
+    // before either has consumed it. The family lock decides them one after
+    // the other, so the second is a repeated exchange like any other — it
+    // retires the first one's reply, and never leaves two live tokens.
     const tokens = await signedInUser();
 
-    const [first, second] = await Promise.all([
-      refresh(tokens.refreshToken),
-      refresh(tokens.refreshToken),
-    ]);
+    const pairs = (
+      await Promise.all([
+        refresh(tokens.refreshToken).expect(200),
+        refresh(tokens.refreshToken).expect(200),
+      ])
+    ).map((response) => response.body as TokenPair);
+    expect(await countLiveTokens()).toBe(1);
 
-    // Exactly one winner.
-    const statuses = [first.status, second.status].sort();
-    expect(statuses).toEqual([200, 401]);
-
-    // The winner's brand-new replacement must ALSO be dead: the family was
-    // revoked on the evidence that the token was presented twice, and a
-    // revocation that leaves one live child has not ended the session.
-    const winner = (first.status === 200 ? first : second).body as TokenPair;
-    const afterReplay = await refresh(winner.refreshToken).expect(401);
-    expect((afterReplay.body as ErrorBody).errorCode).toBe(
-      'REFRESH_TOKEN_INVALID',
-    );
-
-    // Assert the database directly rather than trusting the status codes — a
-    // revocation that failed to commit could still produce the 401 above by
-    // some other path.
-    const prisma = app.get(PrismaService);
-    const live = await prisma.refreshToken.count({
-      where: { revokedAt: null },
-    });
-    expect(live).toBe(0);
-
-    // …and the theft is visible to whoever investigates it later.
-    const audited = await prisma.auditLog.findFirst({
-      where: { action: 'auth.refresh_token.replay_detected' },
-    });
-    expect(audited).not.toBeNull();
+    // Both replies being used is the theft: whichever comes second ends the
+    // session for both, and leaves a trace for whoever investigates it.
+    for (const { refreshToken } of pairs) await refresh(refreshToken);
+    expect(await countLiveTokens()).toBe(0);
+    expect(await countReplaysRecorded()).toBeGreaterThan(0);
   });
 
   it('records the replay in the audit trail', async () => {
     const tokens = await signedInUser();
     await refresh(tokens.refreshToken).expect(200);
+    await passLostReplyWindow();
     await refresh(tokens.refreshToken).expect(401);
 
-    const prisma = app.get(PrismaService);
-    const audited = await prisma.auditLog.findFirst({
-      where: { action: 'auth.refresh_token.replay_detected' },
-    });
-    expect(audited).not.toBeNull();
+    expect(await countReplaysRecorded()).toBe(1);
   });
 
   // ── rejection paths ──────────────────────────────────────────────────────
@@ -328,9 +404,31 @@ describe('Auth refresh tokens (e2e)', () => {
     const secondDevice = await login('multi@example.com');
 
     await refresh(firstDevice.refreshToken).expect(200);
+    await passLostReplyWindow();
     await refresh(firstDevice.refreshToken).expect(401);
 
     // The other device is untouched.
     await refresh(secondDevice.refreshToken).expect(200);
+  });
+
+  // ── why an access token was refused ──────────────────────────────────────
+
+  it('says whether an access token expired, is missing, or is not one', async () => {
+    const tokens = await signedInUser();
+    const jwtService = app.get(JwtService);
+    const { sub } = jwtService.decode<{ sub: string }>(tokens.accessToken);
+    const reasonFor = async (authorization?: string) => {
+      const call = request(app.getHttpServer()).get('/api/users/me');
+      if (authorization) call.set('Authorization', authorization);
+      return ((await call.expect(401)).body as ErrorBody).errorCode;
+    };
+
+    const expired = jwtService.sign({ sub }, { expiresIn: -10 });
+    expect(await reasonFor(`Bearer ${expired}`)).toBe('TOKEN_EXPIRED');
+    expect(await reasonFor()).toBe('TOKEN_MISSING');
+    expect(await reasonFor('Bearer not-a-token')).toBe('TOKEN_INVALID');
+    expect(await reasonFor(`Bearer ${tokens.accessToken}x`)).toBe(
+      'TOKEN_INVALID',
+    );
   });
 });

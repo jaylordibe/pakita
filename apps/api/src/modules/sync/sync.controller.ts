@@ -1,5 +1,6 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { AppAbility } from '../../common/authorization/app-ability';
 import { CurrentAbility } from '../../common/decorators/current-ability.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
@@ -15,7 +16,10 @@ import { SyncService } from './sync.service';
 export class SyncController {
   constructor(private readonly syncService: SyncService) {}
 
+  // A laptop's first synchronisation reads the whole library, a page after
+  // another; under the general limit a large one was refused partway.
   @Get('changes')
+  @Throttle({ default: { limit: 600, ttl: 60_000 } })
   @RequirePermission('read', 'Song', { isDeniedAsNotFound: true })
   @ApiOkResponse({ type: SyncChangesResponseDto })
   findChanges(

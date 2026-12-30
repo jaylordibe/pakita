@@ -31,7 +31,7 @@ existing reverse proxy (nginx) already serves other sites. Uploaded videos
 and images stay on the server, or in a Google Cloud Storage bucket.
 
 Desktop installers for macOS (Apple Silicon and Intel), Windows (x64) and
-Linux (x64, AppImage and .deb) are on the
+Linux (x64: the .deb where it installs, else the AppImage) are on the
 [releases page](https://github.com/jaylordibe/pakita/releases). They are not
 code-signed yet, so each OS warns on first launch: see
 [first launch on each OS](deploy/README.md#desktop-installers).

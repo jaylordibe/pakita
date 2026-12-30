@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import type {
   AccountCapabilities,
@@ -19,6 +19,7 @@ import ServerView from './views/ServerView.vue';
 import SignInView from './views/SignInView.vue';
 import WorkspaceView from './views/WorkspaceView.vue';
 import { vTooltip } from './tooltip';
+import { hasUnsavedChanges } from './unsaved-changes';
 
 type Screen =
   | 'loading'
@@ -79,6 +80,37 @@ const canGoBack = computed(() =>
   Boolean(state.value?.account && state.value.workspaceId),
 );
 
+// Signing in again can come in the middle of an edit: the library view stays
+// as it is under every screen on the way back in, so the edit is still there
+// to save afterwards. Another account or church starts it
+// afresh.
+const SCREENS_ON_THE_WAY_BACK: readonly Screen[] = [
+  'sign-in',
+  'connect',
+  'change-password',
+];
+const keptViews = computed(() =>
+  screen.value === 'main' ||
+  (canGoBack.value && SCREENS_ON_THE_WAY_BACK.includes(screen.value))
+    ? ['MainView']
+    : [],
+);
+const libraryKey = computed(() =>
+  JSON.stringify([
+    state.value?.account?.origin,
+    // Not the email: an administrator may change it.
+    state.value?.account?.userId,
+    state.value?.workspaceId,
+  ]),
+);
+
+// Closing the window and quitting ask about unsaved changes too.
+watch(
+  hasUnsavedChanges,
+  (hasChanges) => void window.pakita.app.setUnsavedChanges(hasChanges),
+  { immediate: true },
+);
+
 // The live column stays on screen whatever else the operator opens, so a
 // presentation can always be seen, driven and stopped.
 const isLivePanelShown = computed(
@@ -117,19 +149,41 @@ async function onSignedOut(): Promise<void> {
   await refresh();
 }
 
+// What the person may do is asked of the server, which can take as long as a
+// dead connection does to fail. A laptop that holds a church's library shows
+// it without waiting for that answer; only someone with no church open waits,
+// because the answer decides between the church list and the Server screen.
+let refreshes = 0;
 async function refresh(): Promise<void> {
-  state.value = await window.pakita.app.getState();
-  const account = state.value.account;
-  capabilities.value =
-    account?.isSignedIn && !account.isPasswordChangeRequired
-      ? await window.pakita.account.getCapabilities()
-      : null;
-  screen.value = screenFor(state.value);
+  const refreshed = ++refreshes;
+  const appState = await window.pakita.app.getState();
+  if (refreshed !== refreshes) return;
+  state.value = appState;
+  const { account } = appState;
+  const isAnswerNeeded =
+    account?.isSignedIn === true && !account.isPasswordChangeRequired;
+  if (!isAnswerNeeded) capabilities.value = null;
+  if (!isAnswerNeeded || appState.workspaceId) {
+    screen.value = screenFor(appState);
+  }
+  if (!isAnswerNeeded) return;
+  const answered = await window.pakita.account.getCapabilities();
+  if (refreshed !== refreshes) return;
+  capabilities.value = answered;
+  // Whatever the operator opened meanwhile (sign in, the church list) stays.
+  if (screen.value === 'main' || !appState.workspaceId) {
+    screen.value = screenFor(appState);
+  }
 }
 
 function changeServer(): void {
   isChangingServer.value = true;
   screen.value = 'connect';
+}
+
+function keepServer(): void {
+  isChangingServer.value = false;
+  if (state.value) screen.value = screenFor(state.value);
 }
 
 async function onConnected(): Promise<void> {
@@ -180,54 +234,62 @@ onUnmounted(() => {
     </p>
     <div class="body">
       <div class="screen">
-        <div v-if="screen === 'loading'" class="loading">
-          <img :src="pakitaMark" alt="" width="56" height="56" />
-          <p class="muted">Loading…</p>
-        </div>
-        <ConnectView
-          v-else-if="screen === 'connect'"
-          :initial-address="state?.serverOrigin ?? null"
-          @connected="onConnected"
-        />
-        <SignInView
-          v-else-if="screen === 'sign-in'"
-          :server-origin="state?.serverOrigin ?? ''"
-          :can-go-back="canGoBack"
-          @signed-in="refresh"
-          @change-server="changeServer"
-          @back="screen = 'main'"
-        />
-        <ChangePasswordView
-          v-else-if="screen === 'change-password' && state?.account"
-          :account="state.account"
-          @changed="refresh"
-          @signed-out="refresh"
-        />
-        <WorkspaceView
-          v-else-if="screen === 'workspace'"
-          :can-go-back="canGoBack"
-          :opens-only-church="!isChurchListRequested"
-          @selected="onChurchSelected"
-          @back="backToLibrary"
-          @signed-out="onSignedOut"
-        />
-        <ServerView
-          v-else-if="screen === 'server' && state?.account && capabilities"
-          :account="state.account"
-          :capabilities="capabilities"
-          @signed-out="refresh"
-        />
-        <MainView
-          v-else-if="screen === 'main' && state?.account"
-          :account="state.account"
-          :workspace-id="state.workspaceId ?? ''"
-          :live="liveState"
-          @mode="mainMode = $event"
-          @signed-out="refresh"
-          @sign-in="screen = 'sign-in'"
-          @state-changed="refresh"
-          @change-workspace="showChurchList"
-        />
+        <KeepAlive :include="keptViews" :max="1">
+          <div v-if="screen === 'loading'" class="loading">
+            <img :src="pakitaMark" alt="" width="56" height="56" />
+            <p class="muted">Loading…</p>
+          </div>
+          <ConnectView
+            v-else-if="screen === 'connect'"
+            :initial-address="state?.serverOrigin ?? null"
+            :can-go-back="Boolean(state?.serverOrigin)"
+            @connected="onConnected"
+            @back="keepServer"
+          />
+          <SignInView
+            v-else-if="screen === 'sign-in'"
+            :server-origin="state?.serverOrigin ?? ''"
+            :unsaved-for="
+              hasUnsavedChanges ? (state?.account?.email ?? null) : null
+            "
+            :can-go-back="canGoBack"
+            @signed-in="refresh"
+            @change-server="changeServer"
+            @back="screen = 'main'"
+          />
+          <ChangePasswordView
+            v-else-if="screen === 'change-password' && state?.account"
+            :account="state.account"
+            @changed="refresh"
+            @signed-out="refresh"
+          />
+          <WorkspaceView
+            v-else-if="screen === 'workspace'"
+            :can-go-back="canGoBack"
+            :opens-only-church="!isChurchListRequested"
+            @selected="onChurchSelected"
+            @back="backToLibrary"
+            @signed-out="onSignedOut"
+          />
+          <ServerView
+            v-else-if="screen === 'server' && state?.account && capabilities"
+            :account="state.account"
+            :capabilities="capabilities"
+            @signed-out="refresh"
+          />
+          <MainView
+            v-else-if="screen === 'main' && state?.account"
+            :key="libraryKey"
+            :account="state.account"
+            :workspace-id="state.workspaceId ?? ''"
+            :live="liveState"
+            @mode="mainMode = $event"
+            @signed-out="refresh"
+            @sign-in="screen = 'sign-in'"
+            @state-changed="refresh"
+            @change-workspace="showChurchList"
+          />
+        </KeepAlive>
       </div>
       <LivePanel
         v-if="isLivePanelShown"

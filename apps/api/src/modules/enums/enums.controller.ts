@@ -5,11 +5,15 @@ import {
   ApiTags,
   getSchemaPath,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { CacheRevalidate } from '../../common/decorators/cache-revalidate.decorator';
 import { Errors } from '../../common/errors/errors';
 import { EnumOptionDto } from './dto/enum-option.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import { EnumsService } from './enums.service';
+
+// Per address. Unchanged lists are answered with a 304, but still counted.
+const PUBLIC_READ_LIMIT = { default: { limit: 60, ttl: 60_000 } };
 
 // Serves the canonical option lists for client-facing enums so the frontend
 // drives its dropdowns / filters / badges off one server-side source of truth
@@ -32,6 +36,7 @@ export class EnumsController {
   // All enums in one call — convenient for the SPA to fetch once at startup.
   @Get()
   @Public()
+  @Throttle(PUBLIC_READ_LIMIT)
   @CacheRevalidate()
   @ApiExtraModels(EnumOptionDto)
   @ApiOkResponse({
@@ -51,6 +56,7 @@ export class EnumsController {
 
   @Get('role-scopes')
   @Public()
+  @Throttle(PUBLIC_READ_LIMIT)
   @CacheRevalidate()
   @ApiOkResponse({ type: EnumOptionDto, isArray: true })
   getRoleScopes(): EnumOptionDto[] {
@@ -59,6 +65,7 @@ export class EnumsController {
 
   @Get('permission-ownerships')
   @Public()
+  @Throttle(PUBLIC_READ_LIMIT)
   @CacheRevalidate()
   @ApiOkResponse({ type: EnumOptionDto, isArray: true })
   getPermissionOwnerships(): EnumOptionDto[] {
@@ -67,6 +74,7 @@ export class EnumsController {
 
   @Get('app-platforms')
   @Public()
+  @Throttle(PUBLIC_READ_LIMIT)
   @CacheRevalidate()
   @ApiOkResponse({ type: EnumOptionDto, isArray: true })
   getAppPlatforms(): EnumOptionDto[] {
@@ -75,6 +83,7 @@ export class EnumsController {
 
   @Get('device-types')
   @Public()
+  @Throttle(PUBLIC_READ_LIMIT)
   @CacheRevalidate()
   @ApiOkResponse({ type: EnumOptionDto, isArray: true })
   getDeviceTypes(): EnumOptionDto[] {
@@ -83,6 +92,7 @@ export class EnumsController {
 
   @Get('device-oses')
   @Public()
+  @Throttle(PUBLIC_READ_LIMIT)
   @CacheRevalidate()
   @ApiOkResponse({ type: EnumOptionDto, isArray: true })
   getDeviceOses(): EnumOptionDto[] {

@@ -74,3 +74,33 @@ describe('parseUsfmBook', () => {
     expect(() => parseUsfmBook('\\id GEN\n\\v 1 x')).toThrow(UsfmError);
   });
 });
+
+describe('notes in a USFM file', () => {
+  const verseOf = (text: string) =>
+    parseUsfmBook(`\\id JHN\n\\c 1\n\\p\n\\v 1 ${text}`).chapters[0]?.verses[0]
+      ?.text;
+
+  it('drops each note whole, and keeps the text around it', () => {
+    expect(
+      verseOf(
+        'In the \\f + \\ft or \\fq at the\\fq*\\f*beginning \\x - \\xt Gen 1:1\\x*was the Word',
+      ),
+    ).toBe('In the beginning was the Word');
+  });
+
+  it('still drops the notes that close after one that never does', () => {
+    const { chapters } = parseUsfmBook(
+      '\\id JHN\n\\c 1\n\\p\n\\v 1 one \\fig lost\n\\v 2 two \\f + \\ft note\\f*three',
+    );
+    expect(chapters[0]?.verses.map((verse) => verse.text)).toEqual([
+      'one',
+      'two three',
+    ]);
+  });
+
+  it('reads a file with thousands of unclosed notes at once', () => {
+    const started = performance.now();
+    verseOf('word \\f + '.repeat(60_000));
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});

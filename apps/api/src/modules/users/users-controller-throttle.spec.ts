@@ -5,12 +5,15 @@ import { UsersController } from './users.controller';
 // own metadata name; if the library renames it, these read `undefined` and
 // fail loudly rather than pass.
 const THROTTLER_LIMIT_KEY = 'THROTTLER:LIMITdefault';
+const THROTTLER_TTL_KEY = 'THROTTLER:TTLdefault';
 
-function limitOf(handlerName: keyof UsersController): unknown {
+/** The limit, once its window is known to be a minute. */
+function limitAMinuteOf(handlerName: keyof UsersController): unknown {
   const handler = Object.getOwnPropertyDescriptor(
     UsersController.prototype,
     handlerName,
   )?.value as object;
+  expect(Reflect.getMetadata(THROTTLER_TTL_KEY, handler)).toBe(60_000);
   return Reflect.getMetadata(THROTTLER_LIMIT_KEY, handler) as unknown;
 }
 
@@ -19,10 +22,11 @@ describe('UsersController throttles', () => {
     'updateAuthUserPassword',
     'updateAuthUserEmail',
     'gdprErase',
+    'deleteAuthUser',
   ] as const)(
     '%s checks currentPassword and allows 5 attempts a minute',
     (handlerName) => {
-      expect(limitOf(handlerName)).toBe(5);
+      expect(limitAMinuteOf(handlerName)).toBe(5);
     },
   );
 
@@ -31,14 +35,14 @@ describe('UsersController throttles', () => {
   it.each(['setAuthUserProfileImage', 'removeAuthUserProfileImage'] as const)(
     '%s allows 30 calls a minute, like POST /files',
     (handlerName) => {
-      expect(limitOf(handlerName)).toBe(30);
+      expect(limitAMinuteOf(handlerName)).toBe(30);
     },
   );
 
   it.each(['create', 'updatePassword'] as const)(
     '%s hashes a password and allows 20 calls a minute',
     (handlerName) => {
-      expect(limitOf(handlerName)).toBe(20);
+      expect(limitAMinuteOf(handlerName)).toBe(20);
     },
   );
 });

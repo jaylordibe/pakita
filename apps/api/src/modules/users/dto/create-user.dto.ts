@@ -1,13 +1,13 @@
+import { IsCalendarDate } from '../../../common/decorators/is-calendar-date.decorator';
 import { IsAccountPassword } from '../../../common/decorators/is-account-password.decorator';
+import { IsUsername } from '../../../common/decorators/is-username.decorator';
 import { Gender } from '../../../common/enums/gender.enum';
-import { Type } from 'class-transformer';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsDate,
   IsEmail,
   IsEnum,
   IsOptional,
   IsString,
-  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -19,13 +19,7 @@ export class CreateUserDto {
   email!: string;
 
   @IsOptional()
-  @IsString()
-  @MinLength(3)
-  @MaxLength(30)
-  @Matches(/^[a-zA-Z0-9._-]+$/, {
-    message:
-      'username may only contain letters, numbers, dot, underscore, dash',
-  })
+  @IsUsername({ isRequired: false })
   username?: string;
 
   @IsAccountPassword()
@@ -50,10 +44,11 @@ export class CreateUserDto {
   @IsEnum(Gender)
   gender?: Gender;
 
+  /** A calendar date, `YYYY-MM-DD`; a time after it is ignored. */
+  @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  birthday?: Date;
+  @IsCalendarDate()
+  birthday?: string;
 
   @IsOptional()
   @IsString()

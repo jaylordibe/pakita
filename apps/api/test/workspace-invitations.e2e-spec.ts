@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { WorkspaceInvitationStatus } from '../src/common/enums/workspace-invitation-status.enum';
@@ -659,6 +660,30 @@ describe('Workspace invitations (e2e)', () => {
 
       const response = await acceptAs(invitee, token).expect(400);
       expect((response.body as ErrorBody).errorCode).toBe('INVITATION_INVALID');
+    });
+
+    it('lets more people join at once than the database pool has connections', async () => {
+      // Each acceptance holds a connection while it waits for the workspace.
+      // One that then asked the pool for a second would wait on the others,
+      // and they on it.
+      const joining = 15;
+      expect(
+        app.get(ConfigService).getOrThrow<number>('database.poolMax'),
+      ).toBeLessThan(joining);
+      const invitees: Array<{ actor: SeededUser; token: string }> = [];
+      for (let index = 0; index < joining; index += 1) {
+        const email = `invitee-${index}@example.com`;
+        const { token } = await inviteAndCaptureToken(email);
+        invitees.push({ actor: await accountFor(email), token });
+      }
+
+      const responses = await Promise.all(
+        invitees.map(({ actor, token }) => acceptAs(actor, token)),
+      );
+
+      expect(responses.map(({ status }) => status)).toEqual(
+        invitees.map(() => 200),
+      );
     });
 
     it('CONCURRENT acceptance of one token produces exactly ONE membership', async () => {

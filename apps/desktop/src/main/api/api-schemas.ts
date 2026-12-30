@@ -11,6 +11,7 @@ import {
   themeTextVerticalAlignValues,
   mediaKindValues,
   backgroundKindValues,
+  songSectionKindValues,
 } from '../../shared/api/enums';
 import type { components } from '../../shared/api/openapi';
 import { FULL_SCREEN_TEXT_BOX } from '../../shared/theme-look';
@@ -21,6 +22,10 @@ type Schemas = components['schemas'];
 // on it or writes it to the local database. Each schema is typed against the
 // types generated from the API's openapi.json, so a contract change that this
 // file does not follow fails `pnpm typecheck`.
+//
+// Synchronised text has no maximum length here: how long a name may be is the
+// server's rule, checked when it is saved. A second copy of it would stop a
+// laptop synchronising anything at all the day the server allows more.
 
 // Only the rules: the role names beside them must never decide anything.
 export const userPermissionsSchema: z.ZodType<
@@ -223,14 +228,7 @@ export const workspacePageSchema = z.object({
 export const workspaceListPageSchema = pageSchemaOf(workspaceSchema);
 
 type SongSectionKind = Schemas['SongSectionResponseDto']['kind'];
-const KNOWN_SECTION_KINDS: readonly string[] = [
-  'verse',
-  'chorus',
-  'bridge',
-  'intro',
-  'outro',
-  'custom',
-] satisfies SongSectionKind[];
+const KNOWN_SECTION_KINDS: readonly string[] = songSectionKindValues;
 
 const songSectionSchema: z.ZodType<Schemas['SongSectionResponseDto']> =
   z.object({
@@ -245,7 +243,7 @@ const songSectionSchema: z.ZodType<Schemas['SongSectionResponseDto']> =
           : 'custom',
       ),
     label: z.string(),
-    lyrics: z.string().max(10_000),
+    lyrics: z.string(),
     // A section stored before slide styles existed (or one this build
     // cannot read) has none: every slide follows the song's style.
     slideStyles: z
@@ -349,7 +347,7 @@ export const backgroundSchema: z.ZodType<Schemas['BackgroundResponseDto']> =
   z.object({
     id: z.uuid(),
     workspaceId: z.string(),
-    name: z.string().max(60),
+    name: z.string(),
     // A kind added on the server after this build is drawn as its colour.
     kind: z.enum(backgroundKindValues).catch('solid'),
     color: z.string().regex(HEX_COLOUR).catch('#000000'),
@@ -363,7 +361,7 @@ export const backgroundSchema: z.ZodType<Schemas['BackgroundResponseDto']> =
 export const mediaSchema: z.ZodType<Schemas['MediaResponseDto']> = z.object({
   id: z.uuid(),
   workspaceId: z.string(),
-  name: z.string().max(80),
+  name: z.string(),
   kind: z.enum(mediaKindValues),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   sizeBytes: z.number().int().positive(),
@@ -404,7 +402,7 @@ const playlistItemSchema: z.ZodType<Schemas['PlaylistItemResponseDto']> =
     position: z.number().int().nonnegative(),
     kind: z.enum(playlistItemKindValues),
     songId: z.uuid().nullable(),
-    arrangementName: z.string().max(60).nullable(),
+    arrangementName: z.string().nullable(),
     bibleTranslationId: z.uuid().nullable(),
     bookCode: z.enum(bibleBookCodeValues).nullable(),
     startChapter: position.nullable(),
@@ -417,7 +415,7 @@ export const playlistSchema: z.ZodType<Schemas['PlaylistResponseDto']> =
   z.object({
     id: z.uuid(),
     workspaceId: z.string(),
-    name: z.string().max(120),
+    name: z.string(),
     serviceDate: z.iso.date().nullable(),
     syncVersion: z.number().int().positive(),
     createdAt: z.string(),
@@ -435,6 +433,15 @@ export const playlistSchema: z.ZodType<Schemas['PlaylistResponseDto']> =
         }),
       ),
   });
+
+/** Media of a kind added on the server after this build. */
+function isUnknownMedia(candidate: unknown): boolean {
+  const parsed = z
+    .object({ media: z.object({ kind: z.string() }) })
+    .safeParse(candidate);
+  const kinds: readonly string[] = mediaKindValues;
+  return parsed.success && !kinds.includes(parsed.data.media.kind);
+}
 
 const change = <Key extends string, Content extends z.ZodType>(
   key: Key,
@@ -462,7 +469,13 @@ export const syncChangesSchema: z.ZodType<
   songs: z.array(change('song', songSchema)),
   styles: z.array(change('style', styleSchema)),
   backgrounds: z.array(change('background', backgroundSchema)),
-  media: z.array(change('media', mediaSchema)),
+  // A kind added on the server after this build could not be shown. The cursor
+  // still moves past it, so the build that adds a kind re-reads in resync mode
+  // (a migration).
+  media: z
+    .array(z.unknown())
+    .transform((changes) => changes.filter((item) => !isUnknownMedia(item)))
+    .pipe(z.array(change('media', mediaSchema))),
   playlists: z.array(change('playlist', playlistSchema)),
 });
 export type SyncChanges = z.infer<typeof syncChangesSchema>;
@@ -499,10 +512,10 @@ export const bibleTranslationSchema: z.ZodType<
   >
 > = z.object({
   id: z.uuid(),
-  code: z.string().max(12),
-  name: z.string().max(120),
-  languageCode: z.string().max(40),
-  attribution: z.string().max(200),
+  code: z.string(),
+  name: z.string(),
+  languageCode: z.string(),
+  attribution: z.string(),
   isPublished: z.boolean(),
   contentHash: z.string().nullable(),
   verseCount: z.number().int().nonnegative(),
@@ -558,7 +571,7 @@ export const bibleContentSchema: z.ZodType<{
     .array(
       z.object({
         code: z.string().max(3),
-        name: z.string().max(60),
+        name: z.string(),
         position: z.number().int().nonnegative(),
       }),
     )
@@ -569,7 +582,7 @@ export const bibleContentSchema: z.ZodType<{
         bookCode: z.string().max(3),
         chapter: z.number().int().positive(),
         verse: z.number().int().positive(),
-        text: z.string().max(apiConstraints.BibleVerseInputDto.text.maxLength),
+        text: z.string(),
       }),
     )
     .max(50_000),

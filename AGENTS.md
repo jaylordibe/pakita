@@ -4,10 +4,10 @@ Repository truth for every coding agent working on Pakita, a free, open-source
 worship presentation app. This file covers the workspace. Each app's own rules
 live in its own `AGENTS.md`, and are not repeated here:
 
-| App | Rules |
-|---|---|
-| `apps/api` — NestJS + Prisma + PostgreSQL backend, created from the `nestjs-api` template (see `NOTICE`) | [`apps/api/AGENTS.md`](apps/api/AGENTS.md) |
-| `apps/desktop` — Electron + Vue operator and projector app | [`apps/desktop/AGENTS.md`](apps/desktop/AGENTS.md) |
+| App                                                                                                      | Rules                                              |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `apps/api` — NestJS + Prisma + PostgreSQL backend, created from the `nestjs-api` template (see `NOTICE`) | [`apps/api/AGENTS.md`](apps/api/AGENTS.md)         |
+| `apps/desktop` — Electron + Vue operator and projector app                                               | [`apps/desktop/AGENTS.md`](apps/desktop/AGENTS.md) |
 
 Engineering methodology (gates, risk tiers, evidence language, review lenses)
 comes from the `himoa` plugin. Where it conflicts with an `AGENTS.md`, the
@@ -51,11 +51,11 @@ comes from the `himoa` plugin. Where it conflicts with an `AGENTS.md`, the
 
 ## Workspace commands
 
-| Purpose | Command |
-|---|---|
-| Install | `pnpm install --frozen-lockfile` |
-| Run one app's script | `pnpm --filter @pakita/api <script>` / `pnpm --filter @pakita/desktop <script>` |
-| Build, lint or unit-test every app | `pnpm build` / `pnpm lint` / `pnpm test` |
+| Purpose                            | Command                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------- |
+| Install                            | `pnpm install --frozen-lockfile`                                                |
+| Run one app's script               | `pnpm --filter @pakita/api <script>` / `pnpm --filter @pakita/desktop <script>` |
+| Build, lint or unit-test every app | `pnpm build` / `pnpm lint` / `pnpm test`                                        |
 
 Each app's own commands, and which of them count as evidence, are in its
 `AGENTS.md`.
@@ -96,17 +96,23 @@ Each app's own commands, and which of them count as evidence, are in its
      (`apps/api/src/modules/public/desktop-compatibility.ts`).
   2. Before tagging, run what the release runs: the API's checks and full
      `pnpm test:e2e`, and the desktop's checks and `pnpm test:e2e`, with the
-     release's versions in place. Then push the commit, then the lightweight
-     tag `vX.Y.Z` on it.
+     release's versions in place. Then push the commit and see the `API`
+     workflow pass on it (started on demand; it alone runs the deploy kit's
+     install, update and restore). Only then push the lightweight tag
+     `vX.Y.Z` on it.
   3. Watch both tag workflows (`gh run watch`); the API and desktop checks
      run inside `publish-image.yml` before anything is published.
   4. Once both succeed, write the release notes and publish the draft
      release (`gh release edit vX.Y.Z --notes-file … --draft=false`). The
      notes open with what a church must do: the desktop version it needs,
      and any step to take before updating its server.
-  If a workflow fails, nothing is published: report it, fix it, and release
-  the next patch version (`X.Y.Z+1`). A pushed version tag is never moved or
-  reused.
+     The two workflows are independent: `publish-image.yml` can publish the
+     server images while `desktop-release.yml` fails, and the draft release is
+     then never published. If either fails, report it, fix it, and release the
+     next patch version (`X.Y.Z+1`). A pushed version tag is never moved or
+     reused.
 - **A church's server is `deploy/`** (Docker Compose and its install, update,
-  backup and restore scripts, `deploy/README.md`). A restore rotates every
-  workspace's sync epoch, so laptops resynchronise.
+  backup and restore scripts, `deploy/README.md`). A restore brings back the
+  version that made the backup, rotates every workspace's sync epoch, so
+  laptops resynchronise, and ends every sign-in. The API workflow runs the kit
+  on the built images: `.github/scripts/deploy-round-trip.sh`.

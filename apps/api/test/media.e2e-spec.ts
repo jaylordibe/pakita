@@ -195,6 +195,22 @@ describe('Media (e2e)', () => {
       expect(file.status).toBe(FileAssetStatus.ATTACHED);
     });
 
+    it('still adds a video whose upload took five hours', async () => {
+      const body = mp4();
+      const upload = await startUpload(body);
+      expect(storage.receiveUpload(storageKeyOf(upload.url), body)).toBe(true);
+      const { expiresAt } = await prisma.fileAsset.findUniqueOrThrow({
+        where: { id: upload.fileId },
+      });
+      await prisma.fileAsset.update({
+        where: { id: upload.fileId },
+        data: {
+          expiresAt: new Date((expiresAt?.getTime() ?? 0) - 5 * 3_600_000),
+        },
+      });
+      await addMedia(upload.fileId).expect(201);
+    });
+
     it('answers FILE_NOT_UPLOADED until storage holds the bytes, then adds it', async () => {
       const body = mp4();
       const upload = await startUpload(body);
@@ -273,13 +289,34 @@ describe('Media (e2e)', () => {
         details: { limitBytes: 4096, usedBytes: 3000 },
       });
 
-      // Two uploads that each fit when started, but not together.
+      // One of the person's own uploads that is not added yet counts, so
+      // starting many does not get round the quota; giving it back frees it.
       const first = await startUpload(mp4(1000));
-      const second = await startUpload(mp4(1001));
-      storage.receiveUpload(storageKeyOf(first.url), mp4(1000));
-      storage.receiveUpload(storageKeyOf(second.url), mp4(1001));
-      await addMedia(first.fileId).expect(201);
-      const late = await addMedia(second.fileId).expect(409);
+      const beside = {
+        fileName: 'loop.mp4',
+        sizeBytes: 1001,
+        contentType: 'video/mp4',
+        sha256: sha256Of(mp4(1001)),
+      };
+      await as(owner).post(url('media/uploads'), beside).expect(409);
+      await as(owner).delete(`/api/files/${first.fileId}`).expect(204);
+
+      // Two people's uploads that each fit when started, but not together.
+      const colleague = await createRegularUser(app, 'colleague@example.com');
+      await addMembership(
+        app,
+        workspace.id,
+        colleague.id,
+        SeededRoleName.WORKSPACE_ADMIN,
+      );
+      const mine = await startUpload(mp4(1000));
+      const theirs = (
+        await as(colleague).post(url('media/uploads'), beside).expect(201)
+      ).body as UploadBody;
+      storage.receiveUpload(storageKeyOf(mine.url), mp4(1000));
+      storage.receiveUpload(storageKeyOf(theirs.url), mp4(1001));
+      await addMedia(mine.fileId).expect(201);
+      const late = await addMedia(theirs.fileId, colleague).expect(409);
       expect((late.body as ErrorBody).errorCode).toBe('MEDIA_QUOTA_EXCEEDED');
     });
 

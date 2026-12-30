@@ -79,8 +79,21 @@ export const envValidationSchema = Joi.object({
     ),
 
   // The API's public base URL, with scheme and no trailing slash. The MCP
-  // OAuth issuer and resource are derived from it.
-  API_BASE_URL: publicUrlInProduction('http://localhost:3000/api'),
+  // OAuth issuer and resource are derived from it, so production refuses one
+  // without the `/api` every route is served under: the resource would name
+  // an address that does not exist, and no MCP client could sign in.
+  API_BASE_URL: publicUrlInProduction('http://localhost:3000/api').when(
+    'NODE_ENV',
+    {
+      is: 'production',
+      then: Joi.string()
+        .pattern(/\/api$/, { name: 'api-path' })
+        .messages({
+          'string.pattern.name':
+            '{{#label}} must end with /api and have no trailing slash in production.',
+        }),
+    },
+  ),
 
   DB_USER: Joi.string().required(),
   DB_PASSWORD: Joi.string().allow('').required(),

@@ -5,7 +5,13 @@ import {
   test,
 } from '@playwright/test';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  readdirSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -255,6 +261,27 @@ test('converts a video larger than 1080p on the laptop before uploading it', asy
   expect(media.data.find((video) => video.name === 'large-loop')).toEqual(
     expect.objectContaining({ width: 1920, height: 1080 }),
   );
+
+  // The converted copy is deleted once sent, and as well when sending fails.
+  const conversions = () =>
+    readdirSync(join(profiles[0]!, 'video-conversions'));
+  expect(conversions()).toEqual([]);
+  await application!.evaluate(({ net }) => {
+    const straight = net.fetch.bind(net);
+    net.fetch = (input, init) => {
+      if (!String(input).endsWith('/media/uploads')) {
+        return straight(input, init);
+      }
+      net.fetch = straight;
+      return Promise.reject(new Error('net::ERR_CONNECTION_RESET'));
+    };
+  });
+  await operator.getByTestId('media-upload').click();
+  await expect(operator.getByRole('alert')).toContainText(
+    'could not be reached',
+    { timeout: 60_000 },
+  );
+  await expect.poll(conversions).toEqual([]);
 });
 
 test('shows a still image as the background, uploaded through the API', async () => {
@@ -278,8 +305,10 @@ test('shows a still image as the background, uploaded through the API', async ()
     })) as typeof dialog.showOpenDialog;
   }, file);
 
-  // Presenting on this laptop: its own upload arrives anyway.
+  // Presenting on this laptop: its own upload arrives anyway. The converted
+  // video of the test above was never saved as a background: leaving says so.
   await operator.getByTestId('tab-show').click();
+  await operator.getByTestId('leave-confirm').click();
   await operator.getByTestId('library-song-Amazing Grace').click();
   await operator.getByTestId('go-live').click();
   await operator.getByTestId('tab-backgrounds').click();

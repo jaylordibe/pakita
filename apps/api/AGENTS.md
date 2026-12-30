@@ -211,10 +211,9 @@ test/            e2e specs + setup/ (global DB setup, worker isolation)
 - **Never apply migrations during in-progress work.** `pnpm build` verifies
   schema changes. Consolidate into one migration and let the user apply it.
   If applied by mistake, un-apply surgically; never `migrate reset`.
-- **Never edit an applied migration** in a project built from this template:
-  add a new one. In the template itself nothing is applied — a project copies
-  it once and never syncs back — so fold a schema change into the migration
-  that owns the table and keep no upgrade path for existing projects.
+- **Never edit a migration that has shipped**: every church's server has
+  applied it, and its checksum is recorded. Add a new one. CI compares the
+  migrations with the schema (`prisma migrate diff --exit-code`).
   A migration's folder is `YYYYMMDDHHMMSS_<what_it_does>`, never a ticket key.
 - **A migration that converts or deletes data is proved before it ships**:
   on a throwaway database on the test stack (never dev), apply every earlier
@@ -260,5 +259,5 @@ repository, the change and the owner.
 | Error envelope and `ErrorCode` catalog | `src/common/errors/README.md` |
 | Deployment contract | `docs/deployment/README.md` |
 | MCP endpoint (`/api/mcp`), its OAuth sign-in and adding a tool | `docs/mcp.md` |
-| Publishing images | Not yet: the template's `publish-image.yml` returns in Phase 6 (see `docs/README.md`) |
+| Publishing images | the root `.github/workflows/publish-image.yml` (see `docs/README.md`) |
 | Which operational controls are enforced | `docs/operations.md` |

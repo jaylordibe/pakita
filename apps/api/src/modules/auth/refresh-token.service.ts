@@ -18,6 +18,13 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { endAllSessionsWithin } from './end-all-sessions';
 import type { JwtPayload } from './strategies/jwt.strategy';
 
+/**
+ * How long after a refresh token is exchanged that exchange may be repeated,
+ * for a client that never received the reply: long enough for a desktop to
+ * time out (15 s) and try again a few times.
+ */
+const LOST_REPLY_WINDOW_MILLISECONDS = 60_000;
+
 // Where a refresh token came from, captured at issue for the audit trail.
 // Optional throughout: tokens are also issued outside an HTTP context (tests,
 // future service-to-service flows), and a missing user agent must never be a
@@ -74,6 +81,15 @@ export interface SessionTokens {
  * the attacker and the legitimate holder. That is the intended outcome: the
  * alternative is letting a thief ride a stolen token indefinitely while the
  * real user notices nothing.
+ *
+ * One presentation of a consumed token is not evidence of theft: the client
+ * whose reply was lost on the way (the network dropped, the laptop slept) can
+ * only try again with the token it still has. So within
+ * {@link LOST_REPLY_WINDOW_MILLISECONDS}, and only while the replacement has
+ * never been used, the exchange is repeated and the unused replacement is
+ * retired. Someone holding a stolen copy gains nothing lasting by using that
+ * window: the retired replacement is then the one the real client presents,
+ * and that ends the family as any replay does.
  *
  * ## Why `users.passwordChangedAt` is written here
  *
@@ -200,33 +216,11 @@ export class RefreshTokenService {
   ): Promise<{ user: User; refreshToken: IssuedRefreshToken }> {
     const existing = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: hashOpaqueToken(presentedToken) },
-      select: {
-        id: true,
-        userId: true,
-        familyId: true,
-        createdAt: true,
-        expiresAt: true,
-        consumedAt: true,
-        revokedAt: true,
-      },
+      select: { id: true, userId: true, familyId: true, createdAt: true },
     });
 
     // Unknown token. No family to revoke, nothing to audit against a user.
     if (!existing) {
-      throw Errors.refreshTokenInvalid();
-    }
-
-    // ── the SEQUENTIAL replay branch ─────────────────────────────────────
-    // A correct client discards a refresh token the moment it exchanges it, so
-    // a second presentation means the token was captured. We cannot tell which
-    // of the two presenters is the thief, so we trust neither and end the whole
-    // chain. The legitimate user is forced to sign in again — an inconvenience
-    // that is strictly preferable to an attacker holding a renewable session.
-    if (existing.consumedAt) {
-      await this.handleReplay(existing.userId, existing.familyId, context);
-    }
-
-    if (existing.revokedAt || existing.expiresAt.getTime() <= Date.now()) {
       throw Errors.refreshTokenInvalid();
     }
 
@@ -278,37 +272,7 @@ export class RefreshTokenService {
           throw new SessionPredatesCutoffError();
         }
 
-        // `revokedAt` and `expiresAt` are re-checked INSIDE the transaction.
-        // The equivalent checks above read the row fetched before it, so a
-        // revocation committing in between would otherwise still let this
-        // rotation issue a live child into a revoked family — and the family
-        // lock made that MORE likely, by parking the rotation until the
-        // revocation committed and then resuming on stale data.
-        const consumed = await transaction.refreshToken.updateMany({
-          where: {
-            id: existing.id,
-            consumedAt: null,
-            revokedAt: null,
-            expiresAt: { gt: new Date() },
-          },
-          data: { consumedAt: new Date() },
-        });
-        if (consumed.count !== 1) {
-          // ── the CONCURRENT replay branch ───────────────────────────
-          // Both racers read `existing` OUTSIDE this transaction, so both
-          // saw `consumedAt: null` and both skipped the branch above. From
-          // the server's side this is indistinguishable from a sequential
-          // replay and must be treated identically.
-          //
-          // It previously returned a bare 401 here. That silently defeated
-          // RFC 9700 §4.14.2 reuse detection about half the time: an
-          // attacker racing the legitimate client won often enough to keep a
-          // live renewable family, while the real user — told only "your
-          // session has expired" — simply signed in again, and no audit row,
-          // log line, or revocation ever recorded that a token had been
-          // presented twice.
-          throw new ReplayDetectedError();
-        }
+        await this.consume(transaction, existing.id);
 
         const refreshToken = await this.persist(
           existing.userId,
@@ -341,12 +305,81 @@ export class RefreshTokenService {
   }
 
   /**
-   * Ends a family on evidence of token theft, and records it.
+   * Consumes the presented token, or decides what presenting it again means.
    *
-   * One implementation for both replay paths — the sequential re-presentation
-   * and the lost consume race. They are the same event and must produce the
-   * same revocation, the same audit row, and the same opaque 401; keeping them
-   * as two code paths is how one of them ends up missing a step.
+   * The caller holds the family lock, and the row is read under it: two
+   * requests presenting one token are decided one after the other, each on
+   * what the other committed, so a concurrent second presentation is judged
+   * exactly as a later one.
+   */
+  private async consume(
+    transaction: Prisma.TransactionClient,
+    tokenId: string,
+  ): Promise<void> {
+    const token = await transaction.refreshToken.findUniqueOrThrow({
+      where: { id: tokenId },
+      select: {
+        familyId: true,
+        createdAt: true,
+        expiresAt: true,
+        consumedAt: true,
+        revokedAt: true,
+      },
+    });
+    const now = new Date();
+
+    if (token.consumedAt) {
+      // Tokens of a family are issued one after another, so every later row
+      // descends from this one.
+      const usedSince = await transaction.refreshToken.count({
+        where: {
+          familyId: token.familyId,
+          id: { not: tokenId },
+          createdAt: { gte: token.createdAt },
+          consumedAt: { not: null },
+        },
+      });
+      const isLostReply =
+        token.revokedAt === null &&
+        usedSince === 0 &&
+        now.getTime() - token.consumedAt.getTime() <=
+          LOST_REPLY_WINDOW_MILLISECONDS;
+      if (!isLostReply) throw new ReplayDetectedError();
+      // `consumedAt` keeps the first exchange's time: repeating it does not
+      // extend the window.
+      await transaction.refreshToken.updateMany({
+        where: {
+          familyId: token.familyId,
+          consumedAt: null,
+          revokedAt: null,
+        },
+        data: { revokedAt: now },
+      });
+      return;
+    }
+
+    if (token.revokedAt) {
+      // Ending a session revokes its whole family, so a revoked token beside
+      // a live one was retired by a repeated exchange (above): both copies
+      // are in use, and one of them is not the client's.
+      const live = await transaction.refreshToken.count({
+        where: { familyId: token.familyId, consumedAt: null, revokedAt: null },
+      });
+      if (live > 0) throw new ReplayDetectedError();
+      throw Errors.refreshTokenInvalid();
+    }
+
+    if (token.expiresAt.getTime() <= now.getTime()) {
+      throw Errors.refreshTokenInvalid();
+    }
+    await transaction.refreshToken.update({
+      where: { id: tokenId },
+      data: { consumedAt: now },
+    });
+  }
+
+  /**
+   * Ends a family on evidence of token theft, and records it.
    *
    * Always throws.
    */
@@ -581,7 +614,7 @@ function sameInstant(left: Date | null, right: Date | null): boolean {
 // decided once, outside it, where the revocation that follows cannot be rolled
 // back with it.
 
-/** The presented token had already been consumed — RFC 9700 §4.14.2 reuse. */
+/** The presented token is in use by someone else — RFC 9700 §4.14.2 reuse. */
 class ReplayDetectedError extends Error {}
 
 /** The account was deleted or deactivated since the session began. */

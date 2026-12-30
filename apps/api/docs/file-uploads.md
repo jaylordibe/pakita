@@ -67,7 +67,9 @@ refuses it with 400. Step 1 becomes two calls; step 2 is unchanged.
    `POST /api/workspaces/:id/media/uploads`) calls
    `FilesService.createDirectUpload` with the declared size, type and
    SHA-256. The row is written first (`awaiting_upload`, key recorded), then
-   a URL is signed for that key alone, for an hour. The client `PUT`s exactly
+   a URL is signed for that key alone, for an hour: the time to START the
+   transfer. The row stays completable for 6 hours, so a slow upload that
+   outlives its URL still counts. The client `PUT`s exactly
    the declared bytes to it, sending the returned headers unchanged.
 2. **Complete** — the domain's attach call runs
    `FilesService.completeDirectUpload` before its transaction: storage must

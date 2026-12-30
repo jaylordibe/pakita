@@ -119,7 +119,7 @@ export const Errors = {
     new ConflictException({
       errorCode: ErrorCode.LAST_OWNER_PROTECTED,
       message: soleOwnedWorkspaces?.length
-        ? 'You are the only active owner of a workspace. Transfer ownership or delete the workspace before deleting this account.'
+        ? 'You are the only active owner of a workspace. Transfer ownership or delete the workspace before deleting this account. For a deactivated workspace, ask an administrator to do it.'
         : 'A workspace must always have at least one active owner. Appoint another owner first.',
       ...(soleOwnedWorkspaces?.length
         ? { details: { workspaces: soleOwnedWorkspaces } }

@@ -1,4 +1,10 @@
-import { ApiClient, ApiError, type ApiRequest } from '../api/api-client';
+import {
+  ApiClient,
+  ApiError,
+  type ApiRequest,
+  type ErrorCode,
+  isOutcomeUnknown,
+} from '../api/api-client';
 import {
   loginResponseSchema,
   passwordSignInResponseSchema,
@@ -6,15 +12,33 @@ import {
 } from '../api/api-schemas';
 import type { CredentialStore, StoredAccount } from './credential-store';
 
+/**
+ * How soon a refresh that got no answer is repeated. The server may have
+ * replaced the refresh token all the same, and accepts the old one for only a
+ * minute more (`LOST_REPLY_WINDOW_MILLISECONDS`, apps/api): well inside it, a
+ * dropped connection never signs the laptop out.
+ */
+const REFRESH_REPEAT_MILLISECONDS = 20_000;
+
 /** Refresh the access token this long before it expires. */
 const EXPIRY_MARGIN_MILLISECONDS = 30_000;
 
 // Server answers meaning the session itself is over: only signing in again
 // helps (as opposed to a network problem, which a later retry fixes).
-const SESSION_ENDED_CODES = new Set([
+const SESSION_ENDED_CODES: ReadonlySet<ErrorCode | null> = new Set([
   'REFRESH_TOKEN_INVALID',
   'SESSION_INVALIDATED',
   'TOKEN_REVOKED',
+  'USER_INACTIVE',
+]);
+
+// Answers to an access token that a fresh one may put right. When the session
+// itself is over, the refresh says so.
+const ACCESS_TOKEN_REFUSED_CODES: ReadonlySet<ErrorCode | null> = new Set([
+  'TOKEN_EXPIRED',
+  'TOKEN_INVALID',
+  'TOKEN_REVOKED',
+  'SESSION_INVALIDATED',
   'USER_INACTIVE',
 ]);
 
@@ -34,7 +58,7 @@ interface AccessToken {
  * The signed-in operator. Holds both tokens in main-process memory (never in
  * a renderer) and persists the refresh token through the CredentialStore;
  * every authenticated request goes through `request`, which refreshes the
- * access token when it is about to expire or the server says it has, and
+ * access token when it is about to expire or the server refuses it, and
  * retries once. Create one with `Session.restore`.
  *
  * The account is remembered even when it cannot reach the server, so the
@@ -43,6 +67,7 @@ interface AccessToken {
 export class Session {
   private accessToken: AccessToken | null = null;
   private refreshInFlight: Promise<AccessToken> | null = null;
+  private refreshTimer: NodeJS.Timeout | null = null;
   /**
    * Bumped by every session adopted (a sign-in, a password change) and
    * every sign-out. A refresh that finishes in a later
@@ -80,9 +105,9 @@ export class Session {
   }
 
   /**
-   * `mayContinueAs` is asked once the server says who this is, before
-   * anything on the laptop changes; false ends the new session again and
-   * returns null.
+   * `mayContinueAs` is asked once the server says who this is, before this
+   * laptop's session changes. Answering false returns null, and throwing
+   * refuses the sign-in; either way the session just made is ended.
    */
   async signIn(
     identifier: string,
@@ -103,10 +128,6 @@ export class Session {
         deviceTokens: this.store.loadDeviceTokens(this.api.origin),
       },
     });
-    if (!(await mayContinueAs(response.user.id))) {
-      void this.endServerSession(response.refreshToken);
-      return null;
-    }
     // Kept even if this sign-in is then discarded below: the device did sign
     // in to that account.
     this.store.saveDeviceToken(
@@ -114,6 +135,13 @@ export class Session {
       response.user.id,
       response.deviceToken,
     );
+    let isAccepted = false;
+    try {
+      isAccepted = await mayContinueAs(response.user.id);
+    } finally {
+      if (!isAccepted) void this.endServerSession(response.refreshToken);
+    }
+    if (!isAccepted) return null;
     return this.adopt(response, generation);
   }
 
@@ -205,11 +233,20 @@ export class Session {
     request: Omit<ApiRequest<Result>, 'accessToken'>,
   ): Promise<Result> {
     const token = await this.validAccessToken();
+    const userId = this.account?.userId;
     try {
       return await this.api.request({ ...request, accessToken: token.value });
     } catch (error) {
-      if (error instanceof ApiError && error.errorCode === 'TOKEN_EXPIRED') {
-        this.accessToken = null;
+      if (
+        error instanceof ApiError &&
+        error.status === 401 &&
+        ACCESS_TOKEN_REFUSED_CODES.has(error.errorCode)
+      ) {
+        // Someone else signed in meanwhile: what this person sent is never
+        // sent again as them.
+        if (this.account?.userId !== userId) throw new SignInRequiredError();
+        // Only the one refused: another request may have refreshed already.
+        if (this.accessToken === token) this.accessToken = null;
         const refreshed = await this.validAccessToken();
         return this.api.request({ ...request, accessToken: refreshed.value });
       }
@@ -262,7 +299,6 @@ export class Session {
       }
       if (
         error instanceof ApiError &&
-        error.errorCode !== null &&
         SESSION_ENDED_CODES.has(error.errorCode)
       ) {
         // Keep the account (its content stays presentable); drop the token.
@@ -270,8 +306,21 @@ export class Session {
         this.store.clearRefreshToken();
         throw new SignInRequiredError();
       }
+      if (isOutcomeUnknown(error)) this.repeatRefreshSoon();
       throw error;
     }
+  }
+
+  private repeatRefreshSoon(): void {
+    const { generation } = this;
+    if (this.refreshTimer) clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null;
+      if (generation !== this.generation) return;
+      // Another failure repeats it again; an ended session shows as such.
+      this.validAccessToken().catch(() => undefined);
+    }, REFRESH_REPEAT_MILLISECONDS);
+    this.refreshTimer.unref();
   }
 
   private toAccessToken(response: LoginResponse): AccessToken {

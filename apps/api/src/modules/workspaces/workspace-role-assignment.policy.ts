@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import {
   taggedSubject,
   type AppAbility,
@@ -52,6 +53,10 @@ const NON_PRIVILEGED_WORKSPACE_ROLES: readonly SeededRoleName[] = [
  * Shared by memberships and invitations because an invitation IS a role
  * assignment, merely deferred. Enforcing it on one path and not the other means
  * the rule is whichever endpoint the caller picks.
+ *
+ * Each read takes an optional `client`: inside a `$transaction`, pass its
+ * transaction. A read on another connection while the transaction holds one
+ * needs a second from the pool, and enough of those at once exhaust it.
  */
 @Injectable()
 export class WorkspaceRoleAssignmentPolicy {
@@ -64,8 +69,11 @@ export class WorkspaceRoleAssignmentPolicy {
    * with a clean 403. The read-path half — the one that actually bounds
    * authority if this check is ever bypassed — is in `AbilityFactory`.
    */
-  async loadAssignableRole(roleId: string): Promise<AssignableWorkspaceRole> {
-    const role = await this.prisma.role.findUnique({
+  async loadAssignableRole(
+    roleId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<AssignableWorkspaceRole> {
+    const role = await client.role.findUnique({
       where: { id: roleId },
       select: { id: true, name: true, rank: true, scope: true },
     });
@@ -91,25 +99,43 @@ export class WorkspaceRoleAssignmentPolicy {
   async resolveActorRank(
     workspaceId: string,
     actorId: string,
+    client: Prisma.TransactionClient = this.prisma,
   ): Promise<number> {
-    const actorMembership = await this.prisma.workspaceMembership.findUnique({
-      where: { workspaceId_userId: { workspaceId, userId: actorId } },
-      select: { status: true, role: { select: { rank: true } } },
-    });
-    if (
-      !actorMembership ||
-      (actorMembership.status as WorkspaceMembershipStatus) !==
-        WorkspaceMembershipStatus.ACTIVE
-    ) {
+    const actorRank = await this.findActorRank(workspaceId, actorId, client);
+    if (actorRank === null) {
       throw Errors.roleNotAssignable();
     }
-    return actorMembership.role.rank;
+    return actorRank;
   }
 
   assertRankPermits(actorRank: number, targetRank: number): void {
     if (targetRank > actorRank) {
       throw Errors.roleNotAssignable();
     }
+  }
+
+  /**
+   * The roles `assertMayAssign` would accept from this caller, as a filter: an
+   * assignment picker offers exactly these. Matches nothing, rather than
+   * refusing, for a caller with no active membership: it filters a list, and a
+   * 403 there would tell anyone which workspaces they belong to.
+   */
+  async assignableRolesFilter(
+    workspaceId: string,
+    actorId: string,
+    ability: AppAbility,
+  ): Promise<Prisma.RoleWhereInput> {
+    const actorRank = await this.findActorRank(workspaceId, actorId);
+    if (actorRank === null) {
+      return { id: { in: [] } };
+    }
+    return {
+      scope: RoleScope.WORKSPACE,
+      rank: { lte: actorRank },
+      ...(!this.mayAssignRoles(ability, workspaceId) && {
+        name: { in: [...NON_PRIVILEGED_WORKSPACE_ROLES] },
+      }),
+    };
   }
 
   /**
@@ -123,28 +149,57 @@ export class WorkspaceRoleAssignmentPolicy {
     actorId: string,
     role: AssignableWorkspaceRole,
     ability: AppAbility,
-    targetUserId?: string,
+    {
+      targetUserId,
+      client,
+    }: { targetUserId?: string; client?: Prisma.TransactionClient } = {},
   ): Promise<number> {
-    // An INSTANCE check, never a bare subject type: CASL ignores conditions on
-    // a type check, so `can('assignRole', 'WorkspaceMembership')` answers true
-    // for anyone holding the permission in ANY workspace — including one they
-    // merely belong to.
-    const mayAssignRoles = ability.can(
+    if (
+      !this.mayAssignRoles(ability, workspaceId, targetUserId) &&
+      !NON_PRIVILEGED_WORKSPACE_ROLES.includes(role.name as SeededRoleName)
+    ) {
+      throw Errors.roleNotAssignable();
+    }
+
+    const actorRank = await this.resolveActorRank(workspaceId, actorId, client);
+    this.assertRankPermits(actorRank, role.rank);
+    return actorRank;
+  }
+
+  // An INSTANCE check, never a bare subject type: CASL ignores conditions on a
+  // type check, so `can('assignRole', 'WorkspaceMembership')` answers true for
+  // anyone holding the permission in ANY workspace — including one they merely
+  // belong to.
+  private mayAssignRoles(
+    ability: AppAbility,
+    workspaceId: string,
+    targetUserId?: string,
+  ): boolean {
+    return ability.can(
       'assignRole',
       taggedSubject('WorkspaceMembership', {
         workspaceId,
         ...(targetUserId ? { userId: targetUserId } : {}),
       }),
     );
-    if (
-      !mayAssignRoles &&
-      !NON_PRIVILEGED_WORKSPACE_ROLES.includes(role.name as SeededRoleName)
-    ) {
-      throw Errors.roleNotAssignable();
-    }
+  }
 
-    const actorRank = await this.resolveActorRank(workspaceId, actorId);
-    this.assertRankPermits(actorRank, role.rank);
-    return actorRank;
+  private async findActorRank(
+    workspaceId: string,
+    actorId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<number | null> {
+    const membership = await client.workspaceMembership.findUnique({
+      where: { workspaceId_userId: { workspaceId, userId: actorId } },
+      select: { status: true, role: { select: { rank: true } } },
+    });
+    if (
+      !membership ||
+      (membership.status as WorkspaceMembershipStatus) !==
+        WorkspaceMembershipStatus.ACTIVE
+    ) {
+      return null;
+    }
+    return membership.role.rank;
   }
 }

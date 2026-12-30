@@ -48,7 +48,7 @@ export class MediaController {
   /**
    * Starts uploading a video: returns where to `PUT` its bytes, straight to
    * storage. 409 `MEDIA_QUOTA_EXCEEDED` when the workspace's videos cannot
-   * hold it; 413 over 1 GiB; 429 `FILE_QUOTA_EXCEEDED` with too many uploads
+   * hold it; 400 over 1 GiB; 429 `FILE_QUOTA_EXCEEDED` with too many uploads
    * not yet added.
    */
   @Post('uploads')

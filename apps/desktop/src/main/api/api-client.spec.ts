@@ -100,7 +100,7 @@ describe('ApiClient', () => {
     );
     const undeclared = clientAnswering(new Response(big));
     await expect(undeclared.client.request(request)).rejects.toThrow(
-      'could not read',
+      'too large',
     );
   });
 
@@ -181,6 +181,41 @@ describe('ApiClient', () => {
 
   it('reports an unreachable server distinctly', async () => {
     const { client } = clientAnswering(new TypeError('fetch failed'));
+    await expect(
+      client.request({ method: 'GET', path: '/api/thing', schema: pingSchema }),
+    ).rejects.toBeInstanceOf(ServerUnreachableError);
+  });
+
+  it('stops reading a body that never ends, an error page’s included', async () => {
+    for (const status of [200, 502]) {
+      let sent = 0;
+      const endless = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          sent += 64 * 1024;
+          controller.enqueue(new Uint8Array(64 * 1024));
+        },
+      });
+      const { client } = clientAnswering(new Response(endless, { status }));
+      await expect(
+        client.request({
+          method: 'GET',
+          path: '/api/thing',
+          schema: pingSchema,
+          maxResponseBytes: 256 * 1024,
+        }),
+      ).rejects.toMatchObject({ status, errorCode: null });
+      expect(sent).toBeLessThan(1024 * 1024);
+    }
+  });
+
+  it('reports a connection lost partway as unreachable, not as unreadable', async () => {
+    const { client } = clientAnswering(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull: (controller) => controller.error(new TypeError('network')),
+        }),
+      ),
+    );
     await expect(
       client.request({ method: 'GET', path: '/api/thing', schema: pingSchema }),
     ).rejects.toBeInstanceOf(ServerUnreachableError);

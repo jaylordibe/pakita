@@ -87,8 +87,9 @@ export class MetaQueryDto {
 // throwing 400 if `sortBy` is set but not in `allowedColumns`. Bypassing
 // this would let a client sort by relation paths or sensitive columns.
 // `defaultColumn` is used when `sortBy` is omitted; `defaultOrder`
-// defaults to 'desc' (typical "newest first" for createdAt) — pass 'asc'
-// when the natural default differs (e.g. ordering by name).
+// is that column's direction then, 'desc' unless given ("newest first" for
+// createdAt) — pass 'asc' for a name or title. A column the client chose without
+// a `sortOrder` is 'desc'.
 //
 // `id` always follows as a second key: sorted columns are rarely unique (two
 // songs share a title, two rows a timestamp), and without a unique tiebreak
@@ -112,7 +113,9 @@ export function buildOrderBy<TColumn extends string>(
     );
   }
   const column = requested ?? defaultColumn;
-  const order = query.sortOrder ?? defaultOrder;
+  const order =
+    query.sortOrder ??
+    (requested === undefined ? defaultOrder : SortOrder.DESC);
   return [{ [column]: order }, { id: order }] as Array<{
     [K in TColumn | 'id']?: SortOrder;
   }>;

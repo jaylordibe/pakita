@@ -2,10 +2,9 @@ import './config/app-timezone';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
-import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import configuration from './config/configuration';
-import { applyGlobalPrefix, buildOpenApiConfig } from './configure-http-app';
+import { applyGlobalPrefix, createOpenApiDocument } from './configure-http-app';
 
 /**
  * Writes the API's OpenAPI document to `openapi.json` (this package's root),
@@ -24,12 +23,9 @@ async function exportOpenApi(): Promise<void> {
     logger: false,
   });
   applyGlobalPrefix(app);
-  const document = SwaggerModule.createDocument(
-    app,
-    // Preview mode instantiates no provider, so read the same configuration
-    // factory ConfigModule uses rather than ConfigService.
-    buildOpenApiConfig(configuration()),
-  );
+  // Preview mode instantiates no provider, so read the same configuration
+  // factory ConfigModule uses rather than ConfigService.
+  const document = createOpenApiDocument(app, configuration());
   const outputPath = resolve(__dirname, '../openapi.json');
   writeFileSync(outputPath, `${JSON.stringify(document, null, 2)}\n`);
   await app.close();

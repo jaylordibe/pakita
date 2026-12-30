@@ -6,7 +6,6 @@ import { FILE_STORAGE_ADAPTER } from '../src/common/storage/adapters/file-storag
 import { RefreshTokenService } from '../src/modules/auth/refresh-token.service';
 import { FileCleanupHandler } from '../src/modules/files/file-cleanup.handler';
 import { FilesService } from '../src/modules/files/files.service';
-import { UsersService } from '../src/modules/users/users.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { buildPdf, buildPng } from './fixtures/files';
 import { pauseAfter, pauseBefore, runRace } from './setup/barrier';
@@ -657,11 +656,11 @@ describe('Profile image (e2e)', () => {
     expect(login.body.user.profileImage.id).toBe(secondFile);
   });
 
-  // An edit already past its first read when the account is erased must not
+  // An edit already past its access check when the account is erased must not
   // write personal data back onto the anonymised row.
   it('refuses an in-flight profile edit once the account was erased', async () => {
     const user = await createRegularUser(app, 'erase-race@example.com');
-    const paused = pauseBefore(app.get(UsersService), 'findById');
+    const paused = pauseBefore(prisma, '$transaction');
     try {
       const edit = Promise.allSettled([
         editProfile(user.token, { firstName: 'Restored' }),

@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 
-import type {
-  AccountCapabilities,
-  AccountSummary,
-  LiveState,
-  PlaylistView,
-  Song,
-  SongSummary,
-  SyncStatus,
-  WorkspaceSummary,
+import {
+  type AccountCapabilities,
+  type AccountSummary,
+  type LiveState,
+  type PlaylistView,
+  type Song,
+  type SongSummary,
+  type SyncStatus,
+  type WorkspaceSummary,
+  LIBRARY_LIST_LIMIT,
 } from '../../../shared/ipc-contract';
 import { apiConstraints } from '../../../shared/api/constraints';
 import { importLyrics, type LyricsImport } from '../../../shared/lyrics-import';
@@ -22,6 +23,7 @@ import AddToPlaylist from '../components/AddToPlaylist.vue';
 import AppIcon, { type IconName } from '../components/AppIcon.vue';
 import AppShell from '../components/AppShell.vue';
 import BiblePanel from '../components/BiblePanel.vue';
+import LeavePrompt from '../components/LeavePrompt.vue';
 import CopyToWorkspace from '../components/CopyToWorkspace.vue';
 import InvitationsPanel from '../components/InvitationsPanel.vue';
 import PlaylistsPanel from '../components/PlaylistsPanel.vue';
@@ -38,6 +40,7 @@ import { messageOf } from '../errors';
 import { useSignOut } from '../sign-out';
 import { vTooltip } from '../tooltip';
 import { changesText } from '../unsent';
+import { leave } from '../unsaved-changes';
 
 const props = defineProps<{
   account: AccountSummary;
@@ -68,7 +71,8 @@ async function loadOtherWorkspaces(): Promise<void> {
       (workspace) => workspace.id !== props.workspaceId,
     );
   } catch {
-    // Offline: copying is not offered until the next time this view opens.
+    // Offline: asked again when the server answers.
+    isAnswerOwed = true;
   }
 }
 
@@ -104,6 +108,8 @@ async function loadCapabilities(): Promise<void> {
 const tab = ref<Tab>('show');
 const search = ref('');
 const songs = ref<SongSummary[]>([]);
+/** The library is shown up to this many songs; the rest by searching. */
+const hasMoreSongs = ref(false);
 const selectedSong = ref<Song | null>(null);
 const arrangementId = ref<string | null>(null);
 // New song opens a blank editor. Paste song reads the clipboard and opens the
@@ -115,7 +121,6 @@ const pastedText = ref('');
 // Each new song gets an editor of its own: a second New song or Paste song
 // never reopens the one already open.
 const newSongCount = ref(0);
-const songEditor = ref<InstanceType<typeof SongEditor> | null>(null);
 
 function startNewSong(fromPaste: LyricsImport | null, text = ''): void {
   draft.value = fromPaste;
@@ -124,15 +129,9 @@ function startNewSong(fromPaste: LyricsImport | null, text = ''): void {
   editing.value = 'new';
 }
 
-/** Runs `then`, after asking when the song editor holds unsaved changes. */
-function leaveEditor(then: () => void): void {
-  if (songEditor.value) songEditor.value.leave(then);
-  else then();
-}
-
 function chooseTab(next: Tab): void {
   if (next === tab.value) return;
-  leaveEditor(() => {
+  leave(() => {
     tab.value = next;
   });
 }
@@ -234,6 +233,7 @@ const syncLabel = computed(() => {
     waiting ? `${state} · ${waiting}` : state;
   if (needsSignIn.value) return withWaiting('Signed out');
   if (status.state === 'offline') return withWaiting('Offline');
+  if (status.state === 'update-required') return withWaiting('Update needed');
   if (status.state === 'error') return withWaiting('Sync failed');
   if (waiting) return waiting;
   return syncTime.value ? `Synced ${syncTime.value}` : 'Not synced yet';
@@ -257,7 +257,11 @@ const syncHint = computed(() => {
   return `${syncDetail.value} Click to sync now.`;
 });
 
-/** The sync pill, pressed: sign in when signed out, else sync now. */
+/**
+ * The sync pill, pressed: sign in when signed out, else sync now. Signing in
+ * asks nothing about unsaved changes: this view, with whatever is being
+ * edited, stays as it is underneath (App.vue) and can then be saved.
+ */
 function onSyncPill(): void {
   if (needsSignIn.value) emit('signIn');
   else if (syncStatus.value.state !== 'syncing') void syncNow();
@@ -279,7 +283,9 @@ const problemLabel = computed(() => {
 });
 
 async function refreshLibrary(): Promise<void> {
-  songs.value = await window.pakita.library.listSongs(search.value, false);
+  const listed = await window.pakita.library.listSongs(search.value, false);
+  hasMoreSongs.value = listed.length > LIBRARY_LIST_LIMIT;
+  songs.value = listed.slice(0, LIBRARY_LIST_LIMIT);
 }
 
 /** A song chosen in the library: the editor, once left, closes for it. */
@@ -299,8 +305,11 @@ async function selectSong(songId: string): Promise<void> {
 // across edits (ids change; names don't). A read overtaken by another
 // choice is dropped.
 let songRead = 0;
+/** The song being read, which is not `selectedSong` yet. */
+let songBeingRead: string | null = null;
 async function loadSong(songId: string): Promise<void> {
   const read = ++songRead;
+  songBeingRead = songId;
   const previous = selectedSong.value;
   const previousName =
     previous?.id === songId
@@ -310,6 +319,7 @@ async function loadSong(songId: string): Promise<void> {
       : undefined;
   const song = await window.pakita.library.getSong(songId);
   if (read !== songRead) return;
+  songBeingRead = null;
   selectedSong.value = song;
   const arrangements = song?.arrangements ?? [];
   arrangementId.value =
@@ -319,10 +329,12 @@ async function loadSong(songId: string): Promise<void> {
 }
 
 // After a synchronisation or a save, the selected song as it now is, wherever the
-// grid is: a refresh never moves the operator off what they are showing.
+// grid is: a refresh never moves the operator off what they are showing, nor
+// off the song they just chose.
 async function refreshSelectedSong(): Promise<void> {
-  if (selectedSong.value && editing.value === null) {
-    await loadSong(selectedSong.value.id);
+  const songId = songBeingRead ?? selectedSong.value?.id;
+  if (songId && editing.value === null) {
+    await loadSong(songId);
   }
 }
 
@@ -598,13 +610,30 @@ watch(
   },
 );
 
+// Offline, the church's name and what the person may do are unknown: ask
+// again once the server answers, or once the session is restored.
+let isAnswerOwed = false;
+function askServer(): void {
+  isAnswerOwed = false;
+  void loadOtherWorkspaces();
+  void loadCapabilities();
+}
+watch(
+  () => props.account.isSignedIn,
+  (isSignedIn) => {
+    if (isSignedIn) askServer();
+  },
+);
+
 const unsubscribes: Array<() => void> = [];
 onMounted(async () => {
   unsubscribes.push(
     window.pakita.sync.onStatus((status) => {
       syncStatus.value = status;
+      if (status.state === 'offline') isAnswerOwed = true;
       // A synchronisation succeeded: the session is live again.
       if (status.state === 'idle' && status.lastSyncedAt) {
+        if (isAnswerOwed) askServer();
         if (!props.account.isSignedIn) emit('stateChanged');
       }
     }),
@@ -615,8 +644,7 @@ onMounted(async () => {
   );
   syncStatus.value = await window.pakita.sync.getStatus();
   await refreshLibrary();
-  void loadOtherWorkspaces();
-  void loadCapabilities();
+  askServer();
 });
 onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
 </script>
@@ -660,7 +688,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
         v-if="props.account.isSignedIn"
         role="menuitem"
         class="menu-item"
-        @click="emit('changeWorkspace')"
+        @click="leave(() => emit('changeWorkspace'))"
       >
         <AppIcon name="church" />
         Change church
@@ -681,7 +709,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
         role="menuitem"
         class="menu-item"
         data-testid="sign-out"
-        @click="signOut"
+        @click="leave(() => void signOut())"
       >
         <AppIcon name="log-out" />
         Sign out
@@ -689,6 +717,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
     </template>
 
     <div class="workspace">
+      <LeavePrompt />
       <BiblePanel v-if="tab === 'bible'" />
       <PlaylistsPanel v-else-if="tab === 'playlists'" />
       <StylesPanel v-else-if="tab === 'styles'" />
@@ -699,7 +728,10 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
           <section class="library panel-list" aria-label="Library">
             <div class="panel-head">
               <h1>Library</h1>
-              <span class="count">{{ songs.length }}</span>
+              <span class="count"
+                >{{ songs.length.toLocaleString('en')
+                }}{{ hasMoreSongs ? '+' : '' }}</span
+              >
               <button
                 v-tooltip="
                   `Paste song: make a song from the lyrics on the clipboard`
@@ -707,7 +739,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                 class="ghost icon-only"
                 data-testid="paste-song"
                 aria-label="Paste song"
-                @click="leaveEditor(() => void pasteSong())"
+                @click="leave(() => void pasteSong())"
               >
                 <AppIcon name="copy" />
               </button>
@@ -716,7 +748,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                 class="ghost icon-only"
                 data-testid="new-song"
                 aria-label="New song"
-                @click="leaveEditor(() => startNewSong(null))"
+                @click="leave(() => startNewSong(null))"
               >
                 <AppIcon name="plus" />
               </button>
@@ -742,14 +774,26 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                       : undefined
                   "
                   :data-testid="`library-song-${song.title}`"
-                  @click="leaveEditor(() => void showSong(song.id))"
+                  @click="leave(() => void showSong(song.id))"
                 >
                   <span class="item-title">{{ song.title }}</span>
                   <UnsentMark :state="song.unsent" />
                 </button>
               </li>
               <li v-if="songs.length === 0" class="list-empty">
-                No songs yet.
+                {{
+                  search.trim()
+                    ? `No song matches “${search.trim()}”.`
+                    : 'No songs yet.'
+                }}
+              </li>
+              <li
+                v-if="hasMoreSongs"
+                class="list-empty"
+                data-testid="library-more"
+              >
+                Showing the first {{ songs.length.toLocaleString('en') }} songs.
+                Search to find the others.
               </li>
             </ul>
           </section>
@@ -760,10 +804,8 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
             :focused-index="focusedEntryIndex"
             :live-index="liveEntryIndex"
             @service="onService"
-            @focus="(index: number) => leaveEditor(() => focusEntry(index))"
-            @present="
-              (index: number) => leaveEditor(() => void presentEntry(index))
-            "
+            @focus="(index: number) => leave(() => focusEntry(index))"
+            @present="(index: number) => leave(() => void presentEntry(index))"
           />
         </aside>
 
@@ -782,7 +824,6 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
             />
             <SongEditor
               v-else
-              ref="songEditor"
               :key="
                 editing === 'new' ? `new-${newSongCount}` : selectedSong?.id
               "
@@ -961,10 +1002,23 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
 /* ---------- Content ---------- */
 
 .workspace {
-  /* Fills the shell's content area, so every panel runs the full height. */
+  /* Fills the shell's content area: the open mode takes whatever height a
+     question above it leaves. */
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-width: 0;
   min-height: 0;
+}
+
+.workspace > :last-child {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.workspace > .confirm {
+  margin: 0.6rem 0.75rem;
 }
 
 /* The Show workspace: the sources (library over playlist) beside the

@@ -23,9 +23,9 @@ import { PermissionLoaderService } from '../../authorization/permission-loader.s
 import { WorkspaceOwnershipPolicy } from '../workspace-ownership.policy';
 import { WorkspaceRoleAssignmentPolicy } from '../workspace-role-assignment.policy';
 import {
-  describeTenure,
+  joinWorkspace,
   type MembershipTenureSnapshot,
-} from '../memberships/workspace-memberships.service';
+} from '../memberships/workspace-join';
 import { CreateWorkspaceInvitationDto } from './dto/create-workspace-invitation.dto';
 import type { WorkspaceInvitationRow } from './dto/workspace-invitation-response.dto';
 
@@ -511,7 +511,7 @@ export class WorkspaceInvitationsService {
         // Under the workspace lock, which every roster change takes, so the
         // inviter's authority read here is the authority they hold as this
         // commits — not one a suspension or demotion has just taken away.
-        await this.assertInviterMayStillAssign(invitation);
+        await this.assertInviterMayStillAssign(transaction, invitation);
 
         const consumed = await transaction.workspaceInvitation.updateMany({
           where: {
@@ -533,73 +533,22 @@ export class WorkspaceInvitationsService {
           throw new InvitationAlreadyConsumedError();
         }
 
-        // Read BEFORE the upsert: this is the last moment the tenure about to be
-        // overwritten is still readable, and `audit_logs` is where this template
-        // keeps membership history.
-        const previous = await transaction.workspaceMembership.findUnique({
-          where: {
-            workspaceId_userId: {
-              workspaceId: invitation.workspaceId,
-              userId: actorId,
-            },
-          },
-          select: {
-            status: true,
-            joinedAt: true,
-            endedAt: true,
-            role: { select: { name: true } },
-          },
-        });
-
-        // The membership as it is NOW, under the workspace lock — not as it
-        // was when the invitation was sent. Only a former member re-joins;
-        // overwriting a current one would let a stale link lift a suspension
-        // or demote an owner. Throwing rolls the consume above back, so the
-        // invitation stays pending.
-        if (
-          previous &&
-          (previous.status as WorkspaceMembershipStatus) !==
-            WorkspaceMembershipStatus.LEFT
-        ) {
-          throw Errors.resourceConflict(
-            'You already have a membership in this workspace',
-          );
-        }
-
-        // Upsert, because someone who previously LEFT still owns the only row
-        // `@@unique([workspaceId, userId])` will ever allow. `joinedAt` is
-        // rewritten on that path deliberately — this IS the day they joined
-        // again — where an invitation that was merely SENT must never touch it.
-        const membership = await transaction.workspaceMembership.upsert({
-          where: {
-            workspaceId_userId: {
-              workspaceId: invitation.workspaceId,
-              userId: actorId,
-            },
-          },
-          create: {
+        // Refusing rolls the consume above back, so the invitation stays
+        // pending.
+        const { membership, previousTenure } = await joinWorkspace(
+          transaction,
+          {
             workspaceId: invitation.workspaceId,
             userId: actorId,
             roleId: invitation.roleId,
-            status: WorkspaceMembershipStatus.ACTIVE,
-            joinedAt: now,
             invitedBy: invitation.invitedBy,
-            createdBy: actorId,
-            updatedBy: actorId,
+            actorId,
+            now,
+            alreadyMemberMessage:
+              'You already have a membership in this workspace',
           },
-          update: {
-            roleId: invitation.roleId,
-            status: WorkspaceMembershipStatus.ACTIVE,
-            joinedAt: now,
-            endedAt: null,
-            updatedBy: actorId,
-          },
-          select: { id: true },
-        });
-        return {
-          membershipId: membership.id,
-          previousTenure: previous ? describeTenure(previous) : null,
-        };
+        );
+        return { membershipId: membership.id, previousTenure };
       });
     } catch (error) {
       if (error instanceof InvitationAlreadyConsumedError) {
@@ -683,15 +632,21 @@ export class WorkspaceInvitationsService {
    *
    * Reported as INVITATION_INVALID: the invitee can do nothing about the
    * inviter's authority, and the remedy is a fresh invitation either way.
+   *
+   * Every read, the inviter's grants included, runs on `transaction`: never
+   * the grants cache, and never a second connection.
    */
-  private async assertInviterMayStillAssign(invitation: {
-    workspaceId: string;
-    invitedBy: string | null;
-    roleId: string;
-  }): Promise<void> {
+  private async assertInviterMayStillAssign(
+    transaction: Prisma.TransactionClient,
+    invitation: {
+      workspaceId: string;
+      invitedBy: string | null;
+      roleId: string;
+    },
+  ): Promise<void> {
     const inviter = invitation.invitedBy
-      ? await this.prisma.scoped.user.findFirst({
-          where: { id: invitation.invitedBy, isActive: true },
+      ? await transaction.user.findFirst({
+          where: { id: invitation.invitedBy, isActive: true, deletedAt: null },
           select: { id: true },
         })
       : null;
@@ -699,16 +654,21 @@ export class WorkspaceInvitationsService {
       throw Errors.invitationInvalid();
     }
     const inviterAbility =
-      await this.permissionCheckService.createAbilityForUser(inviter.id);
+      await this.permissionCheckService.createAbilityForUserWithin(
+        transaction,
+        inviter.id,
+      );
     try {
       const role = await this.workspaceRoleAssignmentPolicy.loadAssignableRole(
         invitation.roleId,
+        transaction,
       );
       await this.workspaceRoleAssignmentPolicy.assertMayAssign(
         invitation.workspaceId,
         inviter.id,
         role,
         inviterAbility,
+        { client: transaction },
       );
     } catch (error) {
       if (

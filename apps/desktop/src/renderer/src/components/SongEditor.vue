@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 
+import { songSectionKindValues } from '../../../shared/api/enums';
 import type { Song, SongInput, StyleItem } from '../../../shared/ipc-contract';
 import type { LyricsImport } from '../../../shared/lyrics-import';
 import {
@@ -44,6 +45,7 @@ import TextBoxEditor from './TextBoxEditor.vue';
 import StyleBar from './StyleBar.vue';
 import ThemePreview from './ThemePreview.vue';
 import { vTooltip } from '../tooltip';
+import { leave, useUnsavedChanges } from '../unsaved-changes';
 
 // The song editor works as a presentation editor does: the song is its
 // slides, in the order they are sung, each standing on its own. Click one to
@@ -52,15 +54,6 @@ import { vTooltip } from '../tooltip';
 // slide names the part of the song it is in (Verse 1, Chorus…), which colours
 // it; on save, neighbouring slides of a part are stored together, and a part
 // sung twice is stored once (song-slides.ts).
-
-const SECTION_KINDS: SectionKind[] = [
-  'verse',
-  'chorus',
-  'bridge',
-  'intro',
-  'outro',
-  'custom',
-];
 
 const props = defineProps<{
   song: Song | null;
@@ -74,6 +67,10 @@ const emit = defineEmits<{
   cancel: [];
   review: [];
 }>();
+
+// The version the edit is made from: a newer copy of the song arriving while
+// it is edited must not pass for the one the operator started with.
+const openedSyncVersion = props.song?.syncVersion;
 
 const title = ref(props.song?.title ?? props.draft?.title ?? '');
 const artist = ref(props.song?.artist ?? '');
@@ -120,26 +117,12 @@ const snapshot = () =>
     songContentOf(versions, defaultIndex.value),
   ]);
 const asOpened = snapshot();
-// Leaving a changed song asks first: Review, or the operator choosing
-// something else (another song, a playlist entry, another mode).
-const pendingLeave = shallowRef<{
-  readonly message: string;
-  readonly leave: () => void;
-} | null>(null);
-function leave(
-  then: () => void,
-  message = 'Leaving loses your changes to this song.',
-): void {
-  if (snapshot() === asOpened && !hasUnappliedLyrics()) then();
-  else pendingLeave.value = { message, leave: then };
-}
 function review(): void {
   leave(
     () => emit('review'),
     'Going back to the preview loses your changes to this song.',
   );
 }
-defineExpose({ leave });
 const errorMessage = ref<string | null>(null);
 /**
  * The song was saved elsewhere since it was opened here: the operator keeps
@@ -157,6 +140,18 @@ const lyricsDraft = ref<string | null>(null);
 let lyricsAsOpened = '';
 const hasUnappliedLyrics = () =>
   lyricsDraft.value !== null && lyricsDraft.value !== lyricsAsOpened;
+/** Closes the text, asking first when it holds changes not applied yet. */
+function closeLyrics(then: () => void = () => undefined): void {
+  const close = (): void => {
+    lyricsDraft.value = null;
+    then();
+  };
+  if (hasUnappliedLyrics()) {
+    leave(close, 'This loses the lyrics you are editing.');
+  } else {
+    close();
+  }
+}
 /** The slides the text would make, for its count and for Apply. */
 const lyricsSlides = computed(() =>
   lyricsDraft.value === null
@@ -540,6 +535,14 @@ function changeCopiesToo(): void {
   copyOffer.value = null;
 }
 
+useUnsavedChanges(
+  () =>
+    snapshot() !== asOpened ||
+    hasUnappliedLyrics() ||
+    (isEditingText.value && textDraft.value !== (current.value?.text ?? '')),
+  'Leaving loses your changes to this song.',
+);
+
 function stopTextEdit(): void {
   isEditingText.value = false;
 }
@@ -567,7 +570,20 @@ const editingText = computed(() => {
 
 // ---------- Versions ----------
 
+// The lyrics edited as text are one version's: they are closed before
+// another version is shown, so they are never applied to the wrong one.
 function chooseVersion(index: number): void {
+  closeLyrics(() => showVersion(index));
+}
+
+function onVersionChosen(event: Event): void {
+  const menu = event.target as HTMLSelectElement;
+  chooseVersion(Number(menu.value));
+  // Names the version shown, which stays while the question is open.
+  menu.value = String(activeIndex.value);
+}
+
+function showVersion(index: number): void {
   activeIndex.value = index;
   stopTextEdit();
   openAt.value = 0;
@@ -575,22 +591,28 @@ function chooseVersion(index: number): void {
 
 /** Another version, starting as a copy of the one shown. */
 function addVersion(): void {
-  versions.push({
-    name: `Version ${versions.length + 1}`,
-    slides: active.value.slides.map((slide) => ({
-      ...slide,
-      uid: nextSlideUid(),
-    })),
+  closeLyrics(() => {
+    versions.push({
+      name: `Version ${versions.length + 1}`,
+      slides: active.value.slides.map((slide) => ({
+        ...slide,
+        uid: nextSlideUid(),
+      })),
+    });
+    showVersion(versions.length - 1);
   });
-  chooseVersion(versions.length - 1);
 }
 
 function removeVersion(index: number): void {
   if (versions.length === 1) return;
+  closeLyrics(() => removeVersionNow(index));
+}
+
+function removeVersionNow(index: number): void {
   versions.splice(index, 1);
   if (defaultIndex.value === index) defaultIndex.value = 0;
   else if (defaultIndex.value > index) defaultIndex.value -= 1;
-  chooseVersion(
+  showVersion(
     activeIndex.value === index
       ? defaultIndex.value
       : activeIndex.value > index
@@ -652,8 +674,7 @@ async function save(isOverwriting = false): Promise<void> {
     styleId: styleId.value,
     sections,
     arrangements,
-    ...(props.song &&
-      !isOverwriting && { expectedSyncVersion: props.song.syncVersion }),
+    ...(!isOverwriting && { expectedSyncVersion: openedSyncVersion }),
   };
   try {
     if (!props.song) {
@@ -672,7 +693,8 @@ async function save(isOverwriting = false): Promise<void> {
 </script>
 
 <template>
-  <form class="song-editor" @submit.prevent="save()">
+  <!-- Still while it saves: a word typed meanwhile would go with the editor. -->
+  <form class="song-editor" :inert="isSaving" @submit.prevent="save()">
     <header class="song-head">
       <div class="song-names">
         <input
@@ -735,7 +757,7 @@ async function save(isOverwriting = false): Promise<void> {
         class="size-sm"
         :aria-pressed="lyricsDraft !== null"
         data-testid="song-edit-all-lyrics"
-        @click="lyricsDraft === null ? editAllLyrics() : (lyricsDraft = null)"
+        @click="lyricsDraft === null ? editAllLyrics() : closeLyrics()"
       >
         <AppIcon name="pencil" />
         Edit all lyrics
@@ -765,22 +787,8 @@ async function save(isOverwriting = false): Promise<void> {
         {{ isSaving ? 'Saving…' : 'Save' }}
       </button>
     </header>
-    <div v-if="pendingLeave" class="confirm" role="alert">
-      <span class="grow">{{ pendingLeave.message }}</span>
-      <button type="button" class="size-sm" @click="pendingLeave = null">
-        Keep editing
-      </button>
-      <button
-        type="button"
-        class="size-sm danger"
-        data-testid="song-leave-confirm"
-        @click="pendingLeave.leave()"
-      >
-        Discard changes
-      </button>
-    </div>
     <div
-      v-else-if="isChangedElsewhere && song"
+      v-if="isChangedElsewhere && song"
       class="confirm"
       role="alert"
       data-testid="song-changed-elsewhere"
@@ -890,9 +898,7 @@ async function save(isOverwriting = false): Promise<void> {
         <select
           :value="activeIndex"
           data-testid="version-select"
-          @change="
-            chooseVersion(Number(($event.target as HTMLSelectElement).value))
-          "
+          @change="onVersionChosen"
         >
           <option
             v-for="(version, index) in versions"
@@ -1194,7 +1200,11 @@ async function save(isOverwriting = false): Promise<void> {
             data-testid="slide-kind"
             @change="changeKind"
           >
-            <option v-for="kind in SECTION_KINDS" :key="kind" :value="kind">
+            <option
+              v-for="kind in songSectionKindValues"
+              :key="kind"
+              :value="kind"
+            >
               {{ kind }}
             </option>
           </select>

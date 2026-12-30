@@ -8,10 +8,8 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
-import {
-  AppExceptionPayload,
-  ErrorResponseBody,
-} from '../errors/app-exception';
+import { ErrorResponseDto } from '../dto/error-response.dto';
+import { AppExceptionPayload } from '../errors/app-exception';
 import { ErrorCode } from '../errors/error-code.enum';
 import { redactUrlSecrets } from '../util/redact-url-secrets.util';
 
@@ -94,7 +92,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     const translated = this.translate(exception);
 
-    const body: ErrorResponseBody = {
+    const body: ErrorResponseDto = {
       statusCode: translated.status,
       error: HTTP_REASON[translated.status] ?? 'Error',
       errorCode: translated.errorCode,

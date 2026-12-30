@@ -53,10 +53,11 @@ export interface AttachFileInput {
 // writing the row and finishing; no live upload takes anywhere near this long.
 const STALE_PROCESSING_MILLISECONDS = 15 * 60 * 1000;
 // A direct upload's URL lives as long as a signed URL may (an hour, clamped
-// centrally); the row stays completable a little longer, so an upload that
-// finished just before the URL expired can still be completed.
+// centrally), but storage checks it only when the transfer STARTS. The row stays
+// completable for as long as the largest file may take on a slow connection
+// (1 GiB at 0.5 Mbit/s is under five hours).
 const DIRECT_UPLOAD_URL_TTL_SECONDS = 60 * 60;
-const DIRECT_UPLOAD_COMPLETE_GRACE_MILLISECONDS = 15 * 60 * 1000;
+const DIRECT_UPLOAD_COMPLETE_WINDOW_MILLISECONDS = 6 * 60 * 60 * 1000;
 // Enough of a file's start for `file-type` to identify any container it knows.
 const CONTENT_SNIFF_BYTES = 4100;
 
@@ -283,9 +284,6 @@ export class FilesService {
       `.${accepted.extension}`,
     );
     const fileName = sanitizeFileName(input.fileName, accepted.extension);
-    const urlExpiresAt = new Date(
-      Date.now() + DIRECT_UPLOAD_URL_TTL_SECONDS * 1000,
-    );
     const row = await this.prisma.fileAsset.create({
       data: {
         uploadedBy: input.actorId,
@@ -298,7 +296,7 @@ export class FilesService {
         sha256: input.sha256Base64,
         fileName,
         expiresAt: new Date(
-          urlExpiresAt.getTime() + DIRECT_UPLOAD_COMPLETE_GRACE_MILLISECONDS,
+          Date.now() + DIRECT_UPLOAD_COMPLETE_WINDOW_MILLISECONDS,
         ),
       },
     });
@@ -330,6 +328,27 @@ export class FilesService {
         'File storage is unavailable. Please try again.',
       );
     }
+  }
+
+  /**
+   * The bytes one person's unfinished or not yet attached direct uploads take,
+   * or may take, in storage. A resource with a storage limit counts them when
+   * it signs another, or starting uploads without attaching them would store
+   * past the limit.
+   */
+  async unattachedDirectUploadBytes(
+    actorId: string,
+    purpose: FilePurpose,
+  ): Promise<number> {
+    const total = await this.prisma.fileAsset.aggregate({
+      where: {
+        uploadedBy: actorId,
+        purpose,
+        status: { in: [...UNATTACHED_STATUSES] },
+      },
+      _sum: { sizeBytes: true },
+    });
+    return total._sum.sizeBytes ?? 0;
   }
 
   /**

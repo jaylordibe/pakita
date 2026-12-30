@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, type SongSection } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type { AppAbility } from '../../common/authorization/app-ability';
-import { buildOrderBy } from '../../common/dto/meta-query.dto';
+import { buildOrderBy, SortOrder } from '../../common/dto/meta-query.dto';
 import { PaginationMeta } from '../../common/dto/paginated-response.dto';
 import { AuditService } from '../../common/audit/audit.service';
 import { Errors } from '../../common/errors/errors';
@@ -55,22 +55,21 @@ export class SongsService {
     dto: CreateSongDto,
     actorId: string,
   ): Promise<SongWithContent> {
+    rejectNullFields(dto, ['id']);
     const arrangements = resolveArrangements(dto.sections, dto.arrangements);
     assertShortcutKeysUnique(dto.sections, []);
-    if (dto.id) {
-      const held = await this.prisma.song.findUnique({
-        where: { id: dto.id },
-        select: RETRIED_CREATE_SELECT,
-      });
-      if (isRetriedCreate(held, workspaceId, actorId)) {
-        return this.loadById(workspaceId, dto.id);
-      }
-    }
     const songId = await this.prisma.$transaction(async (transaction) => {
       const syncVersion = await this.syncVersionService.claimNextVersion(
         transaction,
         workspaceId,
       );
+      if (dto.id) {
+        const held = await transaction.song.findUnique({
+          where: { id: dto.id },
+          select: RETRIED_CREATE_SELECT,
+        });
+        if (isRetriedCreate(held, workspaceId, actorId)) return dto.id;
+      }
       const song = await transaction.song.create({
         data: {
           ...(dto.id && { id: dto.id }),
@@ -120,7 +119,12 @@ export class SongsService {
       this.prisma.scoped.song.findMany({
         where,
         include: SONG_CONTENT_INCLUDE,
-        orderBy: buildOrderBy(query, SONG_SORTABLE_COLUMNS, 'title'),
+        orderBy: buildOrderBy(
+          query,
+          SONG_SORTABLE_COLUMNS,
+          'title',
+          SortOrder.ASC,
+        ),
         skip: (page - 1) * perPage,
         take: perPage,
       }),

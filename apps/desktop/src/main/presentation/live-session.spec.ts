@@ -216,4 +216,38 @@ describe('LiveSession', () => {
     });
     expect(lookOfSlide(state, state.slides[0])).toEqual(look);
   });
+
+  it('keeps another church’s background on screen, and drops it at Stop or the next start', () => {
+    const chosen = {
+      look: { ...BLACK_BACKGROUND, color: '#112233' },
+      backgroundId: 'background-1',
+    };
+    const session = new LiveSession();
+    const backgroundId = () => session.snapshot('showing').backgroundId;
+    const present = () => session.start(SOURCE, 'Song', slides, look);
+    present();
+    session.setBackground(chosen);
+
+    session.forgetBackground();
+    expect(backgroundId()).toBe('background-1');
+    session.stop();
+    expect(session.snapshot('off').background).toEqual(BLACK_BACKGROUND);
+
+    present();
+    session.setBackground(chosen);
+    session.forgetBackground();
+    present();
+    expect(backgroundId()).toBeNull();
+
+    // Chosen again since: this church's own, kept.
+    session.setBackground(chosen);
+    session.forgetBackground();
+    session.setBackground(chosen);
+    session.stop();
+    expect(backgroundId()).toBe('background-1');
+
+    // Not presenting: gone at once.
+    session.forgetBackground();
+    expect(backgroundId()).toBeNull();
+  });
 });

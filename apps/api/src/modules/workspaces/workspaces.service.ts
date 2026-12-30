@@ -8,6 +8,7 @@ import { WorkspaceMembershipStatus } from '../../common/enums/workspace-membersh
 import { SeededRoleName } from '../../common/enums/seeded-role-name.enum';
 import { Errors } from '../../common/errors/errors';
 import { buildAuditSnapshot } from '../../common/util/audit-snapshot.util';
+import { rejectNullFields } from '../../common/util/reject-null-fields.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AbilityScopedQueryService } from '../authorization/ability-scoped-query.service';
 import { PermissionCheckService } from '../authorization/permission-check.service';
@@ -234,6 +235,7 @@ export class WorkspacesService {
     ability: AppAbility,
     actorId: string,
   ): Promise<Workspace> {
+    rejectNullFields(dto, ['name', 'slug', 'isActive']);
     const existing = await this.findById(id, ability);
     this.assertMayAct(ability, 'update', existing);
 
@@ -247,20 +249,41 @@ export class WorkspacesService {
       }
     }
 
-    const updated = await this.prisma.workspace.update({
-      where: { id },
-      data: {
-        name: dto.name,
-        slug: dto.slug,
-        description: dto.description,
-        isActive: dto.isActive,
-        updatedBy: actorId,
-      },
-    });
+    const { updated, isActiveChanged, affectedUserIds } =
+      await this.prisma.$transaction(async (transaction) => {
+        // Every roster change takes this lock too, so the roster read below is
+        // the one whose access this change gives or withdraws.
+        const current = await this.lockLive(transaction, id);
+        const isActiveChanged =
+          dto.isActive !== undefined && dto.isActive !== current.isActive;
+        // It shuts everyone out, the owner included, so it takes the authority
+        // to delete the workspace. Editing its profile is not enough.
+        if (isActiveChanged) this.assertMayAct(ability, 'delete', current);
+        return {
+          isActiveChanged,
+          updated: await transaction.workspace.update({
+            where: { id },
+            data: {
+              name: dto.name,
+              slug: dto.slug,
+              description: dto.description,
+              isActive: dto.isActive,
+              updatedBy: actorId,
+            },
+          }),
+          affectedUserIds: isActiveChanged
+            ? await findRosterUserIds(transaction, id)
+            : [],
+        };
+      });
+    await this.invalidateGrantsFor(affectedUserIds);
     await this.auditService.record({
       action: 'workspace.updated',
       actorId,
-      metadata: { workspaceId: id },
+      metadata: {
+        workspaceId: id,
+        ...(isActiveChanged && { isActive: updated.isActive }),
+      },
     });
     return updated;
   }
@@ -277,32 +300,17 @@ export class WorkspacesService {
     const existing = await this.findById(id, ability);
     this.assertMayAct(ability, 'delete', existing);
 
-    // Read the roster BEFORE the delete: these are the users whose authority is
-    // about to change. Every status, not just ACTIVE — a suspended member holds
-    // no authority now, but a cached grant set written while they were active
-    // could still be live, and this is the moment to retire it.
-    const memberships = await this.prisma.workspaceMembership.findMany({
-      where: { workspaceId: id },
-      select: { userId: true },
-    });
-
-    await this.prisma.workspace.update({
-      where: { id },
-      data: { deletedAt: new Date(), deletedBy: actorId },
-    });
-
-    // Everyone on the roster just lost their workspace-scoped grants. Grants are
-    // cached per user, so each cached copy must be dropped — otherwise they keep
-    // authority over a workspace nobody can see any more, until the TTL expires.
-    //
-    // This list is the whole roster, which a product may grow very large, and
-    // this loop is serial. It is acceptable here because soft-deleting a
-    // workspace is a rare, human-initiated action, not a hot path — but a
-    // template that grows a bulk-tenant-deletion feature should move it to the
-    // queue rather than let one request fan out unboundedly.
-    for (const membership of memberships) {
-      await this.permissionLoaderService.invalidateUser(membership.userId);
-    }
+    const affectedUserIds = await this.prisma.$transaction(
+      async (transaction) => {
+        await this.lockLive(transaction, id);
+        await transaction.workspace.update({
+          where: { id },
+          data: { deletedAt: new Date(), deletedBy: actorId },
+        });
+        return findRosterUserIds(transaction, id);
+      },
+    );
+    await this.invalidateGrantsFor(affectedUserIds);
 
     await this.auditService.record({
       action: 'workspace.soft_deleted',
@@ -312,4 +320,47 @@ export class WorkspacesService {
       metadata: { workspaceId: id, snapshot: buildAuditSnapshot(existing) },
     });
   }
+
+  /** The workspace as it is now, locked against every roster change. */
+  private async lockLive(
+    transaction: Prisma.TransactionClient,
+    id: string,
+  ): Promise<Workspace> {
+    await this.workspaceOwnershipPolicy.lockWorkspace(transaction, id);
+    const workspace = await transaction.workspace.findFirst({
+      where: { id, deletedAt: null },
+    });
+    if (!workspace) {
+      throw Errors.resourceNotFound('Workspace');
+    }
+    return workspace;
+  }
+
+  /**
+   * Drops the cached grants of everyone whose access to a workspace changed.
+   *
+   * Serial over the whole roster, which is acceptable because deleting or
+   * deactivating a workspace is a rare, human-initiated action. A bulk version
+   * of either belongs on the queue.
+   */
+  private async invalidateGrantsFor(userIds: string[]): Promise<void> {
+    for (const userId of userIds) {
+      await this.permissionLoaderService.invalidateUser(userId);
+    }
+  }
+}
+
+/**
+ * Everyone on the roster, whatever their status: a suspended member holds no
+ * authority now, but grants cached while they were active may still be live.
+ */
+async function findRosterUserIds(
+  transaction: Prisma.TransactionClient,
+  workspaceId: string,
+): Promise<string[]> {
+  const memberships = await transaction.workspaceMembership.findMany({
+    where: { workspaceId },
+    select: { userId: true },
+  });
+  return memberships.map((membership) => membership.userId);
 }

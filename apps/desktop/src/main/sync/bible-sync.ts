@@ -44,11 +44,13 @@ export class BibleIntegrityError extends Error {
  * against it before anything is written, and stored whole in one
  * transaction. A translation the server no longer lists is removed. A
  * failure with one translation does not stop the others; the first failure
- * is reported once all were tried.
+ * is reported once all were tried. Answers whether the laptop's translations
+ * changed.
  */
 export async function syncBibleTranslations(
   dependencies: BibleSyncDependencies,
-): Promise<void> {
+): Promise<boolean> {
+  let hasChanged = false;
   const { database } = dependencies;
   const published = (await dependencies.listTranslations()).filter(
     (
@@ -66,7 +68,7 @@ export async function syncBibleTranslations(
 
   let firstFailure: unknown = null;
   for (const translation of published) {
-    if (dependencies.isLive()) return;
+    if (dependencies.isLive()) return hasChanged;
     if (local.get(translation.id)?.contentHash === translation.contentHash) {
       continue;
     }
@@ -78,7 +80,7 @@ export async function syncBibleTranslations(
     try {
       const content = await dependencies.downloadContent(translation.id);
       // Went live during the download: leave it for the next run.
-      if (dependencies.isLive()) return;
+      if (dependencies.isLive()) return hasChanged;
       const isIntact =
         content.translation.id === translation.id &&
         content.translation.contentHash === translation.contentHash &&
@@ -89,6 +91,7 @@ export async function syncBibleTranslations(
         throw new BibleIntegrityError(translation.name);
       }
       await database.replaceBibleTranslation(content);
+      hasChanged = true;
     } catch (error) {
       firstFailure ??= error;
     }
@@ -98,9 +101,11 @@ export async function syncBibleTranslations(
   for (const id of local.keys()) {
     if (!listed.has(id)) {
       await database.removeBibleTranslation(id);
+      hasChanged = true;
     }
   }
   if (firstFailure !== null) {
     throw firstFailure;
   }
+  return hasChanged;
 }

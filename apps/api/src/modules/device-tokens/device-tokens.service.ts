@@ -8,6 +8,7 @@ import { PaginationMeta } from '../../common/dto/paginated-response.dto';
 import { AbilityScopedQueryService } from '../authorization/ability-scoped-query.service';
 import { PermissionCheckService } from '../authorization/permission-check.service';
 import { buildAuditSnapshot } from '../../common/util/audit-snapshot.util';
+import { rejectNullFields } from '../../common/util/reject-null-fields.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateDeviceTokenDto } from './dto/create-device-token.dto';
 import { UpdateDeviceTokenDto } from './dto/update-device-token.dto';
@@ -139,6 +140,14 @@ export class DeviceTokensService {
     ability: AppAbility,
     actorId: string | null,
   ): Promise<DeviceToken> {
+    rejectNullFields(dto, [
+      'userId',
+      'token',
+      'appPlatform',
+      'deviceType',
+      'deviceOs',
+      'deviceOsVersion',
+    ]);
     await this.findById(id, ability, 'update');
 
     const updateData: Prisma.DeviceTokenUpdateInput = {

@@ -59,6 +59,8 @@ export class CredentialStore {
   private readonly accountPath: string;
   private readonly credentialsPath: string;
   private readonly deviceTokensPath: string;
+  /** Counts what was decided about the token: an older save is dropped. */
+  private revision = 0;
 
   constructor(
     userDataDirectory: string,
@@ -129,6 +131,8 @@ export class CredentialStore {
   }
 
   async saveRefreshToken(refreshToken: string): Promise<void> {
+    this.revision += 1;
+    const { revision } = this;
     if (!(await this.canStoreSecrets())) {
       return;
     }
@@ -140,14 +144,18 @@ export class CredentialStore {
       // treat it as no keychain. The sign-in or refresh still succeeds; the
       // token is not kept, and the superseded one on disk is removed so it
       // is never tried again.
-      this.clearRefreshToken();
+      if (revision === this.revision) this.clearRefreshToken();
       return;
     }
+    // Signed out, or a newer token saved, while the keychain was answering:
+    // writing this one now would bring back what was forgotten.
+    if (revision !== this.revision) return;
     writeFileSync(this.credentialsPath, encrypted, { mode: 0o600 });
   }
 
   /** Forgets the refresh token but keeps the account (its offline content). */
   clearRefreshToken(): void {
+    this.revision += 1;
     rmSync(this.credentialsPath, { force: true });
   }
 

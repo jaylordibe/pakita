@@ -27,18 +27,19 @@ import { WorkspaceOwnerController } from './memberships/workspace-owner.controll
     WorkspaceMembershipsService,
     WorkspaceInvitationsService,
     WorkspaceOwnershipPolicy,
-    // Not exported: role assignment is entirely a workspace-module concern, and
-    // exporting a policy nothing outside needs invites it being reached for.
     WorkspaceRoleAssignmentPolicy,
   ],
   // `WorkspaceOwnershipPolicy` is exported for `UsersModule`: account deletion
   // and erasure are the other half of the ownership invariant, and the rule has
   // to be the same object in both places rather than a second copy of the query.
+  // `WorkspaceRoleAssignmentPolicy` is exported for `RolesModule`, whose
+  // assignment picker offers exactly the roles that policy accepts.
   exports: [
     WorkspacesService,
     WorkspaceMembershipsService,
     WorkspaceInvitationsService,
     WorkspaceOwnershipPolicy,
+    WorkspaceRoleAssignmentPolicy,
   ],
 })
 export class WorkspacesModule {}

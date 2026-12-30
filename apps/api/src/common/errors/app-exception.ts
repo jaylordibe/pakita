@@ -10,18 +10,3 @@ export interface AppExceptionPayload {
   message: string;
   details?: unknown;
 }
-
-// The exact shape the API returns on every error response. Public
-// contract — see src/common/errors/README.md for the consumer-facing
-// documentation. Keys are grouped by category for readability:
-// status info first, then human/machine identifiers, then context.
-export interface ErrorResponseBody {
-  statusCode: number;
-  error: string;
-  errorCode: ErrorCode;
-  message: string;
-  details: unknown;
-  path: string;
-  timestamp: string;
-  requestId?: string;
-}

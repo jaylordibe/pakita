@@ -73,5 +73,9 @@ linux:
       arch: [x64]
     - target: deb
       arch: [x64]
+  # Unset, the AppImage's menu entry starts the app with --no-sandbox. Set, it
+  # keeps Chromium's sandbox wherever the system allows one (the AppImage's own
+  # launcher checks), as the .deb always does.
+  executableArgs: []
   # Stated, not derived from the package name ("@pakita/desktop").
   executableName: pakita

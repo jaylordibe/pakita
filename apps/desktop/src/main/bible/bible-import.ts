@@ -8,6 +8,7 @@ import type {
   BibleImportProgress,
   BibleTranslationInput,
 } from '../../shared/ipc-contract';
+import { ApiError } from '../api/api-client';
 import { type ParsedBook, parseUsfmBook, UsfmError } from './usfm-parser';
 
 /** Generous bounds for one translation's folder of USFM files. */
@@ -190,8 +191,7 @@ export async function uploadTranslation(
     translationId = await uploader.createDraft(input);
   } catch (error) {
     if (
-      error instanceof Error &&
-      'errorCode' in error &&
+      error instanceof ApiError &&
       error.errorCode === 'UNIQUE_CONSTRAINT_VIOLATION'
     ) {
       // A published translation is never replaced, so the code stays taken.

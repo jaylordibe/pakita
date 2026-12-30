@@ -21,18 +21,19 @@ import {
 // to every route on this controller via the class-level `@Throttle` below.
 // One uniform ceiling for the whole guest surface keeps the policy
 // auditable — raise/lower the single number to retune everything at once.
-// 10 req/min/IP × 60 × 24 = 14,400 max requests/day from one IP, which
-// keeps any upstream paid-quota exposure bounded.
+// Never below the sign-in limit per address: a desktop reads `server-info`
+// before each sign-in, and a church's laptops share one address.
 //
 // **What belongs here**: thin wrappers over upstream integrations or
 // public-data endpoints (places autocomplete, weather, public listings,
 // contact form, etc.). Anything that mutates user data or reads
 // user-specific data should stay behind JwtAuthGuard.
 import { Public } from '../../common/decorators/public.decorator';
+import { SIGN_IN_ADDRESS_THROTTLE } from '../../common/util/login-throttle.util';
 
 @ApiTags('Public')
 @Controller('public')
-@Throttle({ default: { limit: 10, ttl: 60_000 } })
+@Throttle({ default: SIGN_IN_ADDRESS_THROTTLE })
 export class PublicController {
   // Example route — replace with real public endpoints. Demonstrates the
   // pattern: no JwtAuthGuard, inherits the class-level @Throttle, returns
