@@ -4,7 +4,7 @@
 # storage (whose credentials fall back to a fixed local default) to that network.
 services:
   postgres:
-    image: postgres:18.3
+    image: postgres:18.6
     container_name: ${SERVICE_NAME}${COMPOSE_STACK_SUFFIX:-}-postgres
     restart: unless-stopped
     shm_size: 256mb
@@ -24,7 +24,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:8.6.2
+    image: redis:8.12.1
     container_name: ${SERVICE_NAME}${COMPOSE_STACK_SUFFIX:-}-redis
     restart: unless-stopped
     command: ['redis-server', '--requirepass', '${REDIS_PASSWORD}', '--appendonly', 'yes']
@@ -50,7 +50,7 @@ services:
   # running `STORAGE_PROVIDER=s3` locally should not need a cloud account, and
   # the e2e suite should not skip the one test that touches real object storage.
   s3:
-    image: rustfs/rustfs:1.0.0
+    image: rustfs/rustfs:1.0.7
     container_name: ${SERVICE_NAME}${COMPOSE_STACK_SUFFIX:-}-s3
     restart: unless-stopped
     environment:
