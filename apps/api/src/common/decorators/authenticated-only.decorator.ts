@@ -7,7 +7,7 @@ export const AUTHENTICATED_ONLY_KEY = 'authenticatedOnly';
 //
 // The honest third state, alongside `@Public()` and `@RequirePermission()`.
 // It exists for actions that operate on the *session* rather than on a
-// resource — `POST /auth/logout`, `GET /users/me/permissions`. Inventing a
+// resource — `POST /auth/logout-all`, `GET /users/me/permissions`. Inventing a
 // synthetic `session.delete` permission just to avoid a third state would put
 // a lie in the catalog: every role would have to hold it, so it would gate
 // nothing.

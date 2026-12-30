@@ -103,7 +103,7 @@
             "description": ""
           },
           "401": {
-            "description": "Missing, invalid, expired, or revoked access token"
+            "description": "No refresh token, and no valid access token either"
           },
           "default": {
             "description": "Any error: the one envelope, whatever the status.",
@@ -117,13 +117,12 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
+          {},
           {
             "bearer": []
           }
         ],
+        "summary": "Ends this device's session; other devices stay signed in. Send the\nrefresh token, and the access token as the bearer when there is one: each\nis revoked. Neither is required beside the other, but one is.\n\n`@Public()` by necessity, as `refresh` is: a client often signs out after\nits access token has expired, and the refresh token in the body IS the\ncredential. An unknown refresh token is answered like any other, so this\nnever says whether a token is genuine.",
         "tags": [
           "Auth"
         ]
@@ -8117,7 +8116,7 @@
         "properties": {
           "refreshToken": {
             "type": "string",
-            "description": "The refresh token held by this device, so the session chain is closed and\nnot just the access token.\n\nOptional, because logout must still succeed for a client that has already\ndiscarded it (or never stored one). Omitting it revokes only the access\ntoken this request arrived on — which leaves the refresh token able to mint\na new one, so clients SHOULD send it.",
+            "description": "The refresh token held by this device, so the session chain is closed and\nnot just the access token.\n\nEnough on its own: no access token is needed beside it. Optional only for\na client that has already discarded it (or never stored one), which then\nsends its access token as the bearer. That revokes the access token alone\nand leaves the refresh token able to mint a new one, so clients SHOULD\nsend this.",
             "minLength": 20,
             "maxLength": 512
           }

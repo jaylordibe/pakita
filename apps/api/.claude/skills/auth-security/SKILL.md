@@ -68,8 +68,8 @@ service, which a self-hosted church server does not have.
 - While `isPasswordChangeRequired` is true, `JwtAuthGuard` refuses every
   authenticated route with 403 `PASSWORD_CHANGE_REQUIRED` except those marked
   `@AllowedWhilePasswordChangeRequired()`: `PATCH /users/me/password`,
-  `GET /users/me`, `POST /auth/logout`, `POST /auth/logout-all`. Keep that list
-  that short. Only the person's own `PATCH /users/me/password` clears the flag.
+  `GET /users/me`, `POST /auth/logout-all`. Keep that list that short.
+  (`POST /auth/logout` is public: the refresh token is its credential.) Only the person's own `PATCH /users/me/password` clears the flag.
   The refusal is a 403, not a 401, so a client keeps its tokens.
 - The MCP OAuth sign-in refuses such an account (`isAccountUsable`): MCP has no
   change-password step.
@@ -121,7 +121,7 @@ them all. A retired token is ignored, not refused. The MCP OAuth sign-in page
 presents none.
 
 Every other public route carries its own `@Throttle({ default: { limit, ttl }
-})` (`refresh`: 10/min). So does every route that checks `currentPassword`
+})` (`refresh` and `logout`: 10/min). So does every route that checks `currentPassword`
 (`/users/me/password`, `/users/me/email`, `/users/me/gdpr-erase`,
 `DELETE /users/me`, 5/min — a
 stolen access token must not become a password oracle) or hashes one for an

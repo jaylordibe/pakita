@@ -200,13 +200,14 @@ All routes are under `/api`. Swagger at `/api/docs` is the full specification.
 There is no public sign-up and no bot check: an administrator creates every account (`POST /users`).
 
 - `POST /auth/login` / `POST /auth/refresh` — return `{ accessToken, refreshToken, expiresIn, user }`. `user.isPasswordChangeRequired` says the password was chosen by an administrator: until `PATCH /users/me/password` replaces it, every other authenticated route answers 403 `PASSWORD_CHANGE_REQUIRED` except `GET /users/me` and sign-out.
+- `POST /auth/logout` — ends this device's session. The refresh token in the body is enough; an access token sent as the bearer is revoked too.
 - `GET /app-versions` (paginated), `GET /app-versions/:id`, `GET /app-versions/latest?platform=mobile&os=ios` — client update checks. `os` names the **release train**: `mobile` and `desktop` ship one independently versioned build per OS, `web` ships one for everyone and omits it.
 - `GET /enums` (all) and `GET /enums/{role-scopes,permission-ownerships,app-platforms,device-types,device-oses}` — client-facing enum catalog.
 - `GET /public/ping` — example of the unauthenticated, throttled `public/` module pattern.
 
 **Authenticated**
 
-- `POST /auth/logout` / `POST /auth/logout-all` — per-token / everywhere revocation.
+- `POST /auth/logout-all` — signs the account out everywhere.
 - `GET /users/me`, `GET /users/me/export` (GDPR data access), `PATCH /users/me`, `DELETE /users/me` (soft delete; requires `currentPassword`).
 - `POST /users/me/gdpr-erase` — PII anonymisation and deletion (requires `currentPassword`).
 - `PATCH /users/me/{username,email,password}` — self-service updates; `PATCH /users/me` also sets the profile picture by the id `POST /files` returned (see `docs/file-uploads.md`). `email` and `password` end every other session and return a fresh `{ accessToken, refreshToken, expiresIn, user }`.

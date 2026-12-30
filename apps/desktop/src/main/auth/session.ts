@@ -139,7 +139,7 @@ export class Session {
     try {
       isAccepted = await mayContinueAs(response.user.id);
     } finally {
-      if (!isAccepted) void this.endServerSession(response.refreshToken);
+      if (!isAccepted) void this.endServerSession(response);
     }
     if (!isAccepted) return null;
     return this.adopt(response, generation);
@@ -164,7 +164,7 @@ export class Session {
     });
     if (generation !== this.generation) {
       // Signed out (or in again) while the change was on its way.
-      void this.endServerSession(response.refreshToken);
+      void this.endServerSession(response);
       throw new SignInRequiredError();
     }
     return this.adopt(response, generation);
@@ -177,7 +177,7 @@ export class Session {
   ): Promise<StoredAccount> {
     if (generation !== this.generation) {
       // Signed out (or in again) while this request was on its way.
-      void this.endServerSession(response.refreshToken);
+      void this.endServerSession(response);
       throw new SignInRequiredError();
     }
     // A new generation: a refresh still in flight was made for the session
@@ -205,7 +205,7 @@ export class Session {
    */
   signOut(): void {
     this.generation += 1;
-    const { refreshToken } = this;
+    const { refreshToken, accessToken } = this;
     this.accessToken = null;
     this.refreshToken = null;
     this.account = null;
@@ -214,16 +214,30 @@ export class Session {
     // has already rotated it, that refresh ends its own new token when it
     // returns (see `refresh`), so either way no session outlives this call.
     if (refreshToken) {
-      void this.endServerSession(refreshToken);
+      void this.endServerSession({
+        refreshToken,
+        accessToken: accessToken?.value,
+      });
     }
   }
 
-  private async endServerSession(refreshToken: string): Promise<void> {
+  /**
+   * The refresh token is what ends the session. The access token, when there
+   * is one, stops working at once too, not when it expires.
+   */
+  private async endServerSession({
+    refreshToken,
+    accessToken,
+  }: {
+    refreshToken: string;
+    accessToken?: string;
+  }): Promise<void> {
     await this.api
       .request<void>({
         method: 'POST',
         path: '/api/auth/logout',
         body: { refreshToken },
+        accessToken,
       })
       .catch(() => undefined);
   }
@@ -285,7 +299,7 @@ export class Session {
       if (generation !== this.generation) {
         // Signed out (or in as someone else) meanwhile: the token just
         // issued belongs to no one now. End it rather than keep it.
-        void this.endServerSession(response.refreshToken);
+        void this.endServerSession(response);
         throw new SignInRequiredError();
       }
       this.refreshToken = response.refreshToken;

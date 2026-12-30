@@ -273,13 +273,14 @@ describe('Session', () => {
   });
 
   it('ends the session on the server without waiting for its answer', async () => {
-    const loggedOutTokens: unknown[] = [];
+    const signOuts: unknown[] = [];
     const silent = await Session.restore(
       new ApiClient('https://pakita.example.org', (url, init) => {
         if (new URL(url).pathname !== '/api/auth/logout') {
           return server.fetchFunction(url, init);
         }
-        loggedOutTokens.push(JSON.parse(String(init?.body)));
+        const { Authorization } = init?.headers as Record<string, string>;
+        signOuts.push({ ...JSON.parse(String(init?.body)), Authorization });
         return new Promise<Response>(() => {}); // never answers
       }),
       store,
@@ -291,7 +292,10 @@ describe('Session', () => {
     const result: unknown = silent.signOut();
 
     expect(result).toBeUndefined();
-    expect(loggedOutTokens).toEqual([{ refreshToken: 'refresh-1' }]);
+    // Both tokens stop working, not only the one that ends the session.
+    expect(signOuts).toEqual([
+      { refreshToken: 'refresh-1', Authorization: 'Bearer access-1' },
+    ]);
     expect(store.loadAccount()).toBeNull();
     await expect(store.loadRefreshToken()).resolves.toBeNull();
   });

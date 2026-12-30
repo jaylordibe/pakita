@@ -6,9 +6,16 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiSecurity,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
+import { ExtractJwt } from 'passport-jwt';
 import { AllowedWhilePasswordChangeRequired } from '../../common/decorators/allowed-while-password-change-required.decorator';
 import { AuthenticatedOnly } from '../../common/decorators/authenticated-only.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -66,22 +73,31 @@ export class AuthController {
     );
   }
 
-  // Ends THIS device's session: blocklists the access token this request
-  // arrived on and revokes the refresh chain it belongs to. Other devices stay
-  // signed in. The client should also discard both tokens locally.
-  //
-  // Sending `refreshToken` is optional but strongly recommended — without it
-  // only the access token dies, and the refresh token can mint a new one.
+  /**
+   * Ends this device's session; other devices stay signed in. Send the
+   * refresh token, and the access token as the bearer when there is one: each
+   * is revoked. Neither is required beside the other, but one is.
+   *
+   * `@Public()` by necessity, as `refresh` is: a client often signs out after
+   * its access token has expired, and the refresh token in the body IS the
+   * credential. An unknown refresh token is answered like any other, so this
+   * never says whether a token is genuine.
+   */
   @Post('logout')
-  @AuthenticatedOnly()
-  @AllowedWhilePasswordChangeRequired()
-  @ApiBearerAuth()
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.NO_CONTENT)
-  async logout(
-    @CurrentUser() currentUser: AuthenticatedUser,
-    @Body() dto: LogoutDto,
-  ): Promise<void> {
-    await this.authService.logout(currentUser, dto.refreshToken);
+  // Either with the bearer or without it.
+  @ApiBearerAuth()
+  @ApiSecurity({})
+  @ApiUnauthorizedResponse({
+    description: 'No refresh token, and no valid access token either',
+  })
+  async logout(@Body() dto: LogoutDto, @Req() request: Request): Promise<void> {
+    await this.authService.logout(
+      dto.refreshToken,
+      ExtractJwt.fromAuthHeaderAsBearerToken()(request) ?? undefined,
+    );
   }
 
   // "Sign me out everywhere" — invalidates every active access token via the

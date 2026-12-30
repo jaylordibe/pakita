@@ -95,8 +95,24 @@ test('the church list can be tried again, or left by signing out', async () => {
   await signIn();
   const church = operator.getByTestId('workspace-north-branch');
   await expect(church).toBeVisible();
+  const signOutAnswer = application.evaluate(
+    ({ net }) =>
+      new Promise<number>((resolve) => {
+        const straight = net.fetch.bind(net);
+        net.fetch = async (input, init) => {
+          const answer = await straight(input, init);
+          if (new URL(String(input)).pathname === '/api/auth/logout') {
+            net.fetch = straight;
+            resolve(answer.status);
+          }
+          return answer;
+        };
+      }),
+  );
   await operator.getByTestId('sign-out').click();
   await expect(operator.getByTestId('sign-in-identifier')).toBeVisible();
+  // The app never waits for it, so a refusal would show nowhere else.
+  expect(await signOutAnswer).toBe(204);
 
   // The list itself does not arrive this time.
   await application.evaluate(({ net }) => {

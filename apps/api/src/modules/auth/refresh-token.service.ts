@@ -416,17 +416,20 @@ export class RefreshTokenService {
    * error: logout must never be the endpoint that reveals whether a token is
    * genuine, and a client trying to sign out has already got what it wanted.
    *
+   * Answers whose session it ended, or null when there was none to end.
+   *
    * Deliberately does NOT move the session cutoff — that would sign the user out
    * of every OTHER device too. Per-device logout blocklists its own access token
    * by `jti` instead (see `AuthService.logout`).
    */
-  async revokeByToken(presentedToken: string): Promise<void> {
+  async revokeByToken(presentedToken: string): Promise<string | null> {
     const existing = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: hashOpaqueToken(presentedToken) },
-      select: { familyId: true },
+      select: { familyId: true, userId: true },
     });
-    if (!existing) return;
-    await this.revokeFamily(existing.familyId);
+    if (!existing) return null;
+    const isEnded = await this.revokeFamily(existing.familyId);
+    return isEnded ? existing.userId : null;
   }
 
   /**
@@ -438,23 +441,26 @@ export class RefreshTokenService {
    * revocation issued on confirmed theft evidence. Serialising the two closes
    * the window: either the rotation finishes first and its replacement is swept,
    * or the revocation lands first and the rotation's own guard rejects it.
+   *
+   * Answers whether any token in it was still live.
    */
-  async revokeFamily(familyId: string): Promise<void> {
-    await this.prisma.$transaction(async (transaction) => {
+  async revokeFamily(familyId: string): Promise<boolean> {
+    return this.prisma.$transaction(async (transaction) => {
       // The family's owner, read inside the transaction so the lock order below
       // is the same one `rotate` uses: user, then family.
       const anyTokenInFamily = await transaction.refreshToken.findFirst({
         where: { familyId },
         select: { userId: true },
       });
-      if (!anyTokenInFamily) return;
+      if (!anyTokenInFamily) return false;
 
       await lockUserRow(transaction, anyTokenInFamily.userId);
       await lockRefreshTokenFamily(transaction, familyId);
-      await transaction.refreshToken.updateMany({
+      const { count } = await transaction.refreshToken.updateMany({
         where: { familyId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      return count > 0;
     });
   }
 

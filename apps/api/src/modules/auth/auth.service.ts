@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { JwtService, TokenExpiredError } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import type { User } from '@prisma/client';
-import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { AuditService } from '../../common/audit/audit.service';
 import { Errors } from '../../common/errors/errors';
 import { RedisService } from '../../common/redis/redis.service';
+import { isAccessTokenPayload } from '../../common/util/access-token.util';
 import { hashPassword } from '../../common/util/password-hashing.util';
 import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
@@ -18,7 +19,7 @@ import {
   SignInFailureLimitService,
   signInSubject,
 } from './sign-in-failure-limit.service';
-import { LOGOUT_KEY_PREFIX } from './strategies/jwt.strategy';
+import { type JwtPayload, LOGOUT_KEY_PREFIX } from './strategies/jwt.strategy';
 
 @Injectable()
 export class AuthService {
@@ -34,6 +35,7 @@ export class AuthService {
     private readonly refreshTokenService: RefreshTokenService,
     private readonly signInFailureLimit: SignInFailureLimitService,
     private readonly signInDeviceTokens: SignInDeviceTokenService,
+    private readonly jwtService: JwtService,
   ) {}
 
   async login(
@@ -127,41 +129,79 @@ export class AuthService {
 
   /**
    * Ends this device's session: revokes the presented refresh chain and
-   * blocklists the current access token's `jti` until it expires. Other
+   * blocklists the presented access token's `jti` until it expires. Other
    * devices stay signed in.
+   *
+   * Holding either token is enough to end what it belongs to. The refresh
+   * token alone must do, because a laptop signing out usually holds an access
+   * token that has expired; a bad access token beside it is ignored.
    */
   async logout(
-    currentUser: AuthenticatedUser,
     presentedRefreshToken?: string,
+    presentedAccessToken?: string,
   ): Promise<void> {
-    if (presentedRefreshToken) {
-      await this.refreshTokenService.revokeByToken(presentedRefreshToken);
+    let accessToken: JwtPayload | null = null;
+    try {
+      accessToken = await this.readAccessToken(presentedAccessToken);
+    } catch (error) {
+      if (!presentedRefreshToken) throw error;
     }
 
-    if (!currentUser.jti || !currentUser.exp) {
+    const refreshTokenOwnerId = presentedRefreshToken
+      ? await this.refreshTokenService.revokeByToken(presentedRefreshToken)
+      : null;
+    const isAccessTokenEnded =
+      accessToken !== null && (await this.blockAccessToken(accessToken));
+
+    // Only what this call ended, by whose it was: the two tokens may belong to
+    // different accounts, and either may have been ended before.
+    if (accessToken && isAccessTokenEnded) {
       await this.auditService.record({
-        action: 'auth.logout.no_jti',
-        actorId: currentUser.id,
-        targetUserId: currentUser.id,
+        action: 'auth.logout',
+        actorId: accessToken.sub,
+        targetUserId: accessToken.sub,
+        metadata: { jti: accessToken.jti },
       });
-      return;
     }
-    const ttlSeconds = Math.max(
-      1,
-      currentUser.exp - Math.floor(Date.now() / 1000),
-    );
-    await this.redis.client.set(
-      `${LOGOUT_KEY_PREFIX}${currentUser.jti}`,
+    if (
+      refreshTokenOwnerId &&
+      !(isAccessTokenEnded && refreshTokenOwnerId === accessToken?.sub)
+    ) {
+      await this.auditService.record({
+        action: 'auth.logout',
+        actorId: refreshTokenOwnerId,
+        targetUserId: refreshTokenOwnerId,
+      });
+    }
+  }
+
+  /** Refuses an access token until it expires; false when it already was. */
+  private async blockAccessToken({ jti, exp }: JwtPayload): Promise<boolean> {
+    if (!jti || !exp) return false;
+    const ttlSeconds = Math.max(1, exp - Math.floor(Date.now() / 1000));
+    const answer = await this.redis.client.set(
+      `${LOGOUT_KEY_PREFIX}${jti}`,
       '1',
       'EX',
       ttlSeconds,
+      'NX',
     );
-    await this.auditService.record({
-      action: 'auth.logout',
-      actorId: currentUser.id,
-      targetUserId: currentUser.id,
-      metadata: { jti: currentUser.jti },
-    });
+    return answer === 'OK';
+  }
+
+  /** The payload of a genuine, unexpired access token; throws otherwise. */
+  private async readAccessToken(token?: string): Promise<JwtPayload> {
+    if (!token) throw Errors.tokenMissing();
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<JwtPayload>(token);
+    } catch (error) {
+      throw error instanceof TokenExpiredError
+        ? Errors.tokenExpired()
+        : Errors.tokenInvalid();
+    }
+    if (!isAccessTokenPayload(payload)) throw Errors.tokenInvalid();
+    return payload;
   }
 
   /**

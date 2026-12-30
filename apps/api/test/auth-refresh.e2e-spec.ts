@@ -367,6 +367,97 @@ describe('Auth refresh tokens (e2e)', () => {
     await refresh(tokens.refreshToken).expect(401);
   });
 
+  describe('logout with the refresh token as its only credential', () => {
+    const logout = (refreshToken: string, accessToken?: string) => {
+      const pending = request(app.getHttpServer()).post('/api/auth/logout');
+      if (accessToken) {
+        void pending.set('Authorization', `Bearer ${accessToken}`);
+      }
+      return pending.send({ refreshToken });
+    };
+    const signOutsRecorded = () =>
+      app
+        .get(PrismaService)
+        .auditLog.findMany({ where: { action: 'auth.logout' } });
+
+    it('ends that session, on that device only, and records who', async () => {
+      const tokens = await signedInUser();
+      const otherDevice = await login('refresh@example.com');
+
+      await logout(tokens.refreshToken).expect(204);
+
+      await refresh(tokens.refreshToken).expect(401);
+      await refresh(otherDevice.refreshToken).expect(200);
+      const { id } = await app
+        .get(PrismaService)
+        .user.findFirstOrThrow({ where: { email: 'refresh@example.com' } });
+      expect(await signOutsRecorded()).toMatchObject([
+        { actorId: id, targetUserId: id },
+      ]);
+    });
+
+    it('ends it although the access token beside it has expired or is not one', async () => {
+      const expired = app
+        .get(JwtService)
+        .sign({ sub: 'anyone' }, { expiresIn: -60 });
+      await createRegularUser('refresh@example.com');
+      for (const accessToken of [expired, 'not-a-token']) {
+        const tokens = await login('refresh@example.com');
+        await logout(tokens.refreshToken, accessToken).expect(204);
+        await refresh(tokens.refreshToken).expect(401);
+      }
+    });
+
+    it('answers an unknown or already ended one alike, and records nothing', async () => {
+      const tokens = await signedInUser();
+      await logout(tokens.refreshToken).expect(204);
+
+      const ended = await logout(tokens.refreshToken).expect(204);
+      const unknown = await logout('x'.repeat(43)).expect(204);
+
+      expect(ended.body).toEqual(unknown.body);
+      expect(await signOutsRecorded()).toHaveLength(1);
+    });
+
+    it('records each account it signed out, once', async () => {
+      const first = await signedInUser('first@example.com');
+      const second = await signedInUser('second@example.com');
+
+      await logout(second.refreshToken, first.accessToken).expect(204);
+      await logout(second.refreshToken, first.accessToken).expect(204);
+
+      const { user } = app.get(PrismaService);
+      const people = await user.findMany({
+        where: { email: { in: ['first@example.com', 'second@example.com'] } },
+      });
+      const recorded = (await signOutsRecorded()).map((entry) => entry.actorId);
+      expect(recorded.sort()).toEqual(people.map(({ id }) => id).sort());
+    });
+
+    it('refuses a sign-out that presents no credential', async () => {
+      const expired = app
+        .get(JwtService)
+        .sign({ sub: 'anyone' }, { expiresIn: -60 });
+      const without = (accessToken?: string) => {
+        const pending = request(app.getHttpServer()).post('/api/auth/logout');
+        if (accessToken) {
+          void pending.set('Authorization', `Bearer ${accessToken}`);
+        }
+        return pending.send({}).expect(401);
+      };
+      const codes = [
+        await without(),
+        await without(expired),
+        await without('not-a-token'),
+      ].map((response) => (response.body as ErrorBody).errorCode);
+      expect(codes).toEqual([
+        'TOKEN_MISSING',
+        'TOKEN_EXPIRED',
+        'TOKEN_INVALID',
+      ]);
+    });
+  });
+
   it('logout still succeeds when the client omits its refresh token', async () => {
     const tokens = await signedInUser();
 

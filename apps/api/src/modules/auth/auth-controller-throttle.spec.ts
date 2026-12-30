@@ -39,6 +39,14 @@ describe('AuthController throttles', () => {
     );
   });
 
+  it.each(['refresh', 'logout'])(
+    '%s, whose credential is a refresh token, allows 10 a minute',
+    (handlerName) => {
+      expect(metadataOf(THROTTLER_LIMIT_KEY, handlerName)).toBe(10);
+      expect(metadataOf(THROTTLER_TTL_KEY, handlerName)).toBe(60_000);
+    },
+  );
+
   // `signInAddressThrottler` counts only routes carrying this flag.
   it.each([
     ['the REST login', AuthController],
