@@ -118,13 +118,17 @@ const isLivePanelShown = computed(
 );
 
 // The mode open in the church library: in Show, the grid shows the slides
-// and the live column holds the backgrounds instead; in Bible, they sit
-// under its slide list, so the background is one click away there too.
+// and the live column holds the backgrounds instead; in Bible, and while a
+// song is edited over that grid, they sit under its slide list, so every
+// slide and background stays one click away.
 const mainMode = ref<string>('show');
+const mainView = ref<InstanceType<typeof MainView> | null>(null);
 const liveBackgrounds = computed(() => {
   if (screen.value !== 'main') return 'none';
   if (mainMode.value === 'show') return 'instead-of-slides';
-  return mainMode.value === 'bible' ? 'under-slides' : 'none';
+  return mainMode.value === 'bible' || mainMode.value === 'editor'
+    ? 'under-slides'
+    : 'none';
 });
 
 function showChurchList(): void {
@@ -279,6 +283,7 @@ onUnmounted(() => {
           />
           <MainView
             v-else-if="screen === 'main' && state?.account"
+            ref="mainView"
             :key="libraryKey"
             :account="state.account"
             :workspace-id="state.workspaceId ?? ''"
@@ -295,6 +300,8 @@ onUnmounted(() => {
         v-if="isLivePanelShown"
         :state="liveState"
         :backgrounds="liveBackgrounds"
+        :can-edit="screen === 'main'"
+        @edit="mainView?.editSong($event)"
       />
     </div>
   </div>

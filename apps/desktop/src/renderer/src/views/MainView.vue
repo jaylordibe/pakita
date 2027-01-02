@@ -18,6 +18,7 @@ import {
   buildSongSlides,
   shortcutKeysAround,
   type Slide,
+  type SlideSong,
 } from '../../../shared/slides';
 import AddToPlaylist from '../components/AddToPlaylist.vue';
 import AppIcon, { type IconName } from '../components/AppIcon.vue';
@@ -52,8 +53,11 @@ const emit = defineEmits<{
   signIn: [];
   changeWorkspace: [];
   stateChanged: [];
-  /** The mode shown, so the live column knows whether Show's grid is up. */
-  mode: [mode: Tab];
+  /**
+   * The mode shown (`editor`: a song editor in place of Show's grid), so the
+   * live column knows whether that grid is up.
+   */
+  mode: [mode: Tab | 'editor'];
 }>();
 
 // The person's other churches, for copying songs (needs the server), and
@@ -116,6 +120,8 @@ const arrangementId = ref<string | null>(null);
 // editor with the song read from it; Review there goes back to the paste
 // preview with the same lyrics.
 const editing = ref<'paste' | 'new' | 'existing' | null>(null);
+/** The slide the editor opens at: the one the operator was looking at. */
+const editingAt = shallowRef<SlideSong | null>(null);
 const draft = ref<LyricsImport | null>(null);
 const pastedText = ref('');
 // Each new song gets an editor of its own: a second New song or Paste song
@@ -338,6 +344,32 @@ async function refreshSelectedSong(): Promise<void> {
   }
 }
 
+/**
+ * Opens a song in the editor at one of its slides, from wherever it is shown
+ * (the grid, or the live column in any mode). What the grid shows stays the
+ * operator's choice, to come back to.
+ */
+function editSong(at: SlideSong): void {
+  leave(() => void openEditor(at));
+}
+async function openEditor(at: SlideSong): Promise<void> {
+  errorMessage.value = null;
+  editing.value = null;
+  tab.value = 'show';
+  // Again when a refresh of the same song overtook the read.
+  do await loadSong(at.id);
+  while (songBeingRead === at.id);
+  // Another song was chosen meanwhile.
+  if (songBeingRead !== null) return;
+  if (selectedSong.value?.id !== at.id) {
+    errorMessage.value = 'That song is no longer on this laptop.';
+    return;
+  }
+  editingAt.value = at;
+  editing.value = 'existing';
+}
+defineExpose({ editSong });
+
 // What the grid shows: the operator's choice (a song from the library, or
 // an entry of the playlist beside it) or, until they choose, whatever is
 // live — its entry of that playlist, else the live deck itself.
@@ -433,8 +465,9 @@ const shownSlides = computed<readonly Slide[]>(() => {
 
 // Where what the grid shows sits in the live deck, when it is what is live:
 // the live deck itself, the same song in the same version, or this entry of
-// the live playlist, with the very slides on screen (content changed since
-// it started is not the same item until it is started again). Null
+// the live playlist, with the very slides on screen (content another
+// laptop changed since it started is not the same item until it is started
+// again). Null
 // otherwise.
 const liveOffset = computed<number | null>(() => {
   const { live } = props;
@@ -504,6 +537,13 @@ watch(liveEntryIndex, (now, before) => {
 const sectionKeys = computed(
   () => shortcutKeysAround(props.live.slides, props.live.index).bySlide,
 );
+
+/** The song shown, at the slide on screen when it is live; else its first. */
+const editable = computed<SlideSong | null>(() => {
+  const at =
+    liveOffset.value === null ? 0 : props.live.index - liveOffset.value;
+  return (shownSlides.value[at] ?? shownSlides.value[0])?.song ?? null;
+});
 
 /** Presents what the grid shows, from `slideIndex`. */
 async function goLive(slideIndex = 0): Promise<void> {
@@ -585,9 +625,13 @@ function cancelEditing(): void {
 }
 
 async function onSaved(song: Song): Promise<void> {
+  const isNew = editing.value === 'new';
   editing.value = null;
   await refreshLibrary();
-  await selectSong(song.id);
+  // An edited song leaves the grid on what it showed: it may have been
+  // opened from the playlist, or from the live column.
+  if (isNew) await selectSong(song.id);
+  else await loadSong(song.id);
   // Its slides may have changed in the playlist beside it too.
   await showPlaylist.value?.reload();
 }
@@ -599,7 +643,11 @@ const signOut = useSignOut(signOutError, () => emit('signedOut'));
 watch([tab, () => props.live.isLive], () => (signOutError.value = null));
 
 watch(search, () => void refreshLibrary());
-watch(tab, (mode) => emit('mode', mode), { immediate: true });
+watch(
+  () => (tab.value === 'show' && editing.value ? 'editor' : tab.value),
+  (mode) => emit('mode', mode),
+  { immediate: true },
+);
 // Inviting is granted per church: ask again when another church opens, and
 // leave a tab this church does not offer.
 watch(
@@ -829,6 +877,7 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
               "
               :song="editing === 'existing' ? selectedSong : null"
               :draft="editing === 'new' ? draft : null"
+              :open-at="editing === 'existing' ? editingAt : null"
               @saved="onSaved"
               @replaced="onSaved"
               @cancel="cancelEditing"
@@ -869,11 +918,15 @@ onUnmounted(() => unsubscribes.forEach((unsubscribe) => unsubscribe()));
                     :song-id="selectedSong.id"
                     :workspaces="otherWorkspaces"
                   />
-                  <button @click="editing = 'existing'">
-                    <AppIcon name="pencil" />
-                    Edit
-                  </button>
                 </template>
+                <button
+                  v-if="editable"
+                  data-testid="song-edit"
+                  @click="editSong(editable)"
+                >
+                  <AppIcon name="pencil" />
+                  Edit
+                </button>
                 <span v-if="liveOffset !== null" class="on-screen">
                   On screen
                 </span>

@@ -1,5 +1,5 @@
 import type { SectionKind } from './song-sections';
-import { kindName } from './song-sections';
+import { kindName, SECTION_TAGS } from './song-sections';
 
 // Turns pasted lyrics into a song's sections and sung order, without changing
 // a word: it only decides where sections start and where slides break.
@@ -71,22 +71,14 @@ interface HeaderName {
   readonly name: string;
 }
 
-// Words that open a section, written in full. Kinds the API has map to that
-// kind; any other becomes a custom section named as written.
-const SECTION_WORDS: Readonly<Record<string, HeaderName>> = {
-  verse: { kind: 'verse', name: 'Verse' },
-  chorus: { kind: 'chorus', name: 'Chorus' },
-  bridge: { kind: 'bridge', name: 'Bridge' },
-  intro: { kind: 'intro', name: 'Intro' },
-  outro: { kind: 'outro', name: 'Outro' },
-  ending: { kind: 'outro', name: 'Ending' },
-  prechorus: { kind: 'custom', name: 'Pre-Chorus' },
-  postchorus: { kind: 'custom', name: 'Post-Chorus' },
-  refrain: { kind: 'custom', name: 'Refrain' },
-  tag: { kind: 'custom', name: 'Tag' },
-  interlude: { kind: 'custom', name: 'Interlude' },
-  instrumental: { kind: 'custom', name: 'Instrumental' },
-};
+// Words that open a section, written in full, without spaces or hyphens: the
+// editor's tags. "Custom" is no word a song sheet uses.
+const SECTION_WORDS: Readonly<Record<string, HeaderName>> = Object.fromEntries(
+  SECTION_TAGS.filter((tag) => tag.name !== 'Custom').map((tag) => [
+    tag.name.toLowerCase().replace('-', ''),
+    tag,
+  ]),
+);
 
 // Short forms, recognised only in brackets or before a colon ("[V1]", "C:"),
 // where they cannot be an ordinary lyric line.

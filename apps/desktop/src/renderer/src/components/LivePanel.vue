@@ -2,9 +2,14 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import type { DisplayInfo, LiveState } from '../../../shared/ipc-contract';
-import { lookOfSlide, shortcutKeysAround } from '../../../shared/slides';
+import {
+  lookOfSlide,
+  shortcutKeysAround,
+  type SlideSong,
+} from '../../../shared/slides';
 import { messageOf } from '../errors';
 import { presenterActionOf, takesTyping } from '../presenter-keys';
+import { vTooltip } from '../tooltip';
 import AppIcon from './AppIcon.vue';
 import MediaBin from './MediaBin.vue';
 import ThemePreview from './ThemePreview.vue';
@@ -14,10 +19,17 @@ const props = defineProps<{
   /**
    * Where the background tiles go. `instead-of-slides`: Show is open, its
    * grid shows the slides, so this column holds the backgrounds instead of
-   * the slide list. `under-slides`: Bible is open, so the slide list stays
+   * the slide list. `under-slides`: Bible or a song editor is open, so the
+   * slide list stays
    * and the backgrounds sit under it. `none`: elsewhere.
    */
   backgrounds: 'instead-of-slides' | 'under-slides' | 'none';
+  /** Whether the song on screen can be opened in the song editor. */
+  canEdit: boolean;
+}>();
+const emit = defineEmits<{
+  /** Edit the song on screen, at this slide. */
+  edit: [at: SlideSong];
 }>();
 const live = window.pakita.live;
 
@@ -140,6 +152,16 @@ onUnmounted(() => {
         </template>
         <template v-else>Not presenting</template>
       </strong>
+      <button
+        v-if="canEdit && currentSlide?.song"
+        v-tooltip="`Edit this song, at the slide on screen`"
+        class="size-sm ghost icon-only"
+        data-testid="live-edit"
+        aria-label="Edit this song"
+        @click="emit('edit', currentSlide.song)"
+      >
+        <AppIcon name="pencil" />
+      </button>
       <button
         v-if="state.isLive"
         class="size-sm ghost stop"

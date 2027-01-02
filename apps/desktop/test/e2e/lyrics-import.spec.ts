@@ -156,9 +156,11 @@ test('opens the editor with what was read, and saves to this church', async () =
   await expect(operator.getByTestId('editor-slide-5')).toHaveCount(0);
 
   await operator.getByTestId('song-title').fill('Pasted Song');
-  // Naming the first part names all of its slides.
-  await operator.getByTestId('editor-slide-0').click();
-  await operator.getByTestId('slide-part').fill('Opening verse');
+  // Each slide is named on its own; neighbours of one name are one part.
+  for (const position of [0, 1]) {
+    await operator.getByTestId(`editor-slide-${position}`).click();
+    await operator.getByTestId('slide-part').fill('Opening verse');
+  }
   // Changed since it was read: going back asks first.
   await operator.getByTestId('song-import-review').click();
   await expect(operator.getByTestId('leave-confirm')).toBeVisible();

@@ -999,10 +999,10 @@ test('reorders a song by dragging a slide, and names its part', async () => {
   await operator.getByTestId('slide-add').click();
   await operator.keyboard.type('My chains are gone');
   await operator.getByTestId('slide-edit-text').click();
-  // A new slide at the end starts a part of its own, named after its kind,
-  // and that name follows its kind.
+  // A new slide at the end starts a part of its own, and is named by the tag
+  // chosen for it.
   await expect(operator.getByTestId('slide-part')).toHaveValue('Verse');
-  await operator.getByTestId('slide-kind').selectOption('chorus');
+  await operator.getByTestId('slide-tag').selectOption('Chorus');
   await expect(operator.getByTestId('slide-part')).toHaveValue('Chorus');
   await expect(operator.getByTestId('editor-slide-1')).toContainText('Chorus');
 

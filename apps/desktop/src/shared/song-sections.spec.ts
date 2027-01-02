@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { kindName, nameForKind } from './song-sections';
+import { kindName, tagOf } from './song-sections';
 
 describe('kindName', () => {
   it('capitalises the kind', () => {
@@ -9,18 +9,21 @@ describe('kindName', () => {
   });
 });
 
-describe('nameForKind', () => {
-  it('follows the kind while the name is just the kind', () => {
-    expect(nameForKind('Verse', 'verse', 'chorus')).toBe('Chorus');
-    expect(nameForKind(' Verse ', 'verse', 'bridge')).toBe('Bridge');
+describe('tagOf', () => {
+  it('is the tag the name says, numbered or not', () => {
+    expect(tagOf('Verse', 'verse')).toBe('Verse');
+    expect(tagOf(' chorus 2 ', 'chorus')).toBe('Chorus');
+    expect(tagOf('Ending', 'outro')).toBe('Ending');
   });
 
-  it('names an unnamed section after its new kind', () => {
-    expect(nameForKind('', 'verse', 'chorus')).toBe('Chorus');
+  it('tells apart the tags the server stores as custom', () => {
+    expect(tagOf('Pre-Chorus', 'custom')).toBe('Pre-Chorus');
+    expect(tagOf('Tag 1', 'custom')).toBe('Tag');
   });
 
-  it('keeps a name the person typed', () => {
-    expect(nameForKind('Verse 1', 'verse', 'chorus')).toBe('Verse 1');
-    expect(nameForKind('Final chorus', 'chorus', 'outro')).toBe('Final chorus');
+  it('is the kind’s for a name the person made up', () => {
+    expect(tagOf('Opening verse', 'verse')).toBe('Verse');
+    expect(tagOf('Spoken', 'custom')).toBe('Custom');
+    expect(tagOf('', 'bridge')).toBe('Bridge');
   });
 });

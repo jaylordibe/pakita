@@ -88,8 +88,9 @@
   --control-radius: var(--radius);
   /* The top bar, and the live column's head beside it. */
   --bar-height: 3.4rem;
-  /* Every list column: the Show sources and each mode's list. */
-  --list-width: 12.5rem;
+  /* Every list column: the Show sources and each mode's list. A fifth of the
+     window, up to the live column's width. */
+  --list-width: clamp(12.5rem, 20vw, 21rem);
 
   --font-ui: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-brand: 'Nunito', 'Inter', system-ui, sans-serif;
@@ -1301,10 +1302,4 @@ progress::-webkit-progress-value {
 .segmented label:has(input:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
-}
-
-@media (max-width: 1180px) {
-  :root {
-    --list-width: 11rem;
-  }
 }

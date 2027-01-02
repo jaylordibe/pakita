@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 
-import { songSectionKindValues } from '../../../shared/api/enums';
 import type { Song, SongInput, StyleItem } from '../../../shared/ipc-contract';
 import type { LyricsImport } from '../../../shared/lyrics-import';
 import {
   SHORTCUT_KEY,
+  type SlideSong,
   type SlideStyle,
   splitIntoSlides,
   withStyle,
@@ -18,11 +18,7 @@ import {
   type ThemeLook,
   type ThemeTextBox,
 } from '../../../shared/theme-look';
-import {
-  kindName,
-  nameForKind,
-  type SectionKind,
-} from '../../../shared/song-sections';
+import { kindName, SECTION_TAGS, tagOf } from '../../../shared/song-sections';
 import { focusFirstEnabled, moveItem, useDragReorder } from '../drag-reorder';
 import { vFitSlideText } from '../fit-slide-text';
 import { messageOf } from '../errors';
@@ -59,6 +55,8 @@ const props = defineProps<{
   song: Song | null;
   /** A new song read from pasted lyrics: sections, order, title, notices. */
   draft?: LyricsImport | null;
+  /** The slide to open first, in its version; the song's first when absent. */
+  openAt?: SlideSong | null;
 }>();
 const emit = defineEmits<{
   saved: [song: Song];
@@ -101,7 +99,10 @@ const defaultIndex = ref(
     ) ?? 0,
   ),
 );
-const activeIndex = ref(defaultIndex.value);
+const askedIndex = versions.findIndex(
+  (version) => version.name === props.openAt?.arrangementName,
+);
+const activeIndex = ref(askedIndex < 0 ? defaultIndex.value : askedIndex);
 const active = computed(() => versions[activeIndex.value]!);
 
 // A pasted song's lines not read as lyrics (credits, a licence line), listed
@@ -212,8 +213,12 @@ function chooseStyle(event: Event): void {
 
 // ---------- The slides down the side; the open one beside them ----------
 
-/** The open slide's place in the version shown: the first to begin with. */
-const openAt = ref(0);
+/** The open slide's place in the version shown. */
+const openAt = ref(
+  askedIndex < 0
+    ? 0
+    : Math.min(props.openAt?.position ?? 0, active.value.slides.length - 1),
+);
 const current = computed(() => active.value.slides[openAt.value] ?? null);
 const showsVersions = ref(false);
 
@@ -323,36 +328,22 @@ async function stepMove(at: number, offset: -1 | 1): Promise<void> {
 
 // ---------- The open slide's part, style and shortcut key ----------
 
-/**
- * The open slide's part: it and its neighbours of the same name and kind.
- * Naming the part, or changing its kind, changes all of them.
- */
-const partOfOpen = computed(() => {
-  const slides = active.value.slides;
-  const slide = slides[openAt.value];
-  if (!slide) return [];
-  const same = (other: EditorSlide | undefined) =>
-    other !== undefined &&
-    other.kind === slide.kind &&
-    other.label.trim() === slide.label.trim();
-  let first = openAt.value;
-  while (same(slides[first - 1])) first -= 1;
-  let last = openAt.value;
-  while (same(slides[last + 1])) last += 1;
-  return slides.slice(first, last + 1);
-});
+// Each slide's tag is its own: changing one never changes another.
 
+/** Names the open slide's part, e.g. "Verse 2". */
 function renamePart(event: Event): void {
-  const label = (event.target as HTMLInputElement).value;
-  for (const slide of partOfOpen.value) slide.label = label;
+  const slide = current.value;
+  if (slide) slide.label = (event.target as HTMLInputElement).value;
 }
 
-function changeKind(event: Event): void {
-  const kind = (event.target as HTMLSelectElement).value as SectionKind;
-  for (const slide of partOfOpen.value) {
-    slide.label = nameForKind(slide.label, slide.kind, kind);
-    slide.kind = kind;
-  }
+/** Tags the open slide: it takes the tag's name, and its color. */
+function chooseTag(event: Event): void {
+  const slide = current.value;
+  const name = (event.target as HTMLSelectElement).value;
+  const tag = SECTION_TAGS.find((each) => each.name === name);
+  if (!slide || !tag) return;
+  slide.label = tag.name;
+  slide.kind = tag.kind;
 }
 
 /** The song's style: what a slide sets nothing of looks like. */
@@ -985,7 +976,7 @@ async function save(isOverwriting = false): Promise<void> {
           <button
             type="button"
             class="thumb"
-            :class="[bandClass(slide.kind), { empty: !slide.text.trim() }]"
+            :class="bandClass(slide.kind)"
             :aria-current="at === openAt ? 'true' : undefined"
             :data-thumb="at"
             :data-testid="`editor-slide-${at}`"
@@ -1183,8 +1174,24 @@ async function save(isOverwriting = false): Promise<void> {
         <div class="slide-part">
           <span class="dot" :class="bandClass(current.kind)"></span>
           <label class="part-field">
-            <span class="faint">Part</span>
+            <span class="faint">Tag</span>
+            <select
+              :value="tagOf(current.label, current.kind)"
+              class="size-xs"
+              data-testid="slide-tag"
+              @change="chooseTag"
+            >
+              <option v-for="tag in SECTION_TAGS" :key="tag.name">
+                {{ tag.name }}
+              </option>
+            </select>
+          </label>
+          <label class="part-field">
+            <span class="faint">Name</span>
+            <!-- A field of its own for each slide: undo in one never types
+                 into another. -->
             <input
+              :key="current.uid"
               :value="current.label"
               class="editable label"
               aria-label="Part of the song"
@@ -1193,21 +1200,6 @@ async function save(isOverwriting = false): Promise<void> {
               @input="renamePart"
             />
           </label>
-          <select
-            :value="current.kind"
-            class="section-kind size-xs"
-            aria-label="Kind of part"
-            data-testid="slide-kind"
-            @change="changeKind"
-          >
-            <option
-              v-for="kind in songSectionKindValues"
-              :key="kind"
-              :value="kind"
-            >
-              {{ kind }}
-            </option>
-          </select>
           <label
             v-tooltip="
               'One press of this key, while the song is live, shows this slide'
@@ -1216,6 +1208,7 @@ async function save(isOverwriting = false): Promise<void> {
           >
             <span class="faint">Shortcut key</span>
             <input
+              :key="current.uid"
               :value="current.shortcutKey ?? ''"
               class="key-input size-xs"
               maxlength="1"
@@ -1739,18 +1732,6 @@ textarea {
   field-sizing: content;
   min-width: 4rem;
   max-width: 14rem;
-}
-
-.section-kind {
-  width: auto;
-  border-color: transparent;
-  background-color: transparent;
-  color: var(--text-muted);
-  text-transform: capitalize;
-}
-
-.section-kind:hover:not(:focus) {
-  border-color: var(--border);
 }
 
 /* The key that shows this slide live: one character, typed in. */

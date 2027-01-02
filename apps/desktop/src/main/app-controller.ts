@@ -1009,7 +1009,17 @@ export class AppController {
     // The newer copy is on this laptop already, to compare or keep.
     if (!saved) return { isChangedElsewhere: true };
     this.onSavedHere();
-    return { song: songSchema.parse(saved) };
+    const song = songSchema.parse(saved);
+    await this.showEditLive(song);
+    return { song };
+  }
+
+  /** A song saved here while it is presented is corrected on screen at once. */
+  private async showEditLive(song: Song): Promise<void> {
+    if (!this.live.isLive) return;
+    const styler = await this.styleSlides();
+    this.live.showEdit(song, (slides) => styler.song(song, slides));
+    this.broadcastLiveState();
   }
 
   // ── Bible (offline) and importing (online) ────────────────────────────

@@ -21,6 +21,8 @@ export interface Slide {
   readonly caption?: string;
   /** For a Bible verse: which one, so the Bible page can follow what is live. */
   readonly verse?: SlideVerse;
+  /** For a song's slide: which one, so it can be opened to edit. */
+  readonly song?: SlideSong;
   /** The first slide of a section as sung (a section sung twice starts twice). */
   readonly isSectionStart: boolean;
   /** The first slide of a song or passage, which a playlist deck joins up. */
@@ -71,6 +73,14 @@ export function withStyle(
   };
 }
 
+export interface SlideSong {
+  readonly id: string;
+  /** By name: an upload gives arrangements new ids. */
+  readonly arrangementName: string;
+  /** Its place among the arrangement's slides. */
+  readonly position: number;
+}
+
 export interface SlideVerse {
   readonly translationId: string;
   readonly bookCode: string;
@@ -119,6 +129,11 @@ export function buildSongSlides(
         sectionLabel: section.label,
         sectionKind: section.kind,
         text,
+        song: {
+          id: song.id,
+          arrangementName: arrangement.name,
+          position: slides.length,
+        },
         isSectionStart: position === 0,
         isItemStart: slides.length === 0,
         ...(section.slideStyles[position]

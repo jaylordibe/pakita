@@ -147,13 +147,15 @@ test/fixtures/ shared test data (a tiny USFM translation)
   copied from the local database once, when it starts
   (`LiveSession`), and held in main-process memory; synchronisation writes
   only the database, so it can never change what is on screen. The operator
-  sees new content by starting the song again. Each slide's look (its
+  sees new content by starting the song again, with one exception: an edit
+  they save on this laptop to a song being presented corrects it on screen at
+  once, at the same slide (`LiveSession.showEdit`). Each slide's look (its
   song's style or the default for songs, or the default for the Bible, with
   its own style over it: `styleOfSong` in `src/shared/theme-look.ts`) is
   resolved at the same moment and held with the slides. The background is a
   layer of its own, chosen only by the operator in the live tiles (read from
   the laptop's copy, black until chosen, kept through Stop until changed or
-  the app closes, saved nowhere): the only change made while live. A playlist
+  the app closes, saved nowhere). A playlist
   is presented as one deck of every entry the laptop holds
   (`playlist-deck.ts`), and each entry shows whether it is ready before the
   service.

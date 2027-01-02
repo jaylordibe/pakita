@@ -145,6 +145,25 @@ describe('editing all the lyrics as text', () => {
     );
   });
 
+  it('does not name an opening plain verse, and reads it back as one', () => {
+    const before = [
+      slide('Verse', 'verse', 'One'),
+      slide('Verse', 'verse', 'Two'),
+      slide('Chorus', 'chorus', 'Sing'),
+      slide('Verse', 'verse', 'Three'),
+    ];
+    const text = lyricsTextOf(before);
+    expect(text).toBe('One\n\nTwo\n\n[Chorus]\nSing\n\n[Verse]\nThree');
+    expect(
+      slidesFromLyricsText(text, before).map(({ label, kind }) => [
+        label,
+        kind,
+      ]),
+    ).toEqual(before.map(({ label, kind }) => [label, kind]));
+    // A new song has nothing to delete first.
+    expect(lyricsTextOf([slide('Verse', 'verse', '')])).toBe('');
+  });
+
   it('starts a slide at each blank line, as typed', () => {
     const before = [slide('Verse', 'verse', 'One\nTwo\nThree')];
     const after = slidesFromLyricsText(

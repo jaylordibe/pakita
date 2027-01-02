@@ -175,15 +175,19 @@ export function songContentOf(
 /**
  * A version's slides as one text, to edit the whole song at once: each part
  * opens with its name in brackets, and a blank line starts the next slide.
+ * A song opening with a plain "Verse" (what an untagged slide is) does not say
+ * so: lyrics before any name are read back into that first part.
  */
 export function lyricsTextOf(slides: readonly EditorSlide[]): string {
   return runsOf(slides)
-    .map((run) =>
-      [
-        `[${partName(run[0]!)}]\n${wordsOf(run[0]!.text)}`.trimEnd(),
-        ...run.slice(1).map((slide) => wordsOf(slide.text)),
-      ].join('\n\n'),
-    )
+    .map((run, index) => {
+      const first = run[0]!;
+      const name = partName(first);
+      const isUntagged =
+        index === 0 && first.kind === 'verse' && name === kindName('verse');
+      const words = run.map((slide) => wordsOf(slide.text)).join('\n\n');
+      return (isUntagged ? words : `[${name}]\n${words}`).trim();
+    })
     .join('\n\n');
 }
 

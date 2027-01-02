@@ -1,22 +1,29 @@
-import type { LiveSource, LiveState, Slide } from '../../shared/ipc-contract';
+import type {
+  LiveSource,
+  LiveState,
+  Slide,
+  Song,
+} from '../../shared/ipc-contract';
 import {
   BLACK_BACKGROUND,
   type ChosenBackground,
   DEFAULT_THEME_LOOK,
   type ThemeLook,
 } from '../../shared/theme-look';
+import { withEditedSong } from './edited-song';
 
 type ProjectorStatus = LiveState['projector'];
 
 /**
- * What is being presented: a deck of slides fixed when the presentation
+ * What is being presented: a deck of slides copied when the presentation
  * starts, the current slide, blackout, whether the text is hidden, and the
  * background layer under the text.
  *
  * The deck — each slide with its look resolved from its song's style (or the
  * Bible's) and its own — is a copy taken from the local database once, at `start`.
- * Nothing else — synchronisation included — can replace it: changed content
- * reaches the screen only when the operator starts that song again.
+ * Synchronisation can never replace it: changed content reaches the screen
+ * only when the operator starts that song again, or saves their own edit of
+ * it on this laptop (`showEdit`).
  *
  * The background is the operator's alone: `setBackground`, chosen (or
  * cleared to black) in the live column, stays under the text across slides,
@@ -53,15 +60,44 @@ export class LiveSession {
     look: ThemeLook = DEFAULT_THEME_LOOK,
   ): void {
     this.resetForgottenBackground();
-    this.title = title;
-    this.source = Object.freeze({ ...source });
+    this.setDeck(source, title, slides);
     this.look = Object.freeze({ ...look });
-    this.slides = Object.freeze(
-      slides.map((slide) => Object.freeze({ ...slide })),
-    );
     this.index = 0;
     this.isBlackout = false;
     this.isTextHidden = false;
+  }
+
+  /**
+   * The operator saved an edit of a song: where it is in the deck, its slides
+   * are replaced, and everything else (the slide on screen, blackout, hidden
+   * text, the background) stays as it is.
+   */
+  showEdit(
+    song: Song,
+    style: (slides: readonly Slide[]) => readonly Slide[],
+  ): void {
+    const { title, source, slides, index } = this;
+    if (title === null || source === null) return;
+    const edited = withEditedSong(
+      { source, title, slides, index },
+      song,
+      style,
+    );
+    if (!edited) return;
+    this.setDeck(edited.source, edited.title, edited.slides);
+    this.index = edited.index;
+  }
+
+  private setDeck(
+    source: LiveSource,
+    title: string,
+    slides: readonly Slide[],
+  ): void {
+    this.title = title;
+    this.source = Object.freeze({ ...source });
+    this.slides = Object.freeze(
+      slides.map((slide) => Object.freeze({ ...slide })),
+    );
   }
 
   /**

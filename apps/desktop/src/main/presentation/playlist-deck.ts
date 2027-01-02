@@ -97,12 +97,17 @@ async function resolveSong(
     isReady: slides.length > 0,
     note: slides.length > 0 ? note : 'This song has no slides.',
     slideCount: slides.length,
-    slides: (styler?.song(song, slides) ?? slides).map((slide) => ({
-      ...slide,
-      sectionLabel: `${song.title} · ${slide.sectionLabel}`,
-    })),
+    slides: playlistLabels(song, styler?.song(song, slides) ?? slides),
     input,
   };
+}
+
+/** In a playlist's deck, a song's slides say which song they are of. */
+export function playlistLabels(song: Song, slides: readonly Slide[]): Slide[] {
+  return slides.map((slide) => ({
+    ...slide,
+    sectionLabel: `${song.title} · ${slide.sectionLabel}`,
+  }));
 }
 
 async function resolvePassage(
