@@ -29,7 +29,8 @@ jobs:
   quality:
     name: Type check, lint, unit and app tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The app tests alone take over 20 minutes, one app at a time.
+    timeout-minutes: 40
 
     steps:
       - name: Checkout

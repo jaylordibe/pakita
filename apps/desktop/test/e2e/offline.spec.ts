@@ -9,7 +9,12 @@ import { globSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { findProjector, launchApp, waitForUpload } from './support/launch';
+import {
+  findProjector,
+  launchApp,
+  signInAgainIfAsked,
+  waitForUpload,
+} from './support/launch';
 import { startTestApi, type TestApi } from './support/test-api';
 
 // Editing with the church's server out of reach: everything saves on the
@@ -44,22 +49,6 @@ async function syncNow(): Promise<void> {
   await operator.evaluate(async () => {
     await window.pakita.sync.now();
   });
-}
-
-/**
- * Where the system has no keychain (Linux in CI) a restart ends the sign-in.
- * The same person signing in again keeps what they saved.
- */
-async function signInAgainIfAsked(): Promise<void> {
-  const { account } = await operator.evaluate(() =>
-    window.pakita.app.getState(),
-  );
-  if (account?.isSignedIn) return;
-  await operator.getByTestId('sign-in-again').click();
-  await operator.getByTestId('sign-in-identifier').fill(api.owner.identifier);
-  await operator.getByTestId('sign-in-password').fill(api.owner.password);
-  await operator.getByRole('button', { name: 'Sign in' }).click();
-  await expect(operator.getByTestId('loss-dialog')).toHaveCount(0);
 }
 
 test.beforeAll(async () => {
@@ -167,7 +156,7 @@ test('presents what was saved offline, also after a restart', async () => {
 
 test('uploads everything once the server answers, without touching what is live', async () => {
   await api.start();
-  await signInAgainIfAsked();
+  await signInAgainIfAsked(operator, api);
   await expect(operator.getByTestId('sync-now')).toBeVisible();
   await syncNow();
   await waitForUpload(operator);
@@ -287,7 +276,7 @@ test('warns when it cannot tell whether changes would be lost', async () => {
 
 test('uploads first when signing out with the server in reach', async () => {
   await api.start();
-  await signInAgainIfAsked();
+  await signInAgainIfAsked(operator, api);
   await operator.getByTestId('account-menu').click();
   await operator.getByTestId('sign-out').click();
   await expect(operator.getByTestId('sign-in-identifier')).toBeVisible();

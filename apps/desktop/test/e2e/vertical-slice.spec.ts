@@ -348,9 +348,12 @@ test('presents offline, and again after restarting offline', async () => {
         )!;
         return webContents.isCrashed()
           ? false
-          : (webContents.executeJavaScript(
-              `document.querySelector('[data-testid="live-stop"]') !== null`,
-            ) as Promise<boolean>);
+          : // Asked while the page is being replaced, it fails: not back yet.
+            (
+              webContents.executeJavaScript(
+                `document.querySelector('[data-testid="live-stop"]') !== null`,
+              ) as Promise<boolean>
+            ).catch(() => false);
       }),
     )
     .toBe(true);

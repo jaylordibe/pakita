@@ -366,7 +366,8 @@ test('an upload that finishes late never lands in another background', async () 
   await expect(operator.getByTestId('background-saved')).toBeVisible();
 
   // Another one's upload is still running when the first is opened again.
-  await delayAnswers('POST', '/media', 1500);
+  // Held long enough to see it on the server before the app deletes it.
+  await delayAnswers('POST', '/media', 6000);
   await operator.getByTestId('background-new').click();
   await operator.getByTestId('background-kind-image').check();
   await operator.getByTestId('media-upload-image').click();
@@ -375,7 +376,7 @@ test('an upload that finishes late never lands in another background', async () 
   await operator.getByTestId('leave-confirm').click();
   // Added on the server, then deleted again: no background shows it.
   await expect.poll(mediaCount).toBe(2);
-  await expect.poll(mediaCount).toBe(1);
+  await expect.poll(mediaCount, { timeout: 15_000 }).toBe(1);
   // The first is as it was saved, with nothing to ask about.
   await expect(operator.getByTestId('media-late')).toBeVisible();
   await operator.getByTestId('tab-show').click();

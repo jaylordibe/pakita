@@ -10,7 +10,7 @@ import { type AddressInfo, createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { launchApp } from './support/launch';
+import { launchApp, signInAgainIfAsked } from './support/launch';
 import { startTestApi, type TestApi } from './support/test-api';
 
 // A server that is away, slow or no longer wanted: each screen that needs it
@@ -144,10 +144,14 @@ test('an app started offline shows the church’s name once the server is back',
   await api.stop();
   ({ application, operator } = await launchApp(userDataDirectory));
   await expect(operator.getByTestId('library-search')).toBeVisible();
-  await expect(operator.getByTestId('sync-status')).toContainText('Offline');
+  // Signed out where the system has no keychain to keep the sign-in.
+  await expect(operator.getByTestId('sync-status')).toContainText(
+    /Offline|Signed out/,
+  );
   await expect(operator.getByText('North Branch')).toHaveCount(0);
 
   await api.start();
+  await signInAgainIfAsked(operator, api);
   await operator.getByTestId('sync-now').click();
   await expect(operator.getByText('North Branch').first()).toBeVisible();
 });

@@ -6,6 +6,8 @@ import {
 } from '@playwright/test';
 import { resolve } from 'node:path';
 
+import type { TestApi } from './test-api';
+
 /**
  * The app as `pnpm test:e2e` builds it: into its own folder, never `out/`,
  * which a running `pnpm dev` loads from.
@@ -36,6 +38,25 @@ export async function launchApp(
   const operator = await application.firstWindow();
   await operator.waitForLoadState('domcontentloaded');
   return { application, operator };
+}
+
+/**
+ * Where the system has no keychain (Linux in CI) a restart ends the sign-in.
+ * The same person signing in again keeps what they saved.
+ */
+export async function signInAgainIfAsked(
+  operator: Page,
+  api: TestApi,
+): Promise<void> {
+  const { account } = await operator.evaluate(() =>
+    window.pakita.app.getState(),
+  );
+  if (account?.isSignedIn) return;
+  await operator.getByTestId('sign-in-again').click();
+  await operator.getByTestId('sign-in-identifier').fill(api.owner.identifier);
+  await operator.getByTestId('sign-in-password').fill(api.owner.password);
+  await operator.getByRole('button', { name: 'Sign in' }).click();
+  await expect(operator.getByTestId('loss-dialog')).toHaveCount(0);
 }
 
 /** Waits until everything saved on this laptop has reached the server. */
