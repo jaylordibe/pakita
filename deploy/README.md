@@ -34,7 +34,7 @@ Follow [`shared-server.md`](shared-server.md) instead.
    release's images.
 
    ```sh
-   git clone --depth 1 --branch v0.6.1 https://github.com/jaylordibe/pakita.git
+   git clone --depth 1 --branch v0.7.0 https://github.com/jaylordibe/pakita.git
    cd pakita/deploy
    ```
 
@@ -161,7 +161,7 @@ not part of the backups.
 ## Update
 
 ```sh
-./update.sh 0.6.1
+./update.sh 0.7.0
 ```
 
 A release is its images and the files in this folder (`compose.yaml`, the
@@ -177,8 +177,8 @@ An older version cannot be put on a database a newer one has migrated.
 Change `PAKITA_VERSION` only this way: `install.sh` refuses another version
 on an installed server.
 Read the release notes first: a release may require newer desktop apps, and
-says so. 0.6.1 keeps 0.4.1 desktops working, but a 0.6.1 desktop needs a
-0.6.1 server: update the server first, then the laptops.
+says so. 0.7.0 keeps 0.4.1 desktops working, but a 0.7.0 desktop needs a
+0.7.0 server: update the server first, then the laptops.
 
 ### Updating to 0.4.1: default styles replace themes
 
@@ -202,9 +202,9 @@ A server whose `update.sh` is from 0.3.1 or earlier checks out the tag itself,
 once, then updates as above from then on:
 
 ```sh
-git -C .. fetch --depth 1 origin tag v0.6.1
-git -C .. checkout v0.6.1
-./update.sh 0.6.1
+git -C .. fetch --depth 1 origin tag v0.7.0
+git -C .. checkout v0.7.0
+./update.sh 0.7.0
 ```
 
 ### Updating to 0.5.2: a background owns its image or video
@@ -264,9 +264,9 @@ server), add `--no-safety-copy`.
    puts back the version that made the backup:
 
    ```sh
-   git clone --depth 1 --branch v0.6.1 https://github.com/jaylordibe/pakita.git
+   git clone --depth 1 --branch v0.7.0 https://github.com/jaylordibe/pakita.git
    cd pakita/deploy
-   cp <your copy> .env     # set its PAKITA_VERSION to 0.6.1
+   cp <your copy> .env     # set its PAKITA_VERSION to 0.7.0
    ./install.sh
    mkdir -p backups && cp -R <the backup's folder> backups/
    ./restore.sh backups/<date-time> --no-safety-copy
