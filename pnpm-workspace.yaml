@@ -55,7 +55,7 @@ minimumReleaseAge: 20160
 overrides:
   # openapi-typescript's parser is written against js-yaml 4's API (5 removed
   # `types.merge`); it gets the latest 4.x, which carries no advisory.
-  '@redocly/openapi-core>js-yaml': ^4.1.1
+  '@redocly/openapi-core>js-yaml': ^4.3.3
   browserslist: ^4.28.7
   deepmerge-ts: ^8.0.2
   # Prisma's config loader pins effect 3.20.0 (GHSA-7589-6fvf-x4pw, ReDoS);
